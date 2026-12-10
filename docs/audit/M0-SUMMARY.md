@@ -98,17 +98,19 @@ standalone  → 伪 ctx 与模型门面提升进 core
 
 判据（可直接执行）：`grep -rn "from '@deepseek-ai" src --include=*.ts | grep -v adapters/dsh` 必须为空。
 
-## 六、第一批改造文件清单（M1 开局即可执行）
+## 六、第一批改造文件清单（M1 进度）
 
-按依赖顺序，前 4 项互不冲突，可并行；第 5 项是上游既有缺陷的修复。
+按依赖顺序执行；第 4 项涉及用户数据位置，需产品决策后再动。
 
-| 序 | 文件 | 动作 | 判据 |
-| --- | --- | --- | --- |
-| 1 | `dsh-pet/src/standalone/context.ts` | `git mv` 到 `src/core/host-api/context.ts`，导出 `HostApi` 接口 | `tsc --noEmit` 通过 |
-| 2 | `dsh-pet/src/host/index.ts:57` | `apply(ctx: any)` → `apply(ctx: HostApi)`，删掉 `eslint-disable` | 该行注释消失，类型检查通过 |
-| 3 | `dsh-pet/src/standalone/shims/*.ts`（3 个） | `git mv` 到 `src/adapters/dsh/shims/` | DSH-COUPLING 的 C1 断言为空 |
-| 4 | `dsh-pet/src/host/plugin/setup.ts:99` | `resolveDshHome()` → `core/paths`，默认根切 `%APPDATA%/independent-ai-pet` | 独立模式横幅不再显示 `.dsh\dsh-pet` |
-| 5 | `dsh-pet/electron-builder.yml:78` | `identity: "-"` → `identity: '-'` | `pnpm run format:check` 转绿（R-15） |
+| 序 | 文件 | 动作 | 判据 | 状态 |
+| --- | --- | --- | --- | --- |
+| 1 | `dsh-pet/src/standalone/context.ts` → `src/core/host-api/context.ts` | `git mv` 搬迁（连同唯一引用它的 `llm-facade.ts`），24 处 import 路径改写 | `tsc --noEmit` 通过 | **已完成** `e11f90d` |
+| 2 | `dsh-pet/src/host/index.ts` | `apply(ctx: any)` → 收宽入参 + 内部收窄为 `HostContext`，删掉 `eslint-disable`；新增 `core/host-api/types.ts` 定义 13 项服务契约 | 类型检查通过 | **已完成** `eae387d` |
+| 3 | `dsh-pet/src/standalone/shims/*.ts`（3 个） | `git mv` 到 `src/adapters/dsh/shims/`，tsdown alias 与源码守卫路径同步 | DSH-COUPLING 的 C1 断言为空 | **已完成** `e11f90d` |
+| 4 | `dsh-pet/src/host/plugin/setup.ts:99` | `resolveDshHome()` → `core/paths`，默认根切 `%APPDATA%/independent-ai-pet` | 独立模式横幅不再显示 `.dsh\dsh-pet` | **待决策**（R-03：会与已安装版 dsh-pet 的数据分离） |
+| 5 | `dsh-pet/electron-builder.yml:78` | `identity: "-"` → `identity: '-'` | `pnpm run format:check` 转绿（R-15） | **已完成** `019ad17` |
+
+每一步的完成判据都是「8 项门禁全绿 + 3246 条单测 0 失败」，三次提交的实测结果均为 3245 pass / 0 fail / 1 skip。
 
 ## 七、v1.3 的九处事实修正
 
