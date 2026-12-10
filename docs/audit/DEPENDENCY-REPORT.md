@@ -35,7 +35,16 @@
 | `openai` | `7.39.0` → **7.39.0** | 独立模式下 OpenAI 兼容端点的对话流式调用 | Apache-2.0 | `src/standalone/ai-transport.ts:9`；`.../openai@7.39.0_undici@7.30.0_ws@8.22.0_zod@4.6.7/.../package.json:10` |
 | `zod` | `4.6.7` → **4.6.7** | 独立模式 AI 设置/请求 schema 校验 | MIT | `src/standalone/ai-config.ts:10`、`ai-provider/limits.ts:8`、`settings.ts:9`；`.../zod@4.6.7/.../package.json:5` |
 
-**观察（静态推断，未经运行验证）**：`electron-builder.yml:21-36` 的 `files` 排除了 `node_modules/**`，`:5-8` 注释说明 `lib/app.js` 只把 `zod` 打进来，另两个动态 import（`@electron/get`、`@electron-internal/extract-zip`）「永不执行」。由此推断：**绿色包（打包应用）里没有 `@andresaya/edge-tts`**，Edge 音色在桌面/独立模式可能不可用（是否真的降级为「不可用」需运行期验证；DeepSeek TTS 与 DSH speech 走网络，不依赖 node_modules）。
+> **更正（lead 复核，2026-12-11）**：下面这段原为静态推断，结论**错误**，已实测推翻。
+>
+> 事实：`tsdown.config.mjs:98-105` 对 app 与 standalone 两个入口把 `@andresaya/edge-tts` 列入 `noExternal`（注释原文「应用产物无 node_modules，必须内联」），因此 GPL 代码被**内联进构建产物**，不依赖 `node_modules` 是否随包。实测链路：
+> 1. `lib/dist-DpF6qLoG.js`（149 KB）中出现 `speech.platform.bing.com` 2 次、`Sec-MS-GEC`；
+> 2. `electron-builder.yml:22` 的 `files` 含 `lib/**`，该 chunk 进包；
+> 3. `grep -ac "speech.platform.bing.com" dist-app/win-unpacked/resources/app.asar` = **2**。
+>
+> 结论：**绿色包里确实带着 GPL-3.0 代码**，`!node_modules/**` 没有规避任何许可问题。Edge 音色在桌面模式可用（`src/host/voice/edge.ts:6-9` 的注释也明说了内联意图）。
+
+**原推断（已推翻，保留以记录判断过程）**：`electron-builder.yml:21-36` 的 `files` 排除了 `node_modules/**`，`:5-8` 注释说明 `lib/app.js` 只把 `zod` 打进来，另两个动态 import「永不执行」。由此推断绿色包里没有该依赖——该推断漏掉了 `tsdown` 的 `noExternal` 内联。
 
 ### 2.2 peer（11 个：9 个 `@deepseek-ai/*` + react/react-dom）
 
@@ -175,7 +184,7 @@
   1. **移除** `@andresaya/edge-tts`，只保留 `builtin-deepseek-tts.ts` / `builtin-dsh.ts`（代价：失去 4 个 Edge 中文音色，属**功能降级**，需产品确认）；
   2. **保留但移出默认包**：把 edge 实现改成可选插件包（单独 npm 包，独立许可声明），主包只留注册表与该 provider 的**发现逻辑**；
   3. **整体 GPL 化**：与 MIT 目标冲突，除非产品本来就打算 GPL 发布——这是产品级决策，不是工程决策。
-- 另需注意：绿色包里 `node_modules` 被 `!node_modules/**` 排除，可能规避了「随产物分发 GPL 二进制/源码」的一部分问题，但**npm 包分发**这一路仍然存在，不能靠打包配置解决。
+- **分发两条路都成立，没有一条能靠打包配置规避**：① npm 包分发（`dependencies` 里就是 GPL 包）；② 绿色包分发（`tsdown` 的 `noExternal` 已把 GPL 代码内联进 `lib/dist-DpF6qLoG.js`，实测 `app.asar` 内命中该代码的特征串 2 次）。`!node_modules/**` 只影响「是否附带该包的原始目录」，不影响「产出物里含该代码」。
 
 ### 6.2 素材许可（逐类）
 
