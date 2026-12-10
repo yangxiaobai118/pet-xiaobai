@@ -5,7 +5,7 @@
  * 必须始终成立：写回前必须确认响应未结束，避免二次写。
  * @module dsh-pet/src/standalone/server/respond
  */
-import { type RegisteredRoute, type StandaloneLogger } from '../context.ts';
+import { type RegisteredRoute, type StandaloneLogger } from '../../core/host-api/context.ts';
 import { type ServerResponse } from 'node:http';
 
 /** 前缀路由匹配：exact 只比全等，prefix 允许后接子路径。 */

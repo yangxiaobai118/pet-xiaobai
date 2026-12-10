@@ -7,7 +7,7 @@
  */
 import { type createAiConfig, type StandaloneAiPublicSettings } from '../ai-config.ts';
 import { type AiFetch } from '../ai-transport.ts';
-import { type StandaloneLogger } from '../context.ts';
+import { type StandaloneLogger } from '../../core/host-api/context.ts';
 import { type BalanceResult } from '../../host/balance/index.ts';
 
 /** 设置存储：`createAiConfig` 的返回形状。 */

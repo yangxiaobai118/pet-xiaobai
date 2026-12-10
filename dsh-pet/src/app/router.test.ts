@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import { test } from 'node:test';
-import type { RegisteredRoute } from '../standalone/context.ts';
+import type { RegisteredRoute } from '../core/host-api/context.ts';
 import { createRequestSecurity } from '../standalone/request-security.ts';
 import { MAX_REQUEST_BYTES, MAX_SETTINGS_BYTES } from '../standalone/request-body.ts';
 import { startRouter } from './router.ts';

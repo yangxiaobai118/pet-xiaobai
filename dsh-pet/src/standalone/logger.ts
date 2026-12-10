@@ -6,7 +6,7 @@
  * @module dsh-pet/src/standalone/logger
  */
 import { createFileLogger } from '../host/log-file.ts';
-import type { StandaloneLogger } from './context.ts';
+import type { StandaloneLogger } from '../core/host-api/context.ts';
 
 /** 创建独立模式日志器的选项。 */
 export interface StandaloneLoggerOptions {

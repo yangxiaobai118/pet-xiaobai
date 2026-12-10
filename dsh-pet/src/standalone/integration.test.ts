@@ -21,7 +21,7 @@ import { join } from 'node:path';
 
 import { packageRoot } from '../host/helper-process.ts';
 import { apply } from '../host/index.ts';
-import { createStandaloneContext, type RegisteredRoute, type StandaloneLogger } from './context.ts';
+import { createStandaloneContext, type RegisteredRoute, type StandaloneLogger } from '../core/host-api/context.ts';
 import { configPathsFor } from './options.ts';
 import { listenStandaloneServer, type StandaloneServer } from './server.ts';
 import { createRequestSecurity } from './request-security.ts';

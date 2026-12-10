@@ -10,7 +10,7 @@
 //   3) 独立模式入口（standalone → lib/standalone.js）—— 它要跑在**没有 DSH** 的环境里
 //      （插件装进 profile 后直接 `node node_modules/dsh-pet/lib/standalone.js`），
 //      而宿主半边的模块图静态 import 了三个只在 DSH 里存在的包，那里解析不到。
-//      因此用 alias 把它们换成本地替身（src/standalone/shims/*）：替身只做
+//      因此用 alias 把它们换成本地替身（src/adapters/dsh/shims/*）：替身只做
 //      "转调插件自己的同口径实现" 或 "明确降级"，没有任何生成/网络逻辑（细节见各文件头）。
 //      其余 @deepseek-ai/* 仍按外部处理（负向断言），避免哪天误把 DSH 代码打进产物。
 import { dirname, join, resolve } from 'node:path';
@@ -21,7 +21,7 @@ import { defineConfig } from 'tsdown';
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)));
 
 /** 替换包名用的绝对路径（rolldown 的 alias 收绝对路径最稳） */
-const shim = (name) => join(packageRoot, 'src', 'standalone', 'shims', `${name}.ts`);
+const shim = (name) => join(packageRoot, 'src', 'adapters', 'dsh', 'shims', `${name}.ts`);
 
 /** 两份配置共用的编译口径 */
 const shared = {

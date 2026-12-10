@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { createStandaloneContext } from './context.ts';
+import { createStandaloneContext } from '../core/host-api/context.ts';
 
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 

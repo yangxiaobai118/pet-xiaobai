@@ -10,8 +10,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createStandaloneContext } from './context.ts';
-import type { StandaloneLogger } from './context.ts';
+import { createStandaloneContext } from '../core/host-api/context.ts';
+import type { StandaloneLogger } from '../core/host-api/context.ts';
 
 const silentLogger: StandaloneLogger = {
   info: () => {},

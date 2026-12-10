@@ -11,8 +11,8 @@ import assert from 'node:assert/strict';
 
 import { modelCandidates } from '../host/model-selection.ts';
 import { generateWhisper } from '../host/whisper.ts';
-import { STANDALONE_PROVIDER, createStandaloneContext } from './context.ts';
-import type { RegisteredRoute, StandaloneLogger } from './context.ts';
+import { STANDALONE_PROVIDER, createStandaloneContext } from '../core/host-api/context.ts';
+import type { RegisteredRoute, StandaloneLogger } from '../core/host-api/context.ts';
 
 /** 静默日志器：测试只断言行为，不刷控制台 */
 function silentLogger(): StandaloneLogger & { errors: string[] } {

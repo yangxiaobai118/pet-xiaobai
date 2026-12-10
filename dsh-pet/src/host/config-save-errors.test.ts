@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { apply } from './index.ts';
-import { createStandaloneContext, type StandaloneLogger } from '../standalone/context.ts';
+import { createStandaloneContext, type StandaloneLogger } from '../core/host-api/context.ts';
 import { listenStandaloneServer, type StandaloneServer } from '../standalone/server.ts';
 
 // 用隔离存储在 HTTP 上跑真实路由；不需要素材，也不触发模型调用。

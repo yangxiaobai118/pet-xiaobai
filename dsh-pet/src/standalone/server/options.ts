@@ -5,7 +5,7 @@
  * 必须始终成立：默认端口变化要同步 CLI 帮助文案与 CONFIG.md。
  * @module dsh-pet/src/standalone/server/options
  */
-import { type RegisteredRoute, type StandaloneLogger } from '../context.ts';
+import { type RegisteredRoute, type StandaloneLogger } from '../../core/host-api/context.ts';
 import { type RequestSecurity } from '../request-security.ts';
 import { type StandaloneSettingsService } from '../settings.ts';
 

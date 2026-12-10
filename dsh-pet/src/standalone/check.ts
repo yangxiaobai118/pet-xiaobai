@@ -17,7 +17,7 @@ import {
   packageRoot,
   resolveElectronPath,
 } from '../host/helper-process.ts';
-import type { StandaloneLogger } from './context.ts';
+import type { StandaloneLogger } from '../core/host-api/context.ts';
 import { configPathsFor, describePets, isDesktopVisible } from './options.ts';
 
 /** 读包版本，读不到时返回 unknown。 */

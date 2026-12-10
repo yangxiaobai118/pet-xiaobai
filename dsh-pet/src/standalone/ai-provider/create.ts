@@ -5,7 +5,7 @@
  * 必须始终成立：设置读不安全时整体失败，不顺势启用环境里的旧凭据。
  * @module dsh-pet/src/standalone/ai-provider/create
  */
-import { type StandaloneLogger } from '../context.ts';
+import { type StandaloneLogger } from '../../core/host-api/context.ts';
 import { createAiConfig, type StandaloneAiSettings, type StandaloneAiPublicSettings } from '../ai-config.ts';
 import { BUILTIN_SERVICES, CUSTOM_SERVICE, builtinService, sameEndpoint, serviceKeyName } from '../services.ts';
 import type {

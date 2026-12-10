@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { rolldown } from 'rolldown';
-import { createStandaloneContext } from '../standalone/context.ts';
+import { createStandaloneContext } from '../core/host-api/context.ts';
 import { listenStandaloneServer, type StandaloneServer } from '../standalone/server.ts';
 import { createRequestSecurity } from '../standalone/request-security.ts';
 import { readUserConfig } from './config.ts';
@@ -40,7 +40,7 @@ before(async () => {
   const aliases = Object.fromEntries(
     ['dsh-home-paths', 'dsh-credentials', 'dsh-llm'].map((name) => [
       '@deepseek-ai/' + name,
-      join(source, 'standalone/shims', name + '.ts'),
+      join(source, 'adapters/dsh/shims', name + '.ts'),
     ]),
   );
   const bundle = await rolldown({

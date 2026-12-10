@@ -197,7 +197,7 @@ describe('桌面端与独立模式的接线（源码守卫：两半各自构建�
   // 托盘的退出项与点击行为改成行为测试了（见 desktop-tray.test.ts）：源码守卫一改缩进就红，
   // 守不住真正的契约。这里只留独立模式那条无法用行为覆盖的接线。
   const cli = readSource('../standalone/cli.ts');
-  const context = readSource('../standalone/context.ts');
+  const context = readSource('../core/host-api/context.ts');
 
   test('独立模式：停机能力挂到伪 ctx，并复用 /shutdown 的 forwardShutdown', () => {
     assert.match(context, /options\.shutdown \? \{ shutdownApp: options\.shutdown \} : \{\}/);

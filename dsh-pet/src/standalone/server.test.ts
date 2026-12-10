@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { createServer, request as httpRequest } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 
-import type { RegisteredRoute, StandaloneLogger } from './context.ts';
+import type { RegisteredRoute, StandaloneLogger } from '../core/host-api/context.ts';
 import { createRequestListener, listenStandaloneServer } from './server.ts';
 import { createRequestSecurity } from './request-security.ts';
 const security = createRequestSecurity();

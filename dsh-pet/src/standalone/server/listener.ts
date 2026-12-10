@@ -12,7 +12,7 @@ import { settingsPage, settingsScript, settingsStyle } from '../settings-page.ts
 import { readChatPanelScript } from '../chat-panel-asset.ts';
 import { readSettingsIcon } from '../icon.ts';
 import { MAX_REQUEST_BYTES, MAX_SETTINGS_BYTES, boundedRequest } from '../request-body.ts';
-import { type StandaloneLogger } from '../context.ts';
+import { type StandaloneLogger } from '../../core/host-api/context.ts';
 import { DEFAULT_STANDALONE_PORT, PORT_SCAN_LIMIT } from './options.ts';
 import type { StandaloneServer, StandaloneServerOptions } from './options.ts';
 import { balanceHandler, modelsHandler, settingsHandler, testHandler } from './handlers.ts';

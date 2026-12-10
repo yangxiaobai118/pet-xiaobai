@@ -19,7 +19,7 @@ import { DATA_DIR_ENV, LOCAL_DATA_DIR_ENV, resolveStartupDataDir } from '../host
 import { createFileLogger, setDefaultLogger } from '../host/log-file.ts';
 import { createStandaloneAi } from '../standalone/ai-provider.ts';
 import { packageVersion } from '../standalone/check.ts';
-import { createStandaloneContext, type RegisteredRoute } from '../standalone/context.ts';
+import { createStandaloneContext, type RegisteredRoute } from '../core/host-api/context.ts';
 import { configPathsFor } from '../standalone/options.ts';
 import { createRequestSecurity } from '../standalone/request-security.ts';
 
