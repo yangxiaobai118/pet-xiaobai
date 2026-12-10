@@ -105,7 +105,7 @@ export function createDesktopSpawn(deps: DesktopSpawnInput) {
     // 无法表达成 URL（带 zone 的 IPv6）时抛，此时退回 loopback：菜单打不开，但不拖垮 Helper 拉起。
     let origin = `http://127.0.0.1:${port}`;
     try {
-      origin = ctx.webServer.getOrigin();
+      origin = ctx.webServer.getOrigin?.() ?? origin;
     } catch {
       /* 见上：保留 loopback 兜底 */
     }

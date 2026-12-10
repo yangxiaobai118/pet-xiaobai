@@ -43,6 +43,7 @@ import { TODO_FILE_NAME, TodoStore } from './todo/store.ts';
 import { NOTE_FILE_NAME, NoteStore } from './note/store.ts';
 import { join } from 'node:path';
 import type { PetRouteDeps } from './routes/types.ts';
+import type { HostContext } from './plugin/context.ts';
 
 /** 插件行 id（与 cordis.patch.yml 一致） */
 export const name = 'pet';
@@ -53,9 +54,16 @@ export const inject = ['webServer', 'agentDefaultModel', 'credentials', 'llm', '
 const REWRITE_QUERY_SYSTEM =
   '把用户这句话改写成一条用于检索长期记忆的查询：结合最近几轮对话还原「它」「那个」「继续」这类指代，保留检索需要的名词与限定词，去掉寒暄、语气词与称呼，不要解释、不要引号、不要换行。只输出这条查询本身。';
 
-/** 宿主插件主体：注册 `/dsh-pet-7340` 前缀路由与斜杠命令（/balance /pet /chat）；ctx 暂用 any（peer 类型包本地不可解析）。 */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- DSH 注入的 ctx（webServer/locale 等 service 无静态类型）
-export function apply(ctx: any): void {
+/**
+ * 宿主插件主体：注册 `/dsh-pet-7340` 前缀路由与斜杠命令（/balance /pet /chat）。
+ *
+ * 入参故意收得宽：真实调用方传的是 DSH 的 Cordis ctx（本仓库没有它的完整静态类型），
+ * 独立模式与测试传的是运行时装配出来的对象（甚至只有几个成员）。两者都在这里收窄成
+ * HostApi，之后函数体内一律按契约使用——把「哪里依赖宿主服务」交给编译器看守。
+ * @param raw - DSH 注入的 ctx 或测试用的假 ctx。
+ */
+export function apply(raw: HostContext | Record<string, unknown>): void {
+  const ctx = raw as HostContext;
   const setup = createHostSetup(ctx);
   const {
     userRoot,

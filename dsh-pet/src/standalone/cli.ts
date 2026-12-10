@@ -122,6 +122,7 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
   process.on('SIGTERM', () => requestShutdown('SIGTERM'));
 
   // 这一句里注册路由表、状态仓与桌面 Helper（含 bridge 管道）。
+  // 同 app/main.ts：伪 ctx 由 apply 自行收窄，契约由 core/host-api 的单元测试守住。
   apply(context.ctx);
 
   let pets: Record<string, unknown>[] = [];

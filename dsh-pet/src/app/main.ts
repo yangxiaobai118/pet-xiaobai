@@ -167,6 +167,7 @@ async function boot(): Promise<void> {
   process.env.DSH_PET_SITE_URL = security.authenticatedUrl(origin);
   if (!process.env.DSH_PET_SCALE) process.env.DSH_PET_SCALE = '1';
 
+  // 伪 ctx 是运行时装配出来的对象，契约由 core/host-api 的单元测试保证；apply 自己收窄。
   apply(context.ctx);
   log(`apply() 完成：routes=${routes.length} 失败=${context.failures.length}`);
 

@@ -15,6 +15,7 @@ import { clampPeriodSec } from './period.ts';
 import type { ChatMemory } from './chat-memory.ts';
 import type { HostSetup } from './setup.ts';
 import type { HostContext } from './context.ts';
+import type { AccountBalanceSnapshot } from '../balance/types.ts';
 
 /** 余额与周期的输入：装配期对象与更早的工厂。 */
 export type BalancePollInput = {
@@ -116,7 +117,10 @@ export function createBalancePoll(deps: BalancePollInput) {
         // 持有的授权记录，只能经 getBalance 查询。账号服务是可选服务（软取，不放进 inject）
         // ——没装账号插件时它不在场，此时该路由报 credential-missing 而不是崩。
         async () => {
-          const account = ctx.get('deepseekAccount', false);
+          // 账号服务不在 inject 里（没装账号插件时不在场），故软取后按最小形状收窄：
+          // 只有 getBalance 会被调用，其余字段与本模块无关。
+          const account = ctx.get('deepseekAccount', false) as
+            { getBalance(metadata: unknown): Promise<AccountBalanceSnapshot | null | undefined> } | undefined;
           if (!account) return undefined;
           return account.getBalance(accountClientMetadata());
         },

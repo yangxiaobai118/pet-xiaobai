@@ -1,18 +1,25 @@
 /**
- * 宿主上下文的类型入口：DSH 注入的 ctx 没有可静态合并的完整服务类型。
+ * 宿主上下文的类型入口：唯一事实已迁到 core/host-api/types.ts。
  *
- * 各工厂拿到的 ctx 都经过这里，而不是每个模块各写一份 `any`——这样"哪里依赖宿主服务"
- * 只需 grep 一个类型名，将来 DSH 提供完整 Context 合并时也只改这一处。
- * 不扩大依赖面：模块仍要通过 HostPlugin 输入声明自己真正用到的东西。
+ * 这里只做再导出，作用是让既有 16 个模块的 import 路径（`./context.ts` / `../context.ts`）
+ * 保持不变，把「宿主服务有哪些成员」这一个事实收在 core 层。
+ *
+ * 新增成员请改 core/host-api/types.ts，不要在这里加别名；本文件不应再出现 `any` 豁免。
  * @module dsh-pet/src/host/plugin/context
  */
+export type {
+  HostAgentDefaultModel,
+  HostApi,
+  HostCommandResult,
+  HostCommandSpec,
+  HostCommands,
+  HostConnection,
+  HostCredentials,
+  HostLlm,
+  HostLogger,
+  HostModelSelection,
+  HostWebServer,
+} from '../../core/host-api/types.ts';
 
-/**
- * 宿主上下文（DSH 注入）。
- *
- * peer 类型包虽然可解析，但没有把 webServer / commands / llm 等服务合并进 Context，
- * 直接标注成真实类型只会把每个调用点都逼成断言；这里保留受控别名，与 apply 的 `ctx: any` 同口径。
- */
-/* eslint-disable @typescript-eslint/no-explicit-any -- DSH 注入的 ctx 无完整静态类型，只在这一处放行 */
-export type HostContext = any;
-/* eslint-enable @typescript-eslint/no-explicit-any */
+/** 迁移期保留的旧名：等同 HostApi，新代码直接用 HostApi。 */
+export type { HostApi as HostContext } from '../../core/host-api/types.ts';
