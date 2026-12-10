@@ -106,11 +106,13 @@ standalone  → 伪 ctx 与模型门面提升进 core
 | --- | --- | --- | --- | --- |
 | 1 | `dsh-pet/src/standalone/context.ts` → `src/core/host-api/context.ts` | `git mv` 搬迁（连同唯一引用它的 `llm-facade.ts`），24 处 import 路径改写 | `tsc --noEmit` 通过 | **已完成** `e11f90d` |
 | 2 | `dsh-pet/src/host/index.ts` | `apply(ctx: any)` → 收宽入参 + 内部收窄为 `HostContext`，删掉 `eslint-disable`；新增 `core/host-api/types.ts` 定义 13 项服务契约 | 类型检查通过 | **已完成** `eae387d` |
-| 3 | `dsh-pet/src/standalone/shims/*.ts`（3 个） | `git mv` 到 `src/adapters/dsh/shims/`，tsdown alias 与源码守卫路径同步 | DSH-COUPLING 的 C1 断言为空 | **已完成** `e11f90d` |
+| 3 | `dsh-pet/src/standalone/shims/*.ts`（3 个） | `git mv` 到 `src/adapters/dsh/shims/`，tsdown alias 与源码守卫路径同步 | 适配层目录就位 | **部分完成** `e11f90d`：目录已就位；**C1 断言仍未满足**——`adapters/dsh` 之外还有 6 处值导入（`host/chat.ts` `host/whisper.ts` 的 dsh-llm、`host/index.ts` `balance-poll.ts` 的 dsh-credentials、`setup.ts` 的 dsh-home-paths、`client/app.ts` 的 ui-primitives require）+ 3 处类型导入 |
 | 4 | `dsh-pet/src/host/plugin/setup.ts:99` | `resolveDshHome()` → `core/paths`，默认根切 `%APPDATA%/independent-ai-pet` | 独立模式横幅不再显示 `.dsh\dsh-pet` | **待决策**（R-03：会与已安装版 dsh-pet 的数据分离） |
 | 5 | `dsh-pet/electron-builder.yml:78` | `identity: "-"` → `identity: '-'` | `pnpm run format:check` 转绿（R-15） | **已完成** `019ad17` |
 
 每一步的完成判据都是「8 项门禁全绿 + 3246 条单测 0 失败」，三次提交的实测结果均为 3245 pass / 0 fail / 1 skip。
+
+**C1 为什么不能靠换 import 达成**：`@deepseek-ai/dsh-llm` 的 `BlockAssembler` 在 DSH 里有真实拼装语义，而 `adapters/dsh/shims/dsh-llm.ts` 的替身只收集文本块；直接把 host 的 import 指向替身，等于在 DSH 内运行时把真实现换成降级实现——行为会静默变化。正确做法是**端口化**：把这三件事收进 `HostApi` 契约（如 `credentials.resolveByName(name)`、`paths.dshHome()`、`llm.messages`），由 `adapters/dsh` 注入真实现、独立模式注入替身，host 代码只依赖契约。这件事的 DSH 侧行为在本机没有宿主可验证，需在装有 DSH 的环境做一次对照，故不并入本轮。
 
 ## 七、v1.3 的九处事实修正
 
