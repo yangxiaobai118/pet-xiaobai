@@ -8,6 +8,7 @@
 | 审计日期 | 2026-12-11 |
 | 依据文档 | `<WORKSPACE>\pet-agent-plan\独立AI桌面宠物Agent平台_实施方案_v1.3.docx`（全文见同名 `_全文.txt`，1273 行） |
 | 结论 | **M0 通过。** 原项目可运行、耦合面已量化、能力清单已对账、迁移路径已给出可执行落位规则 |
+| 交付状态 | 已推送 `origin/independent-main`（`yangxiaobai118/pet-xiaobai`）并打 tag `baseline-v0.4.13`（指向上游 `7446334`） |
 
 ## 一、三个必须回答的问题
 
