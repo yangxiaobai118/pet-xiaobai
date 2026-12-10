@@ -7,9 +7,9 @@
  * @module dsh-pet/src/standalone/settings-page
  */
 import { CORNER_SET } from '../host/config/constants.ts';
-import { EDGE_PROVIDER, EDGE_PROVIDER_ID } from '../host/voice/builtin-edge.ts';
+import { AZURE_PROVIDER_NAME } from '../host/voice/builtin-azure.ts';
 import { limitedVoiceId } from '../host/voice/types.ts';
-import { VOICES, DEFAULT_VOICE } from '../host/voice/voices.ts';
+import { AZURE_PROVIDER_ID, VOICES, DEFAULT_VOICE } from '../host/voice/voices.ts';
 import { LOGO_URL } from '../shared/avatar.ts';
 import { PET_DISPLAYS } from '../shared/config.ts';
 import { ROUTE_SEGMENT } from '../shared/constants.ts';
@@ -40,12 +40,12 @@ export const settingsScript = [
   '(function () {',
   coreScript(ROUTE_SEGMENT, {
     voices: VOICES.map((voice) => ({
-      id: limitedVoiceId(EDGE_PROVIDER_ID, voice.id),
+      id: limitedVoiceId(AZURE_PROVIDER_ID, voice.id),
       name: voice.name,
       tag: voice.tag,
-      provider: EDGE_PROVIDER.name,
+      provider: AZURE_PROVIDER_NAME,
     })),
-    defaultVoice: limitedVoiceId(EDGE_PROVIDER_ID, DEFAULT_VOICE),
+    defaultVoice: limitedVoiceId(AZURE_PROVIDER_ID, DEFAULT_VOICE),
     fonts: FONT_PRESETS.map((preset) => preset.id),
     displays: PET_DISPLAYS,
     corners: [...CORNER_SET],

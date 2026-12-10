@@ -10,7 +10,7 @@
 
 | ID | 等级 | 风险 | 证据 | 影响 | 缓解动作 | 阶段 |
 | --- | --- | --- | --- | --- | --- | --- |
-| R-01 | **P0** | 运行依赖含 **GPL-3.0-only** 组件，且已实测随产物分发 | `dsh-pet/package.json:107` `@andresaya/edge-tts ^1.9.1`；`node_modules/.../edge-tts/package.json:19` `"license": "GPL-3.0-only"`；`tsdown.config.mjs:98-105` 把该包 `noExternal` 内联进产物；实测 `lib/dist-DpF6qLoG.js` 含 `speech.platform.bing.com`×2，且 `grep -ac … dist-app/win-unpacked/resources/app.asar` = **2**（已打进绿色包） | 分发即触发 GPL 传染：整个 Electron 应用需按 GPL-3.0 开源；与 `dsh-pet/LICENSE` 的 MIT 及任何商业化直接冲突。npm 包与绿色包两条分发路径同时成立 | 三选一：① 换成 MIT/Apache 的 TTS 客户端或自研 WebSocket 协议实现；② 改为**运行期可选**：不进产物，作为用户自装的可选依赖（`optionalDependencies` + 动态 import + 缺失即降级），并保留 GPL 声明；③ 整包转 GPL-3.0。**默认建议 ①**，M2 语音阶段前必须定案 | M2 前 |
+| R-01 | **P0** | 运行依赖含 **GPL-3.0-only** 组件，且已实测随产物分发 | `dsh-pet/package.json:107` `@andresaya/edge-tts ^1.9.1`；`node_modules/.../edge-tts/package.json:19` `"license": "GPL-3.0-only"`；`tsdown.config.mjs:98-105` 把该包 `noExternal` 内联进产物；实测 `lib/dist-DpF6qLoG.js` 含 `speech.platform.bing.com`×2，且 `grep -ac … dist-app/win-unpacked/resources/app.asar` = **2**（已打进绿色包） | 分发即触发 GPL 传染：整个 Electron 应用需按 GPL-3.0 开源；与 `dsh-pet/LICENSE` 的 MIT 及任何商业化直接冲突。npm 包与绿色包两条分发路径同时成立 | 三选一：① 换成 MIT/Apache 的 TTS 客户端或自研 WebSocket 协议实现；② 改为**运行期可选**：不进产物，作为用户自装的可选依赖（`optionalDependencies` + 动态 import + 缺失即降级），并保留 GPL 声明；③ 整包转 GPL-3.0。**已按 ① 落地**（自研 Azure REST 实现，零 SDK 依赖），见第四节 | M2 前 |
 | R-02 | **P0** | v1.3 的包管理器口径错误，命令照抄会失败 | 仓库只有 `pnpm-lock.yaml`（lockfileVersion 9.0）与 `pnpm-workspace.yaml`；`INSTALL.md:55,105`、`MAKE-YOUR-OWN-PET.md:81` 仍写 `npm install` / `npm publish` | 新人/AI 按 v1.3 5.2 执行 `npm ci` 会得到与 overrides 无关的依赖树，且 `npm` 不认 `allowBuilds`/`minimumReleaseAgeExclude` | 统一改 pnpm：`pnpm install --frozen-lockfile`；文档 1.3/3.5/5.2 同步修订；README 与 INSTALL 一并改 | M0 收尾 |
 | R-03 | P1 | 独立模式仍写 DSH 的数据目录 | 实测输出：`数据目录 <USERPROFILE>\.dsh\dsh-pet（默认 DSH 目录）`；`src/host/plugin/setup.ts:99` `resolveDshHome()` | 「独立运行」名不副实：与 DSH 共用配置与日志，卸载 DSH 会丢数据；v1.3 4.2 要求的 `%APPDATA%/independent-ai-pet/` 未落实 | M1 引入 `core/paths`，默认根切到 `%APPDATA%/independent-ai-pet/`，并提供一次性迁移 | M1 |
 | R-04 | P1 | 无数据库、无审计表 | `package.json` 无 better-sqlite3；`npmRebuild: false`；全仓库持久化是 JSONC | v1.3 第八章的表结构与审计溯源需要从零建；引入原生模块会带来 ABI 重建（R-06） | 按 v1.3 8.2 引入 better-sqlite3（锁版本）、打开 `npmRebuild`，并加 electron-rebuild 与打包冒烟 | M3 |
@@ -26,6 +26,7 @@
 | R-14 | P3 | 上游持续演进，文档基线会漂移 | 上游 HEAD `7446334`（2026-12-10）与 v1.3 依据的 0.4.13 快照已差 37 个文件 | 后续每轮审计都要重算规模数字 | 每阶段开场重跑 `tag baseline-v0.4.13` 对比；把 `docs/audit` 的统计命令脚本化 | 持续 |
 | R-15 | P2 | **上游 HEAD 自身不通过自己的 `format:check`** | `pnpm run format:check` exit=1，唯一差异 `dsh-pet/electron-builder.yml:78` 期望 `identity: '-'`、实际 `identity: "-"`；`git status` 证明该文件未被本地修改；`package.json:89` 的 `prepack` 含 `format:check` | 上游 `npm publish` 会失败；fork 后任何一次全量门禁都会红，容易被误判为「迁移引入的回归」 | 一个字符的 `chore(format)` 提交修掉；`docs/audit/gate.sh` 暂时把它列为 `KNOWN_FAIL`（降级为警告），修完从变量里移除 | M1 开局 |
 | R-16 | P1 | **单测存在负载敏感的不稳定用例** | `dsh-pet/src/host/voice/speak.test.ts:331`「排队等到客户端早已放弃」断言 `waitFor` 超时（辅助函数在 `speak.test.ts:63`）。实测：全量运行 3 次 → 第 1 次 3245 pass / 0 fail，第 2、3 次各 3244 pass / **1 fail**（同一用例）；该文件单独运行 5 次 → 31/31 全通过 | 全量门禁不可信：CI 上会间歇红灯，掩盖真实回归；开发者会习惯性重跑而非排查 | M1 先给 `waitFor` 加宽超时或改为事件驱动断言；同时排查是否有跨用例共享状态（该用例耗时仅 10ms，属条件未在窗口内达成）。**修完前，M0 的「单测全绿」只能声明为「隔离稳定、全量间歇」** | M1 |
+| R-18 | P2 | **移除依赖后构建产物可能残留旧代码** | `tsdown.config.mjs` 各配置均为 `clean: false`；实测移除 `@andresaya/edge-tts` 后，`lib/dist-DpF6qLoG.js` 仍留着上一版内联的 GPL 代码，只有清空 `lib/` 重建才消失 | 许可合规「看起来改了其实没改」：源依赖删了、产物里还在；同类问题会让安全修复失效 | 移除依赖的提交必须 `rm -rf lib dist-app` 再构建，并在验收里 grep 特征串；长期方案是把 tsdown 的 `clean` 打开或在 CI 里强制清产物 | M2 |
 | R-17 | P3 | 上游 `dist` 依赖本机已解压的 Electron | `scripts/dist.mjs` 用 `--config.electronDist=<USERPROFILE>\.dsh\electron`，日志 `using custom unpacked Electron distribution` | 干净机器首次 `dist` 需先 `ensure:electron` 下载 110 MB，否则打包失败 | `dist` 前置检查 electronDist 是否存在并给出明确提示 | M6 |
 
 ## 二、P0 风险的处置结论
@@ -50,6 +51,7 @@ v1.3 的风险登记册（附录 B）未覆盖以下四类，本文件补入：
 | 风险 | 状态 | 闭环提交 | 依据 |
 | --- | --- | --- | --- |
 | R-06 宿主服务契约无类型 | **已闭环** | `eae387d` refactor(host-api) | `src/core/host-api/types.ts` 定义 HostApi（13 个成员）；`apply` 的 `ctx: any` 与那行 eslint-disable 已删除；首轮 21 个类型错误修完后 0 个，过程中抓出 3 处缺判空、2 处载荷类型过窄 |
+| R-01 GPL-3.0 运行依赖 | **已闭环** | `019ad17` 之后的 TTS 替换提交 | 移除 `@andresaya/edge-tts`（`pnpm remove`，锁文件同步），改为自研 Azure AI Speech REST 实现（`src/host/voice/azure.ts`，纯 fetch + SSML，无 SDK）；音色 id 沿用 Azure 命名故配置无需改写，另加 `edge/` → `azure/` 迁移。**产物级验证**：`lib/*.js` 与 `dist-app/win-unpacked/resources/app.asar` 中 `speech.platform.bing.com` / `Sec-MS-GEC` / `andresaya` 命中数均为 **0**，`tts.speech.microsoft.com` 命中 3 处 |
 | R-15 上游 format:check 红灯 | **已闭环** | `019ad17` chore(build) | `electron-builder.yml:78` 引号改为单引号；`gate.sh` 的 KNOWN_FAIL 清空，8 项门禁不再豁免任何项 |
 | R-01 GPL-3.0 依赖 | 未闭环（P0） | —— | 仍待产品/法务定案，M2 语音前必须解决 |
 | R-03 数据目录仍指向 .dsh | 未闭环（P1） | —— | 需先定「是否切换 `%APPDATA%/independent-ai-pet`」 |

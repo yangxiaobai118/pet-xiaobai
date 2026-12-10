@@ -178,6 +178,8 @@
 | 其余 runtime | Apache-2.0（openai）、MIT（anthropic sdk / zod / @electron/get）、BSD-2-Clause（extract-zip） | 见 §2.1 |
 | `@deepseek-ai/*` | 已核 `cordis` 为 MIT；其余 8 个**待核** | `.../@deepseek-ai+cordis@4.1.0.../package.json:33` |
 
+> **后续处置（M1，2026-12-11）**：该依赖已整体移除，改为自研 Azure AI Speech REST 实现（`src/host/voice/azure.ts` + `builtin-azure.ts`，纯 `fetch` + SSML，无任何 TTS SDK 依赖）；音色 id 沿用 Azure 命名，另加 `edge/` → `azure/` 的配置迁移。产物级验证见 RISK-REGISTER 第四节的 R-01 行。下面这段风险定性保留作审计记录。
+
 **风险定性（必须由法务裁决，本报告不给法律结论）**：
 - `GPL-3.0-only` 与「MIT 代码 + 可能闭源分发」的组合存在实质冲突。当前实现方式是 `host/voice/edge.ts:39` 的**动态 import**，且该依赖被写进 `dependencies`（即 npm 安装时一定落到用户机器上）。
 - 可选的三种收敛路径：

@@ -9,6 +9,7 @@
 import { rename, rm, stat, writeFile } from 'node:fs/promises';
 import { FORMAT_INFO, cacheKey, cachePath, ensureCacheDir, pruneCache } from './cache.ts';
 import { listCatalog, resolveVoice } from './registry.ts';
+import { migrateLegacyVoiceId } from './voices.ts';
 import { DEFAULT_PROVIDER_TIMEOUT_MS, type ResolvedVoice, type VoiceCatalog, type VoiceFormat } from './types.ts';
 
 /** 单次请求允许的最大文本长度（字符，按 UTF-16 计）。 */
@@ -191,8 +192,10 @@ export function createVoiceService(options: {
     if (!parsed.ok) return { ok: false, result: { ok: false, reason: 'bad-request', message: parsed.message } };
     const { text, rate } = parsed.value;
     // 唯一的「默认」来源：调用方显式给的，或者用户配置里那个值。查不到就是查不到，不替他挑。
-    const limitedId = parsed.value.voice ?? configuredVoice?.();
-    if (!limitedId) return { ok: false, result: { ok: false, reason: 'bad-request', message: 'voice is required' } };
+    const requested = parsed.value.voice ?? configuredVoice?.();
+    if (!requested) return { ok: false, result: { ok: false, reason: 'bad-request', message: 'voice is required' } };
+    // 旧实现（GPL 的 edge-tts）已移除：配置里留着的 edge/<音色> 迁到现行实现，老用户不必改写配置
+    const limitedId = migrateLegacyVoiceId(requested);
     const resolved = resolveVoice(limitedId);
     if (!resolved) {
       return { ok: false, result: { ok: false, reason: 'bad-request', message: `voice not found: ${limitedId}` } };

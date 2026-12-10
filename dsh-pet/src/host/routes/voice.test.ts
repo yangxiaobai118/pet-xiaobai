@@ -10,9 +10,9 @@ import { handleVoiceRoutes } from './voice.ts';
 const CATALOG = {
   providers: [
     {
-      id: 'edge',
-      name: 'Edge',
-      voices: [{ id: 'edge/zh-CN-XiaoxiaoNeural', name: '晓晓', tag: '女 · 通用' }],
+      id: 'azure',
+      name: 'Azure',
+      voices: [{ id: 'azure/zh-CN-XiaoxiaoNeural', name: '晓晓', tag: '女 · 通用' }],
     },
   ],
 };
