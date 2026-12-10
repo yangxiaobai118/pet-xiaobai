@@ -11,11 +11,12 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { flattenPetList, readAllConfig } from '../host/config.ts';
-import { localDataDir } from '../host/dsh-home.ts';
+import { localDataDir, petDataDir } from '../host/dsh-home.ts';
 import { dshHomeDir, packageRoot } from '../host/helper-process.ts';
 import {
   DATA_DIR_ENV,
   LOCAL_DATA_DIR_ENV,
+  migrateLegacyDataDir,
   resolveStartupDataDir,
   setLocalDataEnabled,
 } from '../host/pet-data-location.ts';
@@ -152,7 +153,7 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
     '===== dsh-pet 独立模式（不需要 DSH）=====',
     `  插件        dsh-pet@${packageVersion(packageRoot)}  ${packageRoot}`,
     `  路由        http://127.0.0.1:${server.port}${ROUTE_SEGMENT}/`,
-    `  数据目录    ${dataRoot}${dataRoot === localDataDir(packageRoot) ? '（程序目录）' : '（默认 DSH 目录）'}`,
+    `  数据目录    ${dataRoot}${dataRoot === localDataDir(packageRoot) ? '（程序目录）' : '（产品数据目录）'}`,
     `  配置        ${configSource}`,
     `  宠物        ${describePets(pets)}`,
     desktopVisible.length === 0
@@ -190,7 +191,11 @@ async function main(): Promise<number> {
   const localDataRoot = localDataDir(packageRoot);
   // 先按标记定好数据根再建 logger：日志路径同样从数据根派生，顺序反了会写进切换前的目录。
   if (options.dataLocation) setLocalDataEnabled(localDataRoot, options.dataLocation === 'local');
-  const dataRoot = resolveStartupDataDir(home, localDataRoot);
+  const dataRoot = resolveStartupDataDir(localDataRoot);
+  // 旧版默认目录是 <DSH 主目录>/dsh-pet：第一次用新目录时把里面的配置与素材搬过来，源目录保留
+  const migrated = migrateLegacyDataDir(petDataDir(home), dataRoot);
+  // 此时 logger 还没建（它要从 dataRoot 派生日志路径），只能先打到控制台
+  if (migrated === 'migrated') console.log(`[dsh-pet] 已把数据从 ${petDataDir(home)} 迁到 ${dataRoot}（旧目录保留）`);
   process.env[DATA_DIR_ENV] = dataRoot;
   process.env[LOCAL_DATA_DIR_ENV] = localDataRoot;
   // 独立模式常常没有终端，日志必须同时落盘；插件会复用同一个 logger。

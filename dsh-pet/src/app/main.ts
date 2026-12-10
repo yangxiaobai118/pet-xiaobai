@@ -11,11 +11,16 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { flattenPetList, readAllConfig } from '../host/config.ts';
-import { localDataDir } from '../host/dsh-home.ts';
+import { localDataDir, petDataDir } from '../host/dsh-home.ts';
 import { shouldForceXWayland } from '../host/helper/electron.ts';
 import { dshHomeDir } from '../host/helper-process.ts';
 import { apply } from '../host/index.ts';
-import { DATA_DIR_ENV, LOCAL_DATA_DIR_ENV, resolveStartupDataDir } from '../host/pet-data-location.ts';
+import {
+  DATA_DIR_ENV,
+  LOCAL_DATA_DIR_ENV,
+  migrateLegacyDataDir,
+  resolveStartupDataDir,
+} from '../host/pet-data-location.ts';
 import { createFileLogger, setDefaultLogger } from '../host/log-file.ts';
 import { createStandaloneAi } from '../standalone/ai-provider.ts';
 import { packageVersion } from '../standalone/check.ts';
@@ -71,12 +76,15 @@ const helperMain = join(packageRoot, 'runtime', 'electron-helper', 'main.js');
  */
 const programRoot = app.isPackaged ? dirname(app.getPath('exe')) : packageRoot;
 const localDataRoot = localDataDir(programRoot);
-/** 本次启动的数据根：标记存在时用本地目录，否则用 DSH 默认目录。 */
-const dataRoot = resolveStartupDataDir(dshHomeDir(), localDataRoot);
+/** 本次启动的数据根：标记存在时用本地目录，否则用产品数据目录（%APPDATA%/independent-ai-pet）。 */
+const dataRoot = resolveStartupDataDir(localDataRoot);
+// 旧版默认目录是 <DSH 主目录>/dsh-pet：第一次用新目录时把配置与素材搬过来，源目录保留
+const migratedData = migrateLegacyDataDir(petDataDir(dshHomeDir()), dataRoot);
 process.env[DATA_DIR_ENV] = dataRoot;
 process.env[LOCAL_DATA_DIR_ENV] = localDataRoot;
 
 const log = (message: string): void => console.log(`[dsh-pet-app] ${message}`);
+if (migratedData === 'migrated') log(`已把数据迁到 ${dataRoot}（旧目录保留）`);
 
 // 独立包没有宿主替它加开关：Wayland 原生下小窗的置顶、点击穿透、隐藏任务栏都不可用——这些能力在 Linux
 // 全走 X11 EWMH，判据与宿主同一份 shouldForceXWayland。

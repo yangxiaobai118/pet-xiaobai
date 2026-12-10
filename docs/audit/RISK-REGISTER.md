@@ -52,9 +52,10 @@ v1.3 的风险登记册（附录 B）未覆盖以下四类，本文件补入：
 | --- | --- | --- | --- |
 | R-06 宿主服务契约无类型 | **已闭环** | `eae387d` refactor(host-api) | `src/core/host-api/types.ts` 定义 HostApi（13 个成员）；`apply` 的 `ctx: any` 与那行 eslint-disable 已删除；首轮 21 个类型错误修完后 0 个，过程中抓出 3 处缺判空、2 处载荷类型过窄 |
 | R-01 GPL-3.0 运行依赖 | **已闭环** | `019ad17` 之后的 TTS 替换提交 | 移除 `@andresaya/edge-tts`（`pnpm remove`，锁文件同步），改为自研 Azure AI Speech REST 实现（`src/host/voice/azure.ts`，纯 fetch + SSML，无 SDK）；音色 id 沿用 Azure 命名故配置无需改写，另加 `edge/` → `azure/` 迁移。**产物级验证**：`lib/*.js` 与 `dist-app/win-unpacked/resources/app.asar` 中 `speech.platform.bing.com` / `Sec-MS-GEC` / `andresaya` 命中数均为 **0**，`tts.speech.microsoft.com` 命中 3 处 |
+| R-03 数据目录仍指向 .dsh | **已闭环** | `M1` 数据目录切换提交 | 新增 `appDataDir()`（Windows `%APPDATA%`、macOS `Application Support`、Linux `$XDG_DATA_HOME`，缺省回落惯例位置），`resolveStartupDataDir` 的默认分支从 `<DSH 主目录>/dsh-pet` 改为产品数据目录；`migrateLegacyDataDir` 做一次性搬迁（目标非空即跳过、源目录一律保留）。**实测**：`~/.dsh/dsh-pet` 的 5 项数据已复制到 `%APPDATA%/independent-ai-pet`，旧目录原样保留，独立模式横幅显示「产品数据目录」 |
 | R-15 上游 format:check 红灯 | **已闭环** | `019ad17` chore(build) | `electron-builder.yml:78` 引号改为单引号；`gate.sh` 的 KNOWN_FAIL 清空，8 项门禁不再豁免任何项 |
 | R-01 GPL-3.0 依赖 | 未闭环（P0） | —— | 仍待产品/法务定案，M2 语音前必须解决 |
-| R-03 数据目录仍指向 .dsh | 未闭环（P1） | —— | 需先定「是否切换 `%APPDATA%/independent-ai-pet`」 |
+
 | R-16 单测负载敏感 | 观察中 | —— | M1 期间 4 次全量均为 3245 pass / 0 fail；未复现，暂不改动 |
 
 ## 五、跟踪方式
