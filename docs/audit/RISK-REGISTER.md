@@ -1,0 +1,50 @@
+# 风险登记册（M0）
+
+| 项 | 值 |
+| --- | --- |
+| 审计对象 | `yangxiaobai118/pet-xiaobai`，commit `7446334cdb0293a8c3889bde5f57e6da02169c69` |
+| 审计日期 | 2026-12-11 |
+| 等级定义 | **P0** = 阻断（不解决不能发布/不能开工）；**P1** = 阶段内必须解决；**P2** = 需排期；**P3** = 观察 |
+
+## 一、风险总表
+
+| ID | 等级 | 风险 | 证据 | 影响 | 缓解动作 | 阶段 |
+| --- | --- | --- | --- | --- | --- | --- |
+| R-01 | **P0** | 运行依赖含 **GPL-3.0-only** 组件，且被打进应用产物 | `dsh-pet/package.json:107` `@andresaya/edge-tts ^1.9.1`；`node_modules/.../edge-tts/package.json:19` `"license": "GPL-3.0-only"`；`tsdown.config.mjs:104` 把该包 `noExternal` 打进 `lib/app.js` | 分发即触发 GPL 传染：整个 Electron 应用需按 GPL-3.0 开源；与 `dsh-pet/LICENSE` 的 MIT 及任何商业化直接冲突 | 三选一：① 换成 MIT/Apache 的 TTS 客户端或自研 WebSocket 协议实现；② 改为**运行期可选**：不进产物，作为用户自装的可选依赖（`optionalDependencies` + 动态 import + 缺失即降级），并保留 GPL 声明；③ 整包转 GPL-3.0。**默认建议 ①**，M2 语音阶段前必须定案 | M2 前 |
+| R-02 | **P0** | v1.3 的包管理器口径错误，命令照抄会失败 | 仓库只有 `pnpm-lock.yaml`（lockfileVersion 9.0）与 `pnpm-workspace.yaml`；`INSTALL.md:55,105`、`MAKE-YOUR-OWN-PET.md:81` 仍写 `npm install` / `npm publish` | 新人/AI 按 v1.3 5.2 执行 `npm ci` 会得到与 overrides 无关的依赖树，且 `npm` 不认 `allowBuilds`/`minimumReleaseAgeExclude` | 统一改 pnpm：`pnpm install --frozen-lockfile`；文档 1.3/3.5/5.2 同步修订；README 与 INSTALL 一并改 | M0 收尾 |
+| R-03 | P1 | 独立模式仍写 DSH 的数据目录 | 实测输出：`数据目录 <USERPROFILE>\.dsh\dsh-pet（默认 DSH 目录）`；`src/host/plugin/setup.ts:99` `resolveDshHome()` | 「独立运行」名不副实：与 DSH 共用配置与日志，卸载 DSH 会丢数据；v1.3 4.2 要求的 `%APPDATA%/independent-ai-pet/` 未落实 | M1 引入 `core/paths`，默认根切到 `%APPDATA%/independent-ai-pet/`，并提供一次性迁移 | M1 |
+| R-04 | P1 | 无数据库、无审计表 | `package.json` 无 better-sqlite3；`npmRebuild: false`；全仓库持久化是 JSONC | v1.3 第八章的表结构与审计溯源需要从零建；引入原生模块会带来 ABI 重建（R-06） | 按 v1.3 8.2 引入 better-sqlite3（锁版本）、打开 `npmRebuild`，并加 electron-rebuild 与打包冒烟 | M3 |
+| R-05 | P1 | 桌面 Helper 的 `--user-data-dir` 固定，多实例互相踩缓存 | 实测 `ERROR:net\disk_cache\cache_util_win.cc:25 Unable to move the cache: 拒绝访问 (0x5)` 反复出现；进程命令行 `--user-data-dir="<USERPROFILE>\AppData\Roaming\dsh-pet-electron-helper"`；本机已有安装版 dsh-pet 占用同一目录 | 两个实例（安装版 + 开发版）同时运行时缓存与 GPU 缓存争用；不影响启动但污染日志、可能影响渲染性能 | user-data-dir 加实例后缀或按 profile 分目录；M1 与 R-03 一起改 | M1 |
+| R-06 | P1 | 宿主服务契约无类型（`ctx: any`） | `src/host/index.ts:57` `// eslint-disable-next-line @typescript-eslint/no-explicit-any` + `apply(ctx: any)`；`ctx` 服务面 11 项全靠约定 | 迁移期编译器无法发现破坏；M1 之后任何服务改名都是运行期静默失败 | M1-a：定义 `core/host-api` 接口类型，`apply(ctx: HostApi)`，先让 `tsc` 兜住 | M1 |
+| R-07 | P1 | 无单测 CI | `.github/workflows/` 只有 `hevc-alpha.yml` / `release-app.yml` / `site.yml`；`release-app.yml:109-110` 只在打包前跑 `test:scripts` | 3246 条单测没有自动门禁，靠本地纪律；fork 后一旦漂移无人发现 | 新增 `.github/workflows/quality.yml`（本 M0 已提交草案），跑 typecheck / lint / test / bundle | M0 收尾 |
+| R-08 | P2 | 干净机器首次安装与 Electron 下载未实测 | 实测 `pnpm install` 显示 `541 (100% reused)`（本机 `D:\.pnpm-store\v11` 已预热）；`ensure:electron` 0 秒命中缓存 | 新人首次安装的真实耗时、失败点未知；若 registry 抖动会被误判为代码问题 | 用干净用户或 `pnpm install --force` 复测一次，结论写回 RUNTIME-BASELINE | M1 前 |
+| R-09 | P2 | 能力对账表失真：`platform/` IM 接入不存在 | 全仓库无 `platform/` 目录；`grep -E "telegram\|discord\|feishu\|wechat\|onebot\|qqbot\|dingtalk"` 在 `src/**/*.ts` 零命中；`host/routes/index.ts` 23 个域无 IM 入口 | v1.3 2.3 把「IM 接入 9 文件」列为「保留」，实际无此能力，会导致排期与验收都落空 | 从能力表删除该项，改列「二阶段新建」；若确需 IM，另立需求 | M0 收尾 |
+| R-10 | P2 | 素材许可未确认 | `assets/webm` 115 个 55.8 MB、`assets/fonts` 3.9 MB、`assets/memes` 4.7 MB、`assets/pic` 588 KB、`assets/sound` 32 KB；仓库内无逐项许可声明 | 代码 MIT 不等于素材可商用；NC 素材商用即违约 | 建 `ASSET-LICENSES.md` 逐项登记（模板见 DEPENDENCY-REPORT 第 6 节）；商业化前替换或取证 | M6 前 |
+| R-11 | P2 | 发布产物无真实代码签名 | `electron-builder.yml` 无 `win.signingHashAlgorithms` / 证书配置；dist 日志出现 `signing with signtool.exe`，但本机无证书 | 用户下载后 SmartScreen 拦截；企业分发受限 | M6 采购或自建签名（EV 证书），CI 注入 `CSC_LINK`/`CSC_KEY_PASSWORD` | M6 |
+| R-12 | P2 | 3246 条单测与实现同目录，目录拆分时 import 路径大面积变动 | `find src -name '*.test.ts' \| wc -l` = 271 | M1-c 目录拆分会产生大量非语义 diff，掩盖真实改动 | 先做 rename-only 提交（`git mv` 保相似度），再做改动；或分批迁移子域 | M1 |
+| R-13 | P3 | 仓库体积偏大 | 工作树 297 MB（`.git` 144.7 MB + `assets/preview` 66.6 MB GIF 不进发布包） | clone 慢；CI 缓存成本高 | 评估把 `assets/preview` 移出主仓库或 LFS | M6 |
+| R-14 | P3 | 上游持续演进，文档基线会漂移 | 上游 HEAD `7446334`（2026-12-10）与 v1.3 依据的 0.4.13 快照已差 37 个文件 | 后续每轮审计都要重算规模数字 | 每阶段开场重跑 `tag baseline-v0.4.13` 对比；把 `docs/audit` 的统计命令脚本化 | 持续 |
+| R-15 | P2 | **上游 HEAD 自身不通过自己的 `format:check`** | `pnpm run format:check` exit=1，唯一差异 `dsh-pet/electron-builder.yml:78` 期望 `identity: '-'`、实际 `identity: "-"`；`git status` 证明该文件未被本地修改；`package.json:89` 的 `prepack` 含 `format:check` | 上游 `npm publish` 会失败；fork 后任何一次全量门禁都会红，容易被误判为「迁移引入的回归」 | 一个字符的 `chore(format)` 提交修掉；`docs/audit/gate.sh` 暂时把它列为 `KNOWN_FAIL`（降级为警告），修完从变量里移除 | M1 开局 |
+| R-16 | P1 | **单测存在负载敏感的不稳定用例** | `dsh-pet/src/host/voice/speak.test.ts:331`「排队等到客户端早已放弃」断言 `waitFor` 超时（辅助函数在 `speak.test.ts:63`）。实测：全量运行 3 次 → 第 1 次 3245 pass / 0 fail，第 2、3 次各 3244 pass / **1 fail**（同一用例）；该文件单独运行 5 次 → 31/31 全通过 | 全量门禁不可信：CI 上会间歇红灯，掩盖真实回归；开发者会习惯性重跑而非排查 | M1 先给 `waitFor` 加宽超时或改为事件驱动断言；同时排查是否有跨用例共享状态（该用例耗时仅 10ms，属条件未在窗口内达成）。**修完前，M0 的「单测全绿」只能声明为「隔离稳定、全量间歇」** | M1 |
+| R-17 | P3 | 上游 `dist` 依赖本机已解压的 Electron | `scripts/dist.mjs` 用 `--config.electronDist=<USERPROFILE>\.dsh\electron`，日志 `using custom unpacked Electron distribution` | 干净机器首次 `dist` 需先 `ensure:electron` 下载 110 MB，否则打包失败 | `dist` 前置检查 electronDist 是否存在并给出明确提示 | M6 |
+
+## 二、P0 风险的处置结论
+
+| 风险 | 结论 | 依据 |
+| --- | --- | --- |
+| R-01 GPL 依赖 | **开工不阻断，发布阻断。** M0/M1 可以照常做（GPL 只约束分发行为，不约束本地使用）；但 M2 引入语音产品化之前必须替换或改为可选 | GPL-3.0 的传染触发点是「分发衍生作品」，内部使用不触发 |
+| R-02 包管理器 | **必须立刻定案为 pnpm。** 仓库没有 `package-lock.json`，且 `overrides`/`allowBuilds`/`minimumReleaseAgeExclude` 只在 pnpm 下生效 | 实测 `pnpm install --frozen-lockfile` 通过，`✓ Lockfile passes supply-chain policies` |
+
+## 三、与 v1.3 附录 B 的差异
+
+v1.3 的风险登记册（附录 B）未覆盖以下四类，本文件补入：
+
+1. **法律风险**：R-01（GPL 传染）、R-10（素材 NC 素材）。v1.3 第十一章只提了素材，未提依赖许可与 MIT/GPL 冲突。
+2. **基线漂移**：R-14。v1.3 基于无 `.git` 的快照，无法感知上游演进。
+3. **工具链事实错误**：R-02。v1.3 反复写 npm，实际是 pnpm，属"按文档执行会失败"级别。
+4. **多实例隔离**：R-05。v1.3 未涉及开发版与安装版共存场景。
+5. **上游门禁红灯**：R-15。v1.3 假设原项目「门禁全绿」，实测 `format:check` 在 HEAD 上就失败，且会让上游自己的 `prepack` 失败。
+
+## 四、跟踪方式
+
+每个风险在进入对应阶段前必须给出结论并回填「处置结论」列；P0 未闭环不得进入 M2，P1 未闭环不得进入下一阶段（与 v1.3 10.2 质量门禁一致）。

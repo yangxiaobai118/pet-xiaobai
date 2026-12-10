@@ -1,0 +1,89 @@
+# M0 交付的质量门禁草案（v1.3 13 章第 11 项）。
+#
+# 现状：上游 .github/workflows 只有 hevc-alpha.yml / release-app.yml / site.yml，
+# 单测没有任何自动门禁；release-app.yml 只在打包前跑 test:scripts。
+#
+# 本文件是「草案」，M0 阶段不启用（避免审计期消耗 CI 额度）。
+# 启用方式：把文件名改回 quality.yml 并推送到独立仓库的 independent-main 分支。
+#
+# 与 docs/audit/gate.sh 等价：typecheck / lint / 单测 / 脚本测试 / 构建。
+# 目标平台是 Windows 10/11 优先，故 runner 用 windows-latest（runtime/ 里有大量
+# 平台分支与 DPI 相关测试，Linux runner 的结论不能直接代表目标平台）。
+name: quality
+
+on:
+  push:
+    branches: [independent-main]
+  pull_request:
+    branches: [independent-main]
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: dsh-pet
+
+jobs:
+  gate:
+    name: typecheck / lint / test / bundle
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.28.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+          cache: pnpm
+          cache-dependency-path: dsh-pet/pnpm-lock.yaml
+
+      # 仓库只有 pnpm-lock.yaml，没有 package-lock.json。
+      # 不要改成 npm ci：npm 不认 pnpm-workspace.yaml 里的 overrides / allowBuilds /
+      # minimumReleaseAgeExclude，会装出不同的依赖树（见 docs/audit/RISK-REGISTER.md R-02）。
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Script tests
+        run: pnpm run test:scripts
+
+      - name: Bundle (tsdown, 5 entries)
+        run: pnpm run bundle
+
+      - name: Verify bundle outputs
+        shell: pwsh
+        run: |
+          $expected = 'client','index','standalone','app','chat-panel'
+          foreach ($name in $expected) {
+            $path = "lib/$name.js"
+            if (-not (Test-Path $path)) { throw "缺少构建产物：$path" }
+          }
+          Write-Host "5 个入口产物齐备"
+
+      # 依赖许可扫描（对应 docs/audit/RISK-REGISTER.md R-01：@andresaya/edge-tts 是 GPL-3.0-only）。
+      # 先只报告不阻断，等 GPL 问题定案后再决定是否加 --fail-on。
+      - name: License scan (report only)
+        continue-on-error: true
+        run: npx --yes license-checker-rseidelsohn --production --summary
+
+      - name: Upload audit docs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-docs
+          path: docs/audit/
+          if-no-files-found: warn
