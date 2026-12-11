@@ -3,7 +3,7 @@
  * 本文件是装配根：持有表单状态、串起加载与写盘、把卡片拼成一页；卡片、字典、样式与 HTTP 都在 `settings/` 里。
  * 只读成品配置里可编辑的 main 条目，不自行拼条目级字段；文件宠物永不回写。
  * 保存与同步都全量写用户层，再把宿主返回的成品交给容器重渲染——两条路都无需刷新页面。
- * @module dsh-pet/src/client/settings
+ * @module pet-xiaobai/src/client/settings
  */
 import { ROUTE_PATH } from '../shared/constants.ts';
 import { avatarUrl } from '../shared/avatar.ts';

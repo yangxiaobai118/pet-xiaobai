@@ -4,7 +4,7 @@
  * 只做 HTTP 与响应收窄，不碰 DOM；失败统一成 `{ ok: false, message }` 让面板原样展示。
  * 数据只有 `/notes` 一个出口：修改成功后由调用方重新拉一次清单，不靠本地拼装猜结果
  * （自动保存会连发多次补丁，本地拼装很容易与服务端最终状态脱节）。
- * @module dsh-pet/src/shared/note/api
+ * @module pet-xiaobai/src/shared/note/api
  */
 import { ROUTE_PATH } from '../constants.ts';
 import { parseNoteItem, parseNoteList, type NoteItem } from './types.ts';

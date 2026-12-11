@@ -94,7 +94,7 @@ after(async () => {
 async function request(path: string, method = 'GET', body?: unknown) {
   const response = await fetch(base + path, {
     method,
-    headers: { 'X-DSH-Pet-Token': token, 'content-type': 'application/json' },
+    headers: { 'X-Pet-Xiaobai-Token': token, 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return {

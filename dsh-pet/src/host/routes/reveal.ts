@@ -6,7 +6,7 @@
  *
  * 非桌面宿主（`dsh web` / 独立模式）回 `revealed:false, reason:"not-desktop"`，spawn 失败回
  * `reason:"spawn-failed"`；两者都是 200——这是结论不是协议错误（与 `/pet-display` 的动作端点口径一致）。
- * @module dsh-pet/src/host/routes/reveal
+ * @module pet-xiaobai/src/host/routes/reveal
  */
 import type { PetRouteDeps, RouteInput } from './types.ts';
 import type { RouteResult } from '../http.ts';

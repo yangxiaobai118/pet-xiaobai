@@ -4,7 +4,7 @@
  * 数据只有一个来源（./environment），本模块只做门禁、写叶子与应答形态。
  * `pet` 缺省 = 纯查询，不写 S；给了就必须存在，并过显示端、占用锁两道门禁
  * （睡觉门禁在分发器里按 rest 统一挡，见 ./index 的 sleepGated）。
- * @module dsh-pet/src/host/routes/environment
+ * @module pet-xiaobai/src/host/routes/environment
  */
 import { readAllConfig } from '../config.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
@@ -58,6 +58,6 @@ export async function handleEnvironmentRoutes(deps: PetRouteDeps, input: RouteIn
     petId,
     ts: Date.now(),
   });
-  deps.log.info(`[dsh-pet] 环境查询 pet=${petId}${fresh ? '（强制刷新）' : ''}`);
+  deps.log.info(`[pet-xiaobai] 环境查询 pet=${petId}${fresh ? '（强制刷新）' : ''}`);
   return okResult({ ...body, petId });
 }

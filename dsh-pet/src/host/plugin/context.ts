@@ -5,7 +5,7 @@
  * 保持不变，把「宿主服务有哪些成员」这一个事实收在 core 层。
  *
  * 新增成员请改 core/host-api/types.ts，不要在这里加别名；本文件不应再出现 `any` 豁免。
- * @module dsh-pet/src/host/plugin/context
+ * @module pet-xiaobai/src/host/plugin/context
  */
 export type {
   HostAgentDefaultModel,

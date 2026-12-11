@@ -7,7 +7,7 @@
  *
  * 排序放在这里而不是 types 层：它是**展示顺序**（置顶优先、再按最近修改），
  * 与「怎么解析响应」是两件事。
- * @module dsh-pet/src/shared/note/format
+ * @module pet-xiaobai/src/shared/note/format
  */
 
 const MINUTE_MS = 60 * 1000;

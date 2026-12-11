@@ -4,7 +4,7 @@
  * 按键规则归 shared/hotkey，本模块只绑定「哪个键 + 菜单文案」。
  * `N` 是目前唯一空闲的单字母键：`d`(待办) `z`(睡觉) `m`(按住说话) `l`(对话) `s`(捕获) 与数字键(显示位置)
  * 都已被占用，新增热键前先在这里对一遍。
- * @module dsh-pet/src/shared/note/hotkey
+ * @module pet-xiaobai/src/shared/note/hotkey
  */
 import { isBareKey } from '../hotkey.ts';
 import type { HotkeyEvent } from '../hotkey.ts';

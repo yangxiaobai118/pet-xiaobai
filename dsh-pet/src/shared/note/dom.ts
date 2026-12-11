@@ -3,7 +3,7 @@
  *
  * 面板骨架（./parts）与 Markdown 渲染（./markdown）都要造元素，两边各写一份必然漂移。
  * 不设文本以外的属性：type、aria、dataset 都由调用方按语义补。
- * @module dsh-pet/src/shared/note/dom
+ * @module pet-xiaobai/src/shared/note/dom
  */
 
 /**

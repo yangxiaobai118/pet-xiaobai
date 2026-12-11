@@ -1,7 +1,7 @@
 /**
  * 对话弹窗的样式与尺寸参数：两端注入同一份 CSS。
  * 只放静态字符串与常量，不建 DOM、不读运行时状态。
- * @module dsh-pet/src/shared/chat/styles
+ * @module pet-xiaobai/src/shared/chat/styles
  */
 
 /** 一行文字（14px × 1.45）加上上下 padding（8px + 9px）。 */

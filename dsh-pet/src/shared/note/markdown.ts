@@ -10,7 +10,7 @@
  * 不追求 CommonMark 完整语义，只覆盖笔记里真会用的几种：围栏代码块、标题、列表、引用、段落，
  * 外加行内的代码 / 粗体 / 斜体 / 链接。表格、脚注、内嵌 HTML、嵌套强调都明确不做——
  * 为一个宠物面板引入整棵解析器不划算。
- * @module dsh-pet/src/shared/note/markdown
+ * @module pet-xiaobai/src/shared/note/markdown
  */
 import { element } from './dom.ts';
 

@@ -3,7 +3,7 @@
  *
  * 切换只改本地状态、随「保存」整包写入——即时写盘会重启桌面 Helper、重建全部桌面宠物窗口。
  * 音色选择器由外壳注入（与模型卡注入 picker 同构），卡片本身不硬编码任何音色 id。
- * @module dsh-pet/src/client/settings/voice-card
+ * @module pet-xiaobai/src/client/settings/voice-card
  */
 import type { FunctionComponent } from 'react';
 import { makeSelect } from './panel/select.ts';

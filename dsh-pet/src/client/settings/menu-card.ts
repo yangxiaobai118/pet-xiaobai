@@ -3,7 +3,7 @@
  *
  * 只改内存里的顺序数组，随页面「保存」整包写入；不碰磁盘。
  * 面板用 fixed 定位并按可视空间上翻：设置页在滚动容器里，向下开会被窗口底边裁掉。
- * @module dsh-pet/src/client/settings/menu-card
+ * @module pet-xiaobai/src/client/settings/menu-card
  */
 import type { FunctionComponent } from 'react';
 import type * as ReactNS from 'react';

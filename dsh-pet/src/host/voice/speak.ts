@@ -4,7 +4,7 @@
  * 队列放在这里而不是路由里：并发上限是资源约束，与 HTTP 无关。串行保证同一时刻只有一条
  * 上游连接，也保证先点先响——并发合成会让顺序不可预测。
  * 不负责把音频交给客户端：那是路由与 bridge 的事。
- * @module dsh-pet/src/host/voice/speak
+ * @module pet-xiaobai/src/host/voice/speak
  */
 import { rename, rm, stat, writeFile } from 'node:fs/promises';
 import { FORMAT_INFO, cacheKey, cachePath, ensureCacheDir, pruneCache } from './cache.ts';
@@ -241,20 +241,20 @@ export function createVoiceService(options: {
     } catch (error) {
       // 上游细节（含 URL、状态码）不外泄，只留在日志里
       log?.warn?.(
-        `[dsh-pet] voice speak: failed chars=${text.length} voice=${resolved.limitedId} ` +
+        `[pet-xiaobai] voice speak: failed chars=${text.length} voice=${resolved.limitedId} ` +
           `ms=${Date.now() - startedMs} reason=${error instanceof Error ? error.message : String(error)}`,
       );
       return { ok: false, reason: 'generate-error', message: 'voice synthesis failed' };
     }
     if (queue.dropped) {
       log?.warn?.(
-        `[dsh-pet] voice speak: dropped chars=${text.length} voice=${resolved.limitedId} ` +
+        `[pet-xiaobai] voice speak: dropped chars=${text.length} voice=${resolved.limitedId} ` +
           `queued=${Date.now() - queuedMs}ms`,
       );
       return dropped();
     }
     log?.info?.(
-      `[dsh-pet] voice speak: cache=miss chars=${text.length} voice=${resolved.limitedId} ` +
+      `[pet-xiaobai] voice speak: cache=miss chars=${text.length} voice=${resolved.limitedId} ` +
         `ms=${Date.now() - startedMs}`,
     );
     return { ok: true, file: target, contentType: call.contentType };
@@ -266,12 +266,12 @@ export function createVoiceService(options: {
 
     const cached = await findCached(call.target);
     if (cached) {
-      log?.info?.(`[dsh-pet] voice speak: cache=hit chars=${call.text.length} voice=${call.resolved.limitedId}`);
+      log?.info?.(`[pet-xiaobai] voice speak: cache=hit chars=${call.text.length} voice=${call.resolved.limitedId}`);
       return { ok: true, file: cached, contentType: call.contentType };
     }
     if (queueUsed >= MAX_QUEUE) {
       log?.warn?.(
-        `[dsh-pet] voice speak: queue full (max ${MAX_QUEUE}) chars=${call.text.length} ` +
+        `[pet-xiaobai] voice speak: queue full (max ${MAX_QUEUE}) chars=${call.text.length} ` +
           `voice=${call.resolved.limitedId}`,
       );
       return { ok: false, reason: 'voice-busy', message: 'voice queue is full, retry later' };

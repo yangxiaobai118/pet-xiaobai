@@ -1,7 +1,7 @@
 /**
  * 语音识别的公共契约：实现形状与注册校验。
  * 只有一层——provider 就是一套识别能力；语言由实现自己检测，不作为参数。
- * @module dsh-pet/src/host/voice/speech-types
+ * @module pet-xiaobai/src/host/voice/speech-types
  */
 
 /** 一次识别请求；字段在入口已校验。 */

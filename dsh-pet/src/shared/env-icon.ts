@@ -3,7 +3,7 @@
  *
  * 只描述形状，不产出节点——网页端映射成 React 元素、桌面端映射成 SVG DOM，形状本身可离线单测。
  * 27 个码各自独立（同组用线条数量/长度表示强度）；表外的码回落成「阴」的那朵云。
- * @module dsh-pet/src/shared/env-icon
+ * @module pet-xiaobai/src/shared/env-icon
  */
 
 /** 一个描边图元；线与圆用数值，路径用 SVG 的 d。 */

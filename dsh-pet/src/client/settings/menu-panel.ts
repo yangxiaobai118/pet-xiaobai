@@ -3,7 +3,7 @@
  *
  * 只管列表交互与让位动画；开合、定位、点外关闭都在 menu-card。
  * 重排后按 FLIP 补位：改顺序前记矩形，渲染后用 transform 补一次，不逐帧算。
- * @module dsh-pet/src/client/settings/menu-panel
+ * @module pet-xiaobai/src/client/settings/menu-panel
  */
 import type { FunctionComponent } from 'react';
 import type * as ReactNS from 'react';

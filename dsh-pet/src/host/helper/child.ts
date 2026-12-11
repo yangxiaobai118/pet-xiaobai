@@ -3,7 +3,7 @@
  *
  * 不决定何时重启（归 ./restart），不解析 Electron 路径（归 ./electron）。
  * 必须始终成立：新旧进程绝不重叠，stop 之后不得再写管道。
- * @module dsh-pet/src/host/helper/child
+ * @module pet-xiaobai/src/host/helper/child
  */
 import { mkdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';

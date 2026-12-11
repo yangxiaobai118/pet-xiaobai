@@ -3,7 +3,7 @@
  *
  * 百分比说的是**人物本体**占屏宽多少，而 stage 是 16:9 画框、两侧各留 0.3125 的透明边，
  * 所以换算要除以人物占画框的比例（{@link BODY_WIDTH_RATIO}）。纯函数，不读 DOM。
- * @module dsh-pet/src/shared/pet-size
+ * @module pet-xiaobai/src/shared/pet-size
  */
 import { HIT_BOX } from './constants.ts';
 

@@ -8,7 +8,7 @@
  * 内存有上限（超了丢最旧）。批次提交走同步写，所以退出与 dispose 只需补「已出缓冲、尚未提交」
  * 的文本，不必猜异步写有没有完成（exit 里异步 IO 本就不会执行）。
  * 单文件按大小截断、不轮转多份：超过 maxBytes 时只保留尾部 keepBytes。
- * @module dsh-pet/src/host/log-file
+ * @module pet-xiaobai/src/host/log-file
  */
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
@@ -86,7 +86,7 @@ export const LOG_MAX_PENDING = 1000;
  */
 export function redactSensitive(text: string): string {
   return text
-    .replace(/(x-dsh-pet-token["'\s:=]+)[A-Za-z0-9_-]{16,}/gi, '$1***')
+    .replace(/(x-pet-xiaobai-token["'\s:=]+)[A-Za-z0-9_-]{16,}/gi, '$1***')
     .replace(/(token["'\s:=]+)[A-Za-z0-9_-]{32,}/gi, '$1***')
     .replace(/(#token=)[A-Za-z0-9_-]{16,}/g, '$1***')
     .replace(/(DSH_PET_SITE_URL=)\S+/g, '$1***');

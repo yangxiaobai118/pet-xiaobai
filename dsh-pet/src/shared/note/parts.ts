@@ -3,7 +3,7 @@
  *
  * 只建节点、不填内容、不绑数据：内容由 ./render 按当前状态重画，点谁做什么由 ./panel 绑定。
  * 两屏（列表 / 详情）共用同一个根，靠 `is-on` 切换；元素顺序就是 DOM 顺序，不在这里排序。
- * @module dsh-pet/src/shared/note/parts
+ * @module pet-xiaobai/src/shared/note/parts
  */
 import { createNoteIcon, type NoteIconName } from './icons.ts';
 import { element } from './dom.ts';

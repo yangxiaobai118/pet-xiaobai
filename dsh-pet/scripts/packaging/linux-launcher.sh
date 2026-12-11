@@ -11,10 +11,10 @@ set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
 
-"$here/dsh-pet" "$@"
+"$here/pet-xiaobai" "$@"
 code=$?
 if [ "$code" -ne 0 ] && [ "${DSH_PET_SANDBOX_RETRY:-}" != "1" ]; then
-  echo "[dsh-pet] 启动失败（退出码 $code），改用 --no-sandbox 重试一次" >&2
-  DSH_PET_SANDBOX_RETRY=1 exec "$here/dsh-pet" --no-sandbox "$@"
+  echo "[pet-xiaobai] 启动失败（退出码 $code），改用 --no-sandbox 重试一次" >&2
+  DSH_PET_SANDBOX_RETRY=1 exec "$here/pet-xiaobai" --no-sandbox "$@"
 fi
 exit "$code"

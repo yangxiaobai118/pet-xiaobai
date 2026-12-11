@@ -45,7 +45,7 @@ test('app rejects untrusted file origins and hosts while authenticated desktop c
   ]);
   try {
     const path = server.base + '/dsh-pet-7340/chat';
-    const token = { 'X-DSH-Pet-Token': server.security.token };
+    const token = { 'X-Pet-Xiaobai-Token': server.security.token };
     const blockedHeaders: Array<Record<string, string>> = [
       { Origin: 'null', 'Sec-Fetch-Site': 'cross-site' },
       { ...token, Origin: 'https://evil.test' },
@@ -110,7 +110,7 @@ test('invalid URL and percent encodings return 400 and leave the app service ava
     });
     assert.equal(malformed, 400);
     assert.equal(
-      (await fetch(server.base + '/dsh-pet-7340/%ZZ', { headers: { 'X-DSH-Pet-Token': server.security.token } }))
+      (await fetch(server.base + '/dsh-pet-7340/%ZZ', { headers: { 'X-Pet-Xiaobai-Token': server.security.token } }))
         .status,
       400,
     );
@@ -144,7 +144,7 @@ test('app caps request bodies before plugins/settings and catches synchronous an
     (message) => logs.push(message),
   );
   try {
-    const headers = { 'X-DSH-Pet-Token': server.security.token };
+    const headers = { 'X-Pet-Xiaobai-Token': server.security.token };
     for (const [path, bytes] of [
       ['/dsh-pet-7340/config', MAX_REQUEST_BYTES],
       ['/standalone-ai/settings', MAX_SETTINGS_BYTES],

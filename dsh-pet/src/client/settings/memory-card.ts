@@ -3,7 +3,7 @@
  *
  * 实现 id 来自宿主注册表，不硬编码；地址、令牌、查询优化只属于 PowerContext，选中别家时整块不渲染。
  * 都只改本地状态，随「保存」整包写入；配置里是同一个 `memory` 段。
- * @module dsh-pet/src/client/settings/memory-card
+ * @module pet-xiaobai/src/client/settings/memory-card
  */
 import type { FunctionComponent } from 'react';
 import { POWERCONTEXT_MEMORY_ID } from '../../shared/memory.ts';

@@ -3,7 +3,7 @@
  *
  * 只挂监听并把事件翻译成对外动作；命中判定（点宠物本体不收起）由调用方给的回调决定。
  * 返回一个解绑函数，面板卸载时必须调用：文档级监听不随节点移除而消失。
- * @module dsh-pet/src/shared/note/panel-bind
+ * @module pet-xiaobai/src/shared/note/panel-bind
  */
 import { closeNoteMenu, hideNoteTip, isNoteMenuAnchor, showNoteTip, syncNoteTextareaHeight } from './render.ts';
 import { categoryOrNullOf, type NotePanelContext } from './panel-context.ts';

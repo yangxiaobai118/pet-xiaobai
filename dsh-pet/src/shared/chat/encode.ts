@@ -5,7 +5,7 @@
  * 原图在预算内就不重编码，超出才缩到长边上限、按质量阶梯压。
  * 解码与 base64 编码两个小件（{@link loadImage}、{@link bytesToBase64}）也供设置页的头像上传感复用——
  * 头像的预算与质量阶梯不同，但「怎么把文件读成图、怎么读成规范 base64」只有这一份实现。
- * @module dsh-pet/src/shared/chat/encode
+ * @module pet-xiaobai/src/shared/chat/encode
  */
 import { type PetImageMediaType, imageMediaTypeOf } from './image-pick.ts';
 

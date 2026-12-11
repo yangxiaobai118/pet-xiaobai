@@ -1,7 +1,7 @@
 /**
  * 操作区：保存、同步、测试通知三个按钮，以及两处反馈（保存 / 同步结果与测试通知结果分开）。
  * 「同步」会把内置默认整份覆盖用户层，副作用说明收进问号；反馈只在有内容时出现，不占位。
- * @module dsh-pet/src/client/settings/actions
+ * @module pet-xiaobai/src/client/settings/actions
  */
 import type { FunctionComponent } from 'react';
 import type { SettingsRuntime } from './runtime.ts';

@@ -2,7 +2,7 @@
  * DeepSeek 官方 ASR：把 `/v1/tools/asr` 接到注册表的 `SpeechProvider` 契约上。
  * 音频以 multipart 上传（官方只收文件、不收 base64），鉴权同样复用 DSH 凭据。
  * 官方的 8 MiB / 120 秒限制不预判：正常一句话远低于此，超了由官方拒绝。
- * @module dsh-pet/src/host/voice/builtin-deepseek-asr
+ * @module pet-xiaobai/src/host/voice/builtin-deepseek-asr
  */
 import { registerSpeechProvider, resolveSpeechProvider } from './speech-registry.ts';
 import { SpeechUnavailableError, type SpeechProvider } from './speech-types.ts';

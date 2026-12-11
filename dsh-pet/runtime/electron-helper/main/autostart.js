@@ -5,7 +5,7 @@
  * 与 Windows/macOS 的登录项语义对齐：系统（文件）是唯一真源，读的时候现读，不另存配置；
  * 开关失败由调用方回读状态，不假装已经生效。
  * 只写用户目录（$XDG_CONFIG_HOME 或 ~/.config），不碰系统目录，符合绿色版定位。
- * @module dsh-pet/runtime/electron-helper/main/autostart
+ * @module pet-xiaobai/runtime/electron-helper/main/autostart
  */
 
 const { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } = require('node:fs');

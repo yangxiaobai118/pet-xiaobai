@@ -7,7 +7,7 @@
  * 始终成立：候选模型失败要显式回落并留痕；生成失败返回结构化原因，不伪造文案。
  * 契约见 API.md 与 openapi.yaml。
  *
- * @module dsh-pet/src/host/whisper
+ * @module pet-xiaobai/src/host/whisper
  */
 
 import { BlockAssembler, createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm';

@@ -4,7 +4,7 @@
  * 每个动作都是「先落盘未提交的输入 → 发请求 → 重新取数 → 重画」，顺序不能换：
  * reload 会用服务端返回覆盖草稿，先不等于把用户正在打的字冲掉。
  * 只认上下文、渲染层与保存器；禁用态归 render 的 setNoteBusy，这里只调它。
- * @module dsh-pet/src/shared/note/panel-data
+ * @module pet-xiaobai/src/shared/note/panel-data
  */
 import { addNote, removeNote, type NoteResult } from './api.ts';
 import { setNoteBusy, setNoteError } from './render.ts';

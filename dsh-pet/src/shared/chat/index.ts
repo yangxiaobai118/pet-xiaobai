@@ -2,7 +2,7 @@
  * 对话弹窗的对外出口：挂载、发送、样式与两个类型。
  * 拆成 styles / icons / send / image-pick / dom / dialog / hear-hold 后，本文件只做再导出，
  * 让 `shared/index.ts`（打包成 window.PetShared）与浏览器入口各取所需。
- * @module dsh-pet/src/shared/chat
+ * @module pet-xiaobai/src/shared/chat
  */
 export type { ChatDialogMount, ChatDialogOptions } from './dialog.ts';
 export { mountChatDialog } from './dialog.ts';

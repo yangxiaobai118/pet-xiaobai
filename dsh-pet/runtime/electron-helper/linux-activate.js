@@ -6,7 +6,7 @@
  * 协议，X11 则要自己发 EWMH `_NET_ACTIVE_WINDOW`。这里按会话类型分两条后端——Wayland 走 KDE
  * 私有的 KWin Scripting，其余 Wayland 桌面直接放弃；X11 走 EWMH，所有 WM 通用。
  * 失败一律返回 false：唤不出窗口不影响标签已经打开，不该让调用方处理异常。
- * @module dsh-pet/runtime/electron-helper/linux-activate
+ * @module pet-xiaobai/runtime/electron-helper/linux-activate
  */
 const { execFile } = require('node:child_process');
 const fs = require('node:fs');

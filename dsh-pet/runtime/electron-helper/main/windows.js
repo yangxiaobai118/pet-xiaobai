@@ -4,7 +4,7 @@
  *
  * 窗口表与按窗口索引的几张表都由本模块独占（`state` 只给同进程的装配根与 ipc 用，不是对外接口）。
  * 两条泵的生命周期跟着窗口：建窗起跑，`closed` 时停止并清句柄——泵自己不清，因为同一窗口上还有别的清理。
- * @module dsh-pet/runtime/electron-helper/main/windows
+ * @module pet-xiaobai/runtime/electron-helper/main/windows
  */
 const path = require('node:path');
 const { pointerZone, decideWindowIgnore, leavesBody, computeLinuxInputRects } = require('../pointer-target.js');

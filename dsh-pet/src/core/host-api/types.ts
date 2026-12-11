@@ -12,7 +12,7 @@
  * - 方法签名保持「宽进」：载荷形态在 DSH 各版本间有差异，调用方拿到后自行收窄。
  * - 生命周期类成员（effect / on / emit / get / provide）是 Cordis 语义，独立模式的
  *   伪 ctx（./context.ts）已实现同一套，故这里按契约固定签名。
- * @module dsh-pet/src/core/host-api/types
+ * @module pet-xiaobai/src/core/host-api/types
  */
 import type { RegisteredRoute } from './context.ts';
 

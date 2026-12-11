@@ -6,7 +6,7 @@
  * 可以逐条单测，不必造一个假的 textarea。
  *
  * 选区用半开区间 `[start, end)`，与 `HTMLTextAreaElement.selectionStart/End` 一致。
- * @module dsh-pet/src/shared/note/toolbar
+ * @module pet-xiaobai/src/shared/note/toolbar
  */
 
 /** 一次变换的输入与输出：文本 + 半开选区。 */

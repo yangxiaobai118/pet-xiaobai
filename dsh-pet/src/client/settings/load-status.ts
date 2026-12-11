@@ -1,7 +1,7 @@
 /**
  * 加载态条：配置还在拉或拉失败时显示一行状态，失败时给「重试」。
  * 就绪后整块不出现，也不占位——它就是设置页顶部那条临时提示。
- * @module dsh-pet/src/client/settings/load-status
+ * @module pet-xiaobai/src/client/settings/load-status
  */
 import type { FunctionComponent } from 'react';
 import type { SettingsRuntime } from './runtime.ts';

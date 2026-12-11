@@ -2,7 +2,7 @@
  * 第三方点播的状态回执：host 只知道受理，真实播放结果只有浏览器侧知道，所以这里必须如实上报。
  * `playing` / `cancelled` / `failed` 三种终态各自带原因，host 据此收敛队列，不做二次推断。
  * 失败只 warn 不抛：回执丢了不影响用户看动画。
- * @module dsh-pet/src/client/pet/playback-report
+ * @module pet-xiaobai/src/client/pet/playback-report
  */
 import { ROUTE_PATH } from '../../shared/constants.ts';
 import type { ReportableStatus } from '../../shared/playback.ts';
@@ -46,7 +46,7 @@ export function makePlaybackReporter(o: { petId: string }) {
     const request = playbackReportRequest(playbackId, status, reason);
     void postAction(request.url, request.body).then((ok: boolean) => {
       if (!ok) {
-        console.warn('[dsh-pet] 播放回执未送达 pet=' + o.petId + ' id=' + playbackId + ' status=' + status);
+        console.warn('[pet-xiaobai] 播放回执未送达 pet=' + o.petId + ' id=' + playbackId + ' status=' + status);
       }
     });
   };

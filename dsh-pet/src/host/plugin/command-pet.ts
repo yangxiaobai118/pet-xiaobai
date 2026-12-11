@@ -1,6 +1,6 @@
 /**
  * 斜杠命令 /pet：按 id 或名字切换当前桌宠。
- * @module dsh-pet/src/host/plugin/command-pet
+ * @module pet-xiaobai/src/host/plugin/command-pet
  */
 import type { BalancePoll } from './balance-poll.ts';
 import type { ChatMemory } from './chat-memory.ts';

@@ -4,7 +4,7 @@
  * 与 `/reveal` 的分工：`/reveal` 叫的是桌面宿主主窗口（重新拉起宿主自己），只对桌面宿主有效；
  * 这条叫的是浏览器窗口（X11 EWMH / KDE KWin），只对 web 模式有意义。
  * 失败一律 `200 + focused:false`——这是结论不是协议错误（与 `/reveal` 同一口径）。
- * @module dsh-pet/src/host/routes/focus-browser
+ * @module pet-xiaobai/src/host/routes/focus-browser
  */
 import type { PetRouteDeps, RouteInput } from './types.ts';
 import type { RouteResult } from '../http.ts';

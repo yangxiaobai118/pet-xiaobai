@@ -5,7 +5,7 @@
  * 托盘是桌面模式唯一不进浏览器的入口——某只宠物改成 web/none 后窗口与右键菜单一起消失，
  * 只有托盘还能把它切回来。菜单是静态的：切换 display 后宿主会重启本进程，新进程按新配置重建。
  * 配置位置只对独立模式开放：DSH 内的插件不设 DSH_PET_LOCAL_DATA_DIR，这一项因此不出现。
- * @module dsh-pet/runtime/electron-helper/main/tray
+ * @module pet-xiaobai/runtime/electron-helper/main/tray
  */
 
 const path = require('node:path');

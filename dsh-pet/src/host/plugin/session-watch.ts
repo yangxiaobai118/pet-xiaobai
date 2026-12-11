@@ -2,7 +2,7 @@
  * 会话事件监听：把 DSH 的 session/event 折叠成工作状态与完成通知。
  *
  * 不决定通知文案与档位（归 notify-events 与 shared/work-status），只做事件到判定的转接。
- * @module dsh-pet/src/host/plugin/session-watch
+ * @module pet-xiaobai/src/host/plugin/session-watch
  */
 import { GOAL_UPDATE_TOOL, currentTaskFromTodo, goalUpdateAction, reduceWorkStatus } from '../work-status.ts';
 import { toolDetailFromEvent } from '../tool-detail.ts';

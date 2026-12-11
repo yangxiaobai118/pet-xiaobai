@@ -12,7 +12,7 @@
  *   node scripts/publish.mjs --dry-run       预演（照常跑 prepack，但不真正上传）
  *   node scripts/publish.mjs --allow-dirty   跳过工作区检查
  *
- * @module dsh-pet/scripts/publish
+ * @module pet-xiaobai/scripts/publish
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';

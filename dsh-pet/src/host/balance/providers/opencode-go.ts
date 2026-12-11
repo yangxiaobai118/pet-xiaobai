@@ -5,7 +5,7 @@
  * 满额度是接口不回传的业务常量，随数据带出；滚动窗为 5 小时。
  * opencode-go 与 opencode 是两个 id，后者没有用量接口，不登记。
  *
- * @module dsh-pet/src/host/balance/providers/opencode-go
+ * @module pet-xiaobai/src/host/balance/providers/opencode-go
  */
 import { fetchWithRetry, num, QUERY_BUDGET_MS, str } from '../internal.ts';
 import { registerBalanceProvider, resolveBalanceProvider } from '../registry.ts';

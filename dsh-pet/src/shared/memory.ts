@@ -1,7 +1,7 @@
 /**
  * 长期记忆实现的共享约定：内置 PowerContext 实现的 id 与它的连接配置。
  * 宿主注册该实现、设置页判断「选中它才显示地址与令牌」用的是同一个字符串，写两份迟早漂移。
- * @module dsh-pet/src/shared/memory
+ * @module pet-xiaobai/src/shared/memory
  */
 
 /** 内置 PowerContext 记忆实现的 id（`memoryProvider` 的取值之一）。 */

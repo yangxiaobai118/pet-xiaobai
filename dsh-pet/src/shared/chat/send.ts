@@ -1,7 +1,7 @@
 /**
  * 对话发送：把一句输入交给宿主 `POST /chat`，只回执成败。
  * 正文展示不走这里——回复统一从 `/state` 的 `pets.<id>.say` 读。
- * @module dsh-pet/src/shared/chat/send
+ * @module pet-xiaobai/src/shared/chat/send
  */
 
 /** 随消息发送的一张图片：`data` 是规范 base64（不带 data: 前缀）。 */

@@ -4,7 +4,7 @@
  * 不负责校验 HTTP 输入（归 ../routes/notes）。
  * 缓存只是磁盘的副本：每次落盘成功后才替换缓存，因此读不到写了一半的状态。
  * 任何一步失败都原样抛出，由路由归一成内部错误；不静默丢用户的笔记。
- * @module dsh-pet/src/host/note/store
+ * @module pet-xiaobai/src/host/note/store
  */
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -214,7 +214,7 @@ export class NoteStore {
       raw = await readFile(this.file, 'utf8');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        this.log.warn?.(`[dsh-pet] 笔记文件读取失败，按空清单继续：${messageOf(error)}`);
+        this.log.warn?.(`[pet-xiaobai] 笔记文件读取失败，按空清单继续：${messageOf(error)}`);
       }
       return [];
     }
@@ -238,9 +238,9 @@ export class NoteStore {
     const backup = `${this.file}.corrupt-${Date.now()}`;
     try {
       await rename(this.file, backup);
-      this.log.warn?.(`[dsh-pet] 笔记文件不可用（${reason}），已备份到 ${backup}，本次按空清单继续`);
+      this.log.warn?.(`[pet-xiaobai] 笔记文件不可用（${reason}），已备份到 ${backup}，本次按空清单继续`);
     } catch (error) {
-      this.log.warn?.(`[dsh-pet] 笔记文件不可用（${reason}），备份失败：${messageOf(error)}`);
+      this.log.warn?.(`[pet-xiaobai] 笔记文件不可用（${reason}），备份失败：${messageOf(error)}`);
     }
   }
 

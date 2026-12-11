@@ -3,7 +3,7 @@
  *
  * 只认上下文与保存器：取数只有 reload 一处，绑定全在 ./panel-bind，本模块不挂任何监听。
  * 状态写入集中在 openDetail / backToList / toggleEdit / openNotesForTodo，别处只读 ctx。
- * @module dsh-pet/src/shared/note/panel-views
+ * @module pet-xiaobai/src/shared/note/panel-views
  */
 import { loadNotes, patchNote } from './api.ts';
 import { isFiltering } from './format.ts';

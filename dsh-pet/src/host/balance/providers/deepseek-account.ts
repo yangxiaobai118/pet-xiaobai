@@ -5,7 +5,7 @@
  * resolveAccount 取快照。展示口径与 deepseek-official 一致，差异只在取数。
  * 档位基准与峰谷取自 ./deepseek-common.ts。
  *
- * @module dsh-pet/src/host/balance/providers/deepseek-account
+ * @module pet-xiaobai/src/host/balance/providers/deepseek-account
  */
 import { deepseekFullBalance, deepseekPricingTier } from '../deepseek-common.ts';
 import { money, obj, sumMoney } from '../internal.ts';

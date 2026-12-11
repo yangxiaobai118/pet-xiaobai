@@ -3,7 +3,7 @@
  *
  * 不负责读取与合并（归 ./read），也不重启桌面 Helper（由调用方决定）。
  * 必须始终成立：只写白名单字段，用户手改的非白名单字段必须原样带回。
- * @module dsh-pet/src/host/config/save
+ * @module pet-xiaobai/src/host/config/save
  */
 import { defaultLog } from '../log-file.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

@@ -97,7 +97,7 @@ test('real plugin chat routes cannot bypass the standalone capability using enco
       await response.text();
     }
     // 带上有效凭证时，编码后的名字会走到真实插件的参数校验，最终报 pet-required。
-    const response = await fetch(prefix + '%63hat', { headers: { 'X-DSH-Pet-Token': security.token } });
+    const response = await fetch(prefix + '%63hat', { headers: { 'X-Pet-Xiaobai-Token': security.token } });
     assert.equal(response.status, 200);
     assert.equal(((await response.json()) as { reason: string }).reason, 'pet-required');
   } finally {

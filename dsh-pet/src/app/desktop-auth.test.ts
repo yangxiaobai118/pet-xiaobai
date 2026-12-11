@@ -24,7 +24,7 @@ test('only the local main renderer receives the capability, scoped to the API or
   const send = (url: string, frame?: { url: string; parent: unknown } | null) => {
     let result: Record<string, string> = {};
     listener!(
-      { url, frame, requestHeaders: { 'content-type': 'application/json', 'x-dsh-pet-token': 'stale-token' } },
+      { url, frame, requestHeaders: { 'content-type': 'application/json', 'x-pet-xiaobai-token': 'stale-token' } },
       (response) => {
         result = response.requestHeaders;
       },
@@ -33,7 +33,7 @@ test('only the local main renderer receives the capability, scoped to the API or
   };
   const endpoint = 'http://127.0.0.1:3080/dsh-pet-7340/chat';
   const ownFrame = { url: renderer + '?petIndex=0', parent: null };
-  assert.equal(send(endpoint, ownFrame)['X-DSH-Pet-Token'], 'private-token');
+  assert.equal(send(endpoint, ownFrame)['X-Pet-Xiaobai-Token'], 'private-token');
   for (const frame of [
     undefined,
     null,
@@ -44,7 +44,7 @@ test('only the local main renderer receives the capability, scoped to the API or
   ]) {
     const headers = send(endpoint, frame);
     assert.equal(
-      Object.keys(headers).some((name) => name.toLowerCase() === 'x-dsh-pet-token'),
+      Object.keys(headers).some((name) => name.toLowerCase() === 'x-pet-xiaobai-token'),
       false,
     );
     assert.equal(headers['content-type'], 'application/json');
@@ -56,6 +56,6 @@ test('only the local main renderer receives the capability, scoped to the API or
     'http://127.0.0.1:3080/standalone-ai/settings',
     'invalid-url',
   ]) {
-    assert.equal(send(url, ownFrame)['X-DSH-Pet-Token'], undefined);
+    assert.equal(send(url, ownFrame)['X-Pet-Xiaobai-Token'], undefined);
   }
 });

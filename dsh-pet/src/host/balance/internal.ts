@@ -5,7 +5,7 @@
  * 统一 20s 超时加 3 次重试：目标端点多为境外，实测会间歇性超时。
  * 依赖全局 fetch；始终成立：必填字段缺失或非法一律抛错，绝不静默当 0。
  *
- * @module dsh-pet/src/host/balance/internal
+ * @module pet-xiaobai/src/host/balance/internal
  */
 
 /** 单次抓取超时（ms）。 */

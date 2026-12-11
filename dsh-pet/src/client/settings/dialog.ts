@@ -3,7 +3,7 @@
  * 六种场景各有自己的按钮组合：删除要确认、只剩一只（main / 某个种类）只能「知道了」、
  * 同步要确认、恢复某张卡的默认要确认、配置损坏要确认强行重建。
  * 确认后的动作由设置页外壳执行（它才知道怎么删、怎么带 force 存盘），这里只负责问与答。
- * @module dsh-pet/src/client/settings/dialog
+ * @module pet-xiaobai/src/client/settings/dialog
  */
 import type { FunctionComponent } from 'react';
 import type * as ReactNS from 'react';

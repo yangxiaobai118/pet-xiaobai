@@ -3,7 +3,7 @@
  *
  * 选项来自宿主注册表（`GET /balance/providers`），不硬编码 id；空串表示跟随当前对话服务商。
  * 只改本地状态，随「保存」整包写入；不设「恢复默认」——「跟随」这一项本身就是默认值。
- * @module dsh-pet/src/client/settings/balance-card
+ * @module pet-xiaobai/src/client/settings/balance-card
  */
 import type { FunctionComponent } from 'react';
 import { makeSelect } from './panel/select.ts';

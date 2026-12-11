@@ -2,7 +2,7 @@
  * 成品配置的加载与重试：进页面拉一次 `GET /config`，失败给出「重试」入口。
  * 卸载或重试时用 AbortController 中断上一次请求，迟到的响应不会再写状态。
  * 解析与字段映射不在本文件：拉回来的聚合交给调用方的 `onMerged`（设置页的 `applyConfig`）。
- * @module dsh-pet/src/client/settings/config/use-config-load
+ * @module pet-xiaobai/src/client/settings/config/use-config-load
  */
 import { loadConfig } from './http.ts';
 import type { MergedConfig } from './read.ts';

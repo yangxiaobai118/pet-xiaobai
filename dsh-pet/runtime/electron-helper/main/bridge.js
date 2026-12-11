@@ -4,7 +4,7 @@
  * 非 bridge（手动 start-desktop / 独立应用）退回 HTTP 直连。
  *
  * 回调地址与待应答表由本模块独占，调用方只问 callbackUrl()、只发 hostRequest()。
- * @module dsh-pet/runtime/electron-helper/main/bridge
+ * @module pet-xiaobai/runtime/electron-helper/main/bridge
  */
 
 const fsPromises = require('node:fs/promises');
@@ -171,7 +171,7 @@ function createBridge({ isBridge, prefix, origin, token, callbackToken, onQuit }
       method,
       headers: {
         ...(body ? { 'content-type': 'application/json' } : {}),
-        ...(token ? { 'X-DSH-Pet-Token': token } : {}),
+        ...(token ? { 'X-Pet-Xiaobai-Token': token } : {}),
       },
       body,
     });

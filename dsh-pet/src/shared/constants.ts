@@ -2,7 +2,7 @@
  * 共享常量叶子：画布几何、播放扩展名与插件 HTTP 挂载路径。
  * 路径对两端语义不同——宿主只认服务端路由段，浏览器才带挂载前缀，因此拆成两个导出。
  * 不 import 任何模块：宿主半侧直接引本文件，不经 shared/index 桶（桶里有 DOM 挂载代码）。
- * @module dsh-pet/src/shared/constants
+ * @module pet-xiaobai/src/shared/constants
  */
 /** thumb 画布高度。 */
 export const CANVAS_H = 360;

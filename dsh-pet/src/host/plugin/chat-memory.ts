@@ -3,7 +3,7 @@
  *
  * 不拼人设（人设归配置），不发网络请求（归 ./chat、./whisper）。
  * 依赖由 apply 显式传入（见输入类型），模块内不读全局、不建单例。
- * @module dsh-pet/src/host/plugin/chat-memory
+ * @module pet-xiaobai/src/host/plugin/chat-memory
  */
 import { join } from 'node:path';
 import {
@@ -205,13 +205,16 @@ export function createChatMemory(deps: ChatMemoryInput) {
       const result = await Promise.race([Promise.resolve(recall.call(provider, req, signal)), deadline]);
       if (result === undefined) return undefined;
       if (!isChatRequest(result)) {
-        log.warn('[dsh-pet] 记忆召回返回非法请求体 id=' + provider.id);
+        log.warn('[pet-xiaobai] 记忆召回返回非法请求体 id=' + provider.id);
         return undefined;
       }
       return result;
     } catch (error) {
       log.warn(
-        '[dsh-pet] 记忆召回失败 id=' + provider.id + '：' + (error instanceof Error ? error.message : String(error)),
+        '[pet-xiaobai] 记忆召回失败 id=' +
+          provider.id +
+          '：' +
+          (error instanceof Error ? error.message : String(error)),
       );
       return undefined;
     }
@@ -230,7 +233,10 @@ export function createChatMemory(deps: ChatMemoryInput) {
       .then(() => capture.call(provider, turn))
       .catch((error) => {
         log.warn(
-          '[dsh-pet] 记忆接收失败 id=' + provider.id + '：' + (error instanceof Error ? error.message : String(error)),
+          '[pet-xiaobai] 记忆接收失败 id=' +
+            provider.id +
+            '：' +
+            (error instanceof Error ? error.message : String(error)),
         );
       });
   };
@@ -286,7 +292,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     if (!result.ok) {
       // 失败不写 S：静默跳过 + warn，不伪造文案、不弹错误气泡
       log.warn(
-        '[dsh-pet] 碎碎念生成失败 pet=' +
+        '[pet-xiaobai] 碎碎念生成失败 pet=' +
           petId +
           ' reason=' +
           result.reason +
@@ -303,7 +309,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     });
     // 成功也留一行：否则 logs.txt 里「没触发」与「触发了并且成功」无法区分。
     log.info(
-      `[dsh-pet] 碎碎念生成成功 pet=${petId}，${result.text.length} 字` +
+      `[pet-xiaobai] 碎碎念生成成功 pet=${petId}，${result.text.length} 字` +
         (result.image ? `，配图=${result.image}` : ''),
     );
     // 文本随返回值带出，且与刚写进叶子的是同一个变量：两条出口给同一份文本，不是一个真相两个版本
@@ -325,7 +331,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     });
     if (!result.ok) {
       log.warn(
-        '[dsh-pet] 梦话生成失败 pet=' +
+        '[pet-xiaobai] 梦话生成失败 pet=' +
           petId +
           ' reason=' +
           result.reason +
@@ -334,7 +340,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
       return false;
     }
     state.writePet(petId, 'say', { text: result.text, anim: false });
-    log.info(`[dsh-pet] 梦话生成成功 pet=${petId}，${result.text.length} 字`);
+    log.info(`[pet-xiaobai] 梦话生成成功 pet=${petId}，${result.text.length} 字`);
     return true;
   };
 
@@ -355,7 +361,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     const bucket = mem[found.entry];
     const existing = bucket && typeof bucket === 'object' && !Array.isArray(bucket) ? bucket[petId] : undefined;
     if (existing !== undefined && (!existing || !Array.isArray(existing.messages))) {
-      log.error(`[dsh-pet] 记忆结构异常（messages 不是数组）pet=${petId}，按新会话处理：${memoryPath}`);
+      log.error(`[pet-xiaobai] 记忆结构异常（messages 不是数组）pet=${petId}，按新会话处理：${memoryPath}`);
     }
     // rounds = 0（用户关掉历史）→ 空历史；否则截尾部 rounds 轮（1 轮 = 1 问 1 答）。
     // 不能写 slice(-rounds * 2)：-0 在 JS 里 === 0，slice(-0) 返回整个数组而不是空。
@@ -394,7 +400,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
           : (mem[args.entryKey] = {});
       const existing = bucket[args.petId];
       if (existing !== undefined && (!existing || !Array.isArray(existing.messages))) {
-        log.error(`[dsh-pet] 记忆结构异常（messages 不是数组）pet=${args.petId}，按新会话处理：${memoryPath}`);
+        log.error(`[pet-xiaobai] 记忆结构异常（messages 不是数组）pet=${args.petId}，按新会话处理：${memoryPath}`);
       }
       const entry = existing && Array.isArray(existing.messages) ? existing : (bucket[args.petId] = { messages: [] });
       // 用户上传的图只存不送：记忆要能还原「这一轮带过图」（聊天记录存档），但不把图本体重发给模型；
@@ -443,11 +449,11 @@ export function createChatMemory(deps: ChatMemoryInput) {
     try {
       const result = await Promise.race([Promise.resolve(generate.call(provider, input, signal)), deadline]);
       if (isChatGenerateResult(result)) return result;
-      log.warn('[dsh-pet] 生成实现返回非法结果 id=' + provider.id);
+      log.warn('[pet-xiaobai] 生成实现返回非法结果 id=' + provider.id);
       return { ok: false, reason: 'generate-error', message: '生成实现返回了非法结果' };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      log.warn('[dsh-pet] 生成实现失败 id=' + provider.id + '：' + message);
+      log.warn('[pet-xiaobai] 生成实现失败 id=' + provider.id + '：' + message);
       return { ok: false, reason: 'generate-error', message };
     }
   };
@@ -475,12 +481,12 @@ export function createChatMemory(deps: ChatMemoryInput) {
     ).trim();
     const provider = resolveChatMemoryProvider(configuredId);
     if (configuredId !== '' && configuredId !== provider.id) {
-      log.warn('[dsh-pet] 记忆 provider 未注册：' + configuredId + '，本轮用 ' + provider.id);
+      log.warn('[pet-xiaobai] 记忆 provider 未注册：' + configuredId + '，本轮用 ' + provider.id);
     }
     // 图片只记尺寸与字节数（不记 base64）：模型不支持读图时 dsh-llm 会把它投影成占位文本，靠这行日志定位
     if (image !== undefined) {
       log.info(
-        `[dsh-pet] 对话附带图片 pet=${petId}，${image.width}x${image.height}，${image.bytes} 字节` +
+        `[pet-xiaobai] 对话附带图片 pet=${petId}，${image.width}x${image.height}，${image.bytes} 字节` +
           '（模型不支持读图时内核会以占位文本代替）',
       );
     }
@@ -550,7 +556,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
       });
     } else {
       // 用户在生成期间删了历史：本轮不落盘、不通知第三方，回复照常返回。
-      log.info('[dsh-pet] 生成期间历史被删除，跳过写回与接收 pet=' + petId);
+      log.info('[pet-xiaobai] 生成期间历史被删除，跳过写回与接收 pet=' + petId);
     }
     // 动作先写：与 POST /anim 同一条写回链路（记录 + anim 叶子），渲染端据此播放并回报执。
     if (generated.action !== undefined) {
@@ -607,7 +613,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
         await writeMemory(mem);
       }
       // 只记数量与动作，不打正文（记忆内容是用户隐私）
-      log.info(`[dsh-pet] 删除对话记忆 pet=${petId}，removed=${removed}` + (ts === undefined ? '（清空）' : ''));
+      log.info(`[pet-xiaobai] 删除对话记忆 pet=${petId}，removed=${removed}` + (ts === undefined ? '（清空）' : ''));
       return { ok: true as const, removed };
     });
 

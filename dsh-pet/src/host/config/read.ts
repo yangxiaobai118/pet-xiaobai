@@ -4,7 +4,7 @@
  * 不负责写盘（归 ./save）；解析失败按内置默认回退，绝不返回半成品。
  * 必须始终成立：成品配置只能经 readAllConfig 取得，模块外不得自行拼路径；
  * 唯一例外是 readDefaultConfig，它只读内置默认、不合并用户层。
- * @module dsh-pet/src/host/config/read
+ * @module pet-xiaobai/src/host/config/read
  */
 import { existsSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';

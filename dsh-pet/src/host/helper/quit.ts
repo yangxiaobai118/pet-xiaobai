@@ -5,7 +5,7 @@
  * helper 的 before-quit 不会执行，托盘图标也就没人调 NIM_DELETE 删掉——通知区留一个
  * 「鼠标划过才消失」的图标。宿主改 display / 保存配置都会重启 helper，重启几次就多几个。
  * 先请它自己退，before-quit 里的 tray.destroy() 才有机会跑；请求失败再退回硬杀。
- * @module dsh-pet/src/host/helper/quit
+ * @module pet-xiaobai/src/host/helper/quit
  */
 
 /** 回调服务器只认 /respond 与 /quit，其余 404 */

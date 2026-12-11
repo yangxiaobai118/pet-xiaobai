@@ -4,7 +4,7 @@
  * 面板只管「改了什么」，什么时候发、按什么顺序发都由这里决定：两个补丁乱序到达会互相覆盖，
  * 所以全部提交串在一条 promise 链上。失败的那笔并回队列，下一次输入或 flush 会带着它重发。
  * 不碰 DOM、不读面板状态：目标 id 每次现取——保存期间用户可能已经切到别的笔记。
- * @module dsh-pet/src/shared/note/panel-save
+ * @module pet-xiaobai/src/shared/note/panel-save
  */
 import type { NotePatchInput, NoteResult } from './api.ts';
 import type { NoteItem } from './types.ts';

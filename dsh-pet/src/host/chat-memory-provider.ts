@@ -5,7 +5,7 @@
  * 插入顺序即注册顺序，目录按它输出；注销只删自己那条，迟到的注销不影响后来者。
  * 只登记与查找：不召回、不生成、不落盘（那些归 ./plugin/chat-memory）。
  * 内置实现 `native` 常驻注册表，任何时刻都解析得到。
- * @module dsh-pet/src/host/chat-memory-provider
+ * @module pet-xiaobai/src/host/chat-memory-provider
  */
 import type { ChatGenerateInput, ChatGenerateResult } from './chat.ts';
 import type { MemeEntry } from './memes.ts';

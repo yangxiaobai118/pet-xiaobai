@@ -4,7 +4,7 @@
  * 只决定「交给浏览器的入口地址」，不认证、不记日志；完整入口里的令牌只经环境变量
  * 传入 Helper 内存，禁止落盘。两条来源互斥：`connection.authenticatedUrl` 存在即用
  * 旧路径，否则同步 emit `webserver/entry-url`。
- * @module dsh-pet/src/host/plugin/desktop/site-url
+ * @module pet-xiaobai/src/host/plugin/desktop/site-url
  */
 
 /** 宿主的入口收集事件名；新版 WebServer 以自身为 subject 同步分发。 */

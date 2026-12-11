@@ -4,7 +4,7 @@
  * 网页侧只有 `window.focus()`：Wayland 故意不提供跨应用激活协议，浏览器和别的应用都拿不到
  * 把前台窗口抢过来的权限。宿主进程跑在用户桌面会话里，能走 X11 EWMH 或 KDE KWin，所以这一步
  * 交给宿主做。实现直接复用 `runtime/electron-helper/linux-activate.js`，不在宿主侧重写第二份协议。
- * @module dsh-pet/src/host/focus-browser
+ * @module pet-xiaobai/src/host/focus-browser
  */
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';

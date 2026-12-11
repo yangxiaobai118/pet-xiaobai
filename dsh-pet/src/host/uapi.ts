@@ -4,7 +4,7 @@
  * 上游是第三方聚合站，字段是它自己的口径：风力按「级」、图标是私有编号、更新时间是相对文案。
  * 这里只做换算与收窄，**不改变对外契约**——返回的仍是 WeatherSnapshot，前端与 /environment 的字段一个都不动。
  * 失败一律返回 null：调用方拿它当首选，失败要静默回落到自建链路（IP 定位 + Open-Meteo）。
- * @module dsh-pet/src/host/uapi
+ * @module pet-xiaobai/src/host/uapi
  */
 import { fetchJson } from './fetch-json.ts';
 import type { WeatherSnapshot } from './weather.ts';

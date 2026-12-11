@@ -7,7 +7,7 @@
  * `provider` 只覆盖本次刷新用的服务商（右键「查询列表」点的那一家），不写配置、不影响周期刷新。
  * 目录只转发注册表的结论，不读配置。
  * 依赖（PetRouteDeps）显式传入，模块内不读全局、不建状态。
- * @module dsh-pet/src/host/routes/balance
+ * @module pet-xiaobai/src/host/routes/balance
  */
 import { readAllConfig } from '../config.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';

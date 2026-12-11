@@ -3,7 +3,7 @@
  * 只编辑 main 条目的实例字段：条目级字段由成品配置回落，卡里不出现也不回写；文件宠物永不进这张卡。
  * 纯展示 + 回调，状态全在设置页外壳；`onChange` 的补丁形状即提交形状的预览。
  * 头像格与两组字段在 ./pet-card-parts，本文件只做编排。
- * @module dsh-pet/src/client/settings/pet-card
+ * @module pet-xiaobai/src/client/settings/pet-card
  */
 import type { ChangeEvent, FunctionComponent } from 'react';
 import type { Pet } from '../../shared/types.ts';

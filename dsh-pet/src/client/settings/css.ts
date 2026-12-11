@@ -3,7 +3,7 @@
  * 只放伪类、悬浮、过渡与容器查询这类内联 style 表达不了的东西，其余排版走组件内联 style。
  * 颜色与圆角取 `--dsw-alias-*` / `--dsw-radius-*` token；填充按钮上的白字与阴影回退值是刻意例外。
  * 注入按 `data-plugin-css` 去重，同一页面重复渲染设置页不会长第二份样式。
- * @module dsh-pet/src/client/settings/css
+ * @module pet-xiaobai/src/client/settings/css
  */
 
 /** 设置页样式表；按类名族分段拼成单段文本，行内注释标出反直觉的那几条规则。 */

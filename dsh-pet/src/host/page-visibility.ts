@@ -5,7 +5,7 @@
  * `display=web` 宠物的自动碎碎念与梦话。不落盘、不进 `/state` 快照——它是宿主内部的调度闸门，
  * 页面不需要读回。必须始终成立：没有页面持续上报就算没人看（默认 false），
  * 所以 DSH 启动后的第一拍不会先白烧一次模型。
- * @module dsh-pet/src/host/page-visibility
+ * @module pet-xiaobai/src/host/page-visibility
  */
 
 /** 可见性的有效期（ms）：页面约每 20s 心跳一次，取 3 倍容错；超过即视为没人看。 */

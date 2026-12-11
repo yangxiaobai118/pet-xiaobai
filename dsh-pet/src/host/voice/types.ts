@@ -1,7 +1,7 @@
 /**
  * 语音合成的公共契约：实现形状、音色标识与注册校验。
  * 音色对外只有 `providerId/voiceId` 一种形态，前缀由注册表统一拼——两处各拼一次就会出现「配置里能选、请求里找不到」。
- * @module dsh-pet/src/host/voice/types
+ * @module pet-xiaobai/src/host/voice/types
  */
 
 /** 一个可选音色；`id` 只在所属 provider 内唯一。 */

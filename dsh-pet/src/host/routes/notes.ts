@@ -3,7 +3,7 @@
  *
  * 只解析与校验输入，存取全走 `deps.notes`；写盘失败归一成 `internal-error`，不把路径带进响应。
  * 业务结论一律 200（与其余动作端点一致），只有协议错误（方法、JSON、体超限）保留真实状态码。
- * @module dsh-pet/src/host/routes/notes
+ * @module pet-xiaobai/src/host/routes/notes
  */
 import { failResult, invalidJson, methodNotAllowed, okResult, payloadTooLarge } from './result.ts';
 import {
@@ -161,7 +161,7 @@ export async function handleNoteRoutes(deps: PetRouteDeps, input: RouteInput): P
     return methodNotAllowed();
   } catch (error) {
     // 写盘失败（磁盘满 / 权限）：真实原因只进日志，响应里只回分类文案。
-    log.warn(`[dsh-pet] 笔记读写失败：${error instanceof Error ? error.message : String(error)}`);
+    log.warn(`[pet-xiaobai] 笔记读写失败：${error instanceof Error ? error.message : String(error)}`);
     return failResult('internal-error', 'dsh-pet: 笔记读写失败');
   }
 }

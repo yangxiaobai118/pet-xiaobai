@@ -4,7 +4,7 @@
  * 只读展示，没有可编辑控件，因此不需要 busy。
  * 两张卡都是「标题行 + 折叠正文」，默认收起：页尾这两块不是每次都要看，收起后整页少滚一屏。
  * 开合状态只活在组件里，关掉设置页再打开还是收起——不写盘，也不与配置里的任何字段相关。
- * @module dsh-pet/src/client/settings/paths-cards
+ * @module pet-xiaobai/src/client/settings/paths-cards
  */
 import type { FunctionComponent } from 'react';
 import type { ConfigMeta } from './config/index.ts';

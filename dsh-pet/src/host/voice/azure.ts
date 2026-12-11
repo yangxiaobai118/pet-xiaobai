@@ -7,7 +7,7 @@
  * 传输方式与鉴权。
  *
  * 失败一律抛错，由调用方（speak.ts）归一成 generate-error；这里不吞、不重试。
- * @module dsh-pet/src/host/voice/azure
+ * @module pet-xiaobai/src/host/voice/azure
  */
 import type { SynthInput } from './types.ts';
 

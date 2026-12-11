@@ -6,7 +6,7 @@
  * resolveAccount。服务商声明了 `credential` 才有凭证可拿，没声明就只能自己取数。
  * 始终成立：服务商只走成功路径，任何失败都在此落成 fetch-error，绝不伪造 0 余额。
  *
- * @module dsh-pet/src/host/balance/index
+ * @module pet-xiaobai/src/host/balance/index
  */
 import { resolveBalanceProvider } from './registry.ts';
 import { DEFAULT_BALANCE_TIMEOUT_MS, type AccountBalanceSnapshot, type BalanceResult } from './types.ts';

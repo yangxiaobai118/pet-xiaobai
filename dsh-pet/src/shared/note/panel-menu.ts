@@ -3,7 +3,7 @@
  *
  * 只算条目、不碰 DOM——真正弹菜单的是 ./render 的 openNoteMenu，本节返回的是纯数据。
  * 分类与待办都从当前清单现算：没有独立的分类表，待办也不在笔记域里存副本。
- * @module dsh-pet/src/shared/note/panel-menu
+ * @module pet-xiaobai/src/shared/note/panel-menu
  */
 import type { NoteMenuEntry } from './render.ts';
 import type { NoteListQuery } from './format.ts';

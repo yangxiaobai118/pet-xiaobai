@@ -6,7 +6,7 @@
  * 不负责位置（归抛掷驱动）与压扁（归 startSquash）：三处写 transform 都走 S.petTransform，
  * 谁写都带上当前角度，否则后写的一方会把倾斜抹掉。
  * 不变量：同一时刻最多一条回正帧；挤压逐帧写 transform 期间本模块只记角度、不写样式。
- * @module dsh-pet/runtime/electron-helper/sprite-tilt
+ * @module pet-xiaobai/runtime/electron-helper/sprite-tilt
  */
 'use strict';
 

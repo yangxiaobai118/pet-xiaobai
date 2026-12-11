@@ -3,7 +3,7 @@
  *
  * 插入顺序即注册顺序，目录按它输出；注销只删自己那条，迟到的注销不会顶掉后来者。
  * 只登记与查找：不取数、不解析凭证、不读配置。内置也走这里注册，注册表里没有它的分支。
- * @module dsh-pet/src/host/balance/registry
+ * @module pet-xiaobai/src/host/balance/registry
  */
 import { validateBalanceProvider, type BalanceCatalog, type BalanceProvider } from './types.ts';
 

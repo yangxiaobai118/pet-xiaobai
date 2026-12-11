@@ -4,7 +4,7 @@
  * 不读配置、不排定时器：兜底值由调用方各自决定（余额 1800、碎碎念 300、梦话 60）。
  * 上限来自 setTimeout 的延时上限 2^31-1 ms——超过它的延时会被 Node 当成 1 ms，
  * 于是「周期设得太大」反而变成每秒一次，比不设还糟。
- * @module dsh-pet/src/host/plugin/period
+ * @module pet-xiaobai/src/host/plugin/period
  */
 
 /** setTimeout 能接受的最大延时（ms）。 */

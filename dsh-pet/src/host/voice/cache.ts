@@ -4,7 +4,7 @@
  * 命中即免合成——同一句话不管是自动播报还是手动点播都只合成一次。扩展名与 MIME 由
  * {@link FORMAT_INFO} 统一给出：两处各写一份就会出现「存成 .mp3、应答说 wav」。
  * 不负责合成与队列；删除任意文件都不影响正确性，下一次请求会重新合成。
- * @module dsh-pet/src/host/voice/cache
+ * @module pet-xiaobai/src/host/voice/cache
  */
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, rm, stat } from 'node:fs/promises';

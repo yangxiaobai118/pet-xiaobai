@@ -2,7 +2,7 @@
  * 右键菜单、对话弹窗与悬浮提示的入口：三样都是贴在宠物上的浮层，共享同一套关闭与定位时机。
  * 不负责动作本身：菜单叶子交给 menu-actions 派发，对话内容由 shared/chat 与宿主 /chat 处理。
  * 浮层句柄只在本模块持有，卸载时统一关闭；提示位置直接写 style，不走 React 状态。
- * @module dsh-pet/src/client/pet/card/entry
+ * @module pet-xiaobai/src/client/pet/card/entry
  */
 import {
   CHAT_HOTKEY_HINT,
@@ -179,7 +179,7 @@ export function createCardEntry(rt: CardEntryRuntime) {
         capture: captureDisplayFrame,
         onSent: () => {
           // 发送成功：回复已写进 /state，长轮询会立刻返回并弹气泡。
-          console.info('[dsh-pet] 对话已发送 pet=' + cfgRef.current.id);
+          console.info('[pet-xiaobai] 对话已发送 pet=' + cfgRef.current.id);
         },
         onClose: () => {
           chatRef.current = null;
@@ -442,7 +442,7 @@ export function createCardEntry(rt: CardEntryRuntime) {
       e.stopPropagation(); // 不触碰 DSH 页面的菜单与右键处理。
       if (drag.isActive() || drag.justDragged()) return;
       void openMenu(e.clientX, e.clientY).catch((error: unknown) => {
-        console.warn('[dsh-pet] 打开右键菜单异常', error);
+        console.warn('[pet-xiaobai] 打开右键菜单异常', error);
       });
     };
 

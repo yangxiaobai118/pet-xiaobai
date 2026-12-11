@@ -6,7 +6,7 @@
  * 映射前改 `_NET_WM_STATE` 属性（初始状态），映射后向根窗口发 `_NET_WM_STATE` ClientMessage（ADD）——
  * 只改属性的话 KWin 会按内部状态把它重写掉（实测），任务栏图标照旧。失败一律静默降级：摘不掉图标
  * 不值得让桌宠窗口起不来。连接与认证复用 x11-pointer.js，不引入原生模块与外部命令。
- * @module dsh-pet/runtime/electron-helper/x11-taskbar
+ * @module pet-xiaobai/runtime/electron-helper/x11-taskbar
  */
 const { handshake } = require('./x11-pointer.js');
 

@@ -1,6 +1,6 @@
 /**
  * 活动判据：一条会话还有没有在跑的活（后台任务、子代理）。
- * @module dsh-pet/src/host/plugin/session-activity
+ * @module pet-xiaobai/src/host/plugin/session-activity
  */
 import { hasBlockingActivity } from '../notify-events.ts';
 import type { HostContext } from './context.ts';

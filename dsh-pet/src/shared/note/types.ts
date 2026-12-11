@@ -4,7 +4,7 @@
  * 不做取数与渲染；字段口径与 host/note/types 同名（宿主不 import 共享层，两份各自维护）。
  * 排序不在这里——展示顺序归 ./format 的 sortForDisplay（它是「怎么排给人看」，与「怎么读响应」两件事）。
  * 坏条目逐条跳过而不是让整张清单渲染失败：一条脏数据不该让面板白屏。
- * @module dsh-pet/src/shared/note/types
+ * @module pet-xiaobai/src/shared/note/types
  */
 
 /** 一篇笔记（面板展示所需的最小字段）。 */

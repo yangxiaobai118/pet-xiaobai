@@ -5,7 +5,7 @@
  * 不负责模型请求（见 ai-provider），也不负责文件权限与原子写（见 ai-storage）。
  * 必须始终成立：对外只返回脱敏视图；持久化失败时不更新内存中的设置；
  * keys 与 profiles 都按服务商分开存，切换服务商不覆盖任何一家。
- * @module dsh-pet/src/standalone/ai-config
+ * @module pet-xiaobai/src/standalone/ai-config
  */
 import { z } from 'zod';
 import { readAiSettings, writeAiSettings } from './ai-storage.ts';

@@ -4,7 +4,7 @@
  *
  * 只在 DSH 页面里跑：桌宠自己的透明小窗加载的是 runtime/electron-helper 那套渲染页，不含本模块。
  * 不判断宠物、也不看窗口焦点——页面隐藏就算没人看；漏报全部由宿主 60s TTL 兜底。
- * @module dsh-pet/src/client/visibility-report
+ * @module pet-xiaobai/src/client/visibility-report
  */
 import { ROUTE_PATH } from '../shared/constants.ts';
 import { postAction } from '../shared/state.ts';

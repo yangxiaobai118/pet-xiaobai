@@ -6,7 +6,7 @@
  * ./entry（整条目实例）：读路径零副作用，写路径要重建白名单、落盘并重启 Helper，
  * 三者的失败模式与改动原因都不同。
  * 不校验配置形状（归 ../../config）；依赖由 PetRouteDeps 显式传入，模块内不读全局、不建状态。
- * @module dsh-pet/src/host/routes/config/index
+ * @module pet-xiaobai/src/host/routes/config/index
  */
 import { readAllConfig, readDefaultConfig } from '../../config.ts';
 import { type RouteResult } from '../../http.ts';

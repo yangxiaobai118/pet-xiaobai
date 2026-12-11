@@ -6,8 +6,8 @@
 #   2. electronDist 指向本机已解压的 Electron（默认 ~/.dsh/electron），由 scripts/dist.mjs 注入，
 #      避免每次打包都从 GitHub 重新下一套 110 MB —— 这台机器 github.com 不通。
 #   3. asar 打开：素材（webm 51 MB）留在包内由主进程 fs 读取；没有原生模块需要 unpack。
-appId: com.pc2005.dsh-pet
-productName: dsh-pet
+appId: com.pc2005.pet-xiaobai
+productName: pet-xiaobai
 copyright: dsh-pet contributors
 
 directories:
@@ -56,7 +56,7 @@ win:
 linux:
   icon: assets/logo.png
   category: Utility
-  executableName: dsh-pet
+  executableName: pet-xiaobai
   target:
     - dir
   # 绿色包没有宿主兜底，随包带一个启动脚本：默认正常启动，沙箱失败才加 --no-sandbox 重试一次。
@@ -65,9 +65,9 @@ linux:
   # 它只用 %k 找自己所在目录，不写系统目录，整包挪到哪都能用。
   extraFiles:
     - from: scripts/packaging/linux-launcher.sh
-      to: dsh-pet.sh
-    - from: scripts/packaging/dsh-pet.desktop
-      to: dsh-pet.desktop
+      to: pet-xiaobai.sh
+    - from: scripts/packaging/pet-xiaobai.desktop
+      to: pet-xiaobai.desktop
 
 # macOS 与另外两端一样只出目录形态：dist-app/mac-arm64/dsh-pet.app（Intel 为 mac/）。
 # identity "-" 是临时签名，没有开发者证书也能在本机打开；未公证，不能当官方 Release 分发。

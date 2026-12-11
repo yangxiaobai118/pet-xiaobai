@@ -4,7 +4,7 @@
  * 与第三方走同一条注册路径，注册表里没有它的分支；装配层调一次 {@link ensureAzureProvider} 即可。
  * 只声明能力，不读配置、不落盘：落盘与排队在 speak.ts；密钥的读取由装配层注入，
  * 这样本模块不关心配置从哪来（现在是环境变量，M2 换成设置页也只需改注入点）。
- * @module dsh-pet/src/host/voice/builtin-azure
+ * @module pet-xiaobai/src/host/voice/builtin-azure
  */
 import { AzureSpeechError, resolveAzureConfigFromEnv, synthesizeWithAzure, type AzureSpeechConfig } from './azure.ts';
 import { registerVoiceProvider, resolveVoice } from './registry.ts';

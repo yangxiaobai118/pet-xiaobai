@@ -6,7 +6,7 @@
  * 两层都要查：主题记忆是服务端把多轮对话沉淀成的摘要（「姐姐会缝扣子」这类关系事实只在这里），
  * 原子记忆是逐条偏好与事实（「红烧肉放两颗冰糖」这类细节只在这里），少查一层就会答不出其中一类。
  * 配置只经装配层注入的 getter 读，本模块不碰文件、不持有进程级状态（scope 缓存闭在实例里）。
- * @module dsh-pet/src/host/memory/powercontext
+ * @module pet-xiaobai/src/host/memory/powercontext
  */
 import {
   registerChatMemoryProvider,

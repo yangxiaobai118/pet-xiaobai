@@ -4,7 +4,7 @@
  * 只有静态字符串与注入状态，不建 DOM、不读配置；尺寸锚在面板根字号 --t 上。
  * 不变量：高度系数与 NOTE_PANEL_METRICS 同源、档位只改盒子不改字号——任一处漂移都会让
  * 桌面窗口的上边距算少或让「多读几行」变成「字变大」。
- * @module dsh-pet/src/shared/note/styles
+ * @module pet-xiaobai/src/shared/note/styles
  */
 import { BUBBLE_OVERLAP_RATIO, resolveFontPx } from '../fonts.ts';
 import type { FontConfig } from '../types.ts';

@@ -3,7 +3,7 @@
  *
  * 插入顺序即注册顺序，目录按它输出；注销只删自己那条，迟到的注销不会顶掉后来者。
  * 只登记与查找：不合成、不缓存、不读配置。内置的 edge 也走这里注册，没有特权路径。
- * @module dsh-pet/src/host/voice/registry
+ * @module pet-xiaobai/src/host/voice/registry
  */
 import {
   limitedVoiceId,

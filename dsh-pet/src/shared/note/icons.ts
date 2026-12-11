@@ -10,7 +10,7 @@
  *
  * 路径都是 24×24 网格上的基础几何（直线、折线、矩形、圆），描边统一 1.8、端点为圆头，
  * 由 {@link createNoteIcon} 构造。数据与构造分开是为了让「每个图标都有路径」这件事可以脱离 DOM 断言。
- * @module dsh-pet/src/shared/note/icons
+ * @module pet-xiaobai/src/shared/note/icons
  */
 
 /** 图标的语义名。 */

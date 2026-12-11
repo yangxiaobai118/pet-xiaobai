@@ -6,7 +6,7 @@
  * summary 同时给出本期 token 与请求数，作为 windows 形态的第三页；给不全就整页不出。
  * 展示形态同 opencode（windows）；不负责展示层选择最紧迫窗口。
  *
- * @module dsh-pet/src/host/balance/providers/commandcode
+ * @module pet-xiaobai/src/host/balance/providers/commandcode
  */
 import { fetchWithRetry, looseNum, num, obj, QUERY_BUDGET_MS, queryString, readWindow } from '../internal.ts';
 import { registerBalanceProvider, resolveBalanceProvider } from '../registry.ts';

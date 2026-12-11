@@ -4,7 +4,7 @@
  * 负责把 argv 变成选项，并镜像宿主半侧推导出的配置路径；不读文件、不建目录。
  * 路径口径以宿主半侧为准，这里只是只读镜像，测试会钉住两者一致。
  * 必须始终成立：--check 不 apply 也能算出 DSH 会读的配置路径。
- * @module dsh-pet/src/standalone/options
+ * @module pet-xiaobai/src/standalone/options
  */
 import { join } from 'node:path';
 
@@ -22,7 +22,7 @@ export interface CliOptions {
 }
 
 /** --help 正文。 */
-export const USAGE = `dsh-pet 独立模式（不需要 DSH）
+export const USAGE = `pet-xiaobai 独立模式（不需要 DSH）
 
 用法：dsh-pet-standalone [选项]
 

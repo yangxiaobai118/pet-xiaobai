@@ -4,7 +4,7 @@
  * 首选 UAPI（一次请求同时给城市与天气）；它不可用时回落到自建链路（IP 定位 + Open-Meteo）。
  * 只负责“能拿到什么就给什么”，从不抛错——两条链路都失败就返回空对象，对话不能因为查天气挂掉。
  * force 时跳过缓存的读取强制重查，成功后照常覆盖缓存。
- * @module dsh-pet/src/host/environment
+ * @module pet-xiaobai/src/host/environment
  */
 import { locateCity } from './ip-city.ts';
 import { fetchUapiWeather } from './uapi.ts';

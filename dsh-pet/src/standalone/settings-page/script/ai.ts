@@ -4,7 +4,7 @@
  * 服务商下拉决定对话走哪家；余额默认跟随它，可在「余额」卡里单独指定。
  * 选内置服务时协议、地址、模型按该家的 profile 回填，密钥与 profile 都按服务商分开保存，换服务不会覆盖别家。
  * 密钥只写不回显，请求一律带本次运行的访问令牌。
- * @module dsh-pet/src/standalone/settings-page/script/ai
+ * @module pet-xiaobai/src/standalone/settings-page/script/ai
  */
 
 /** 生成 AI 面板片段。 */
@@ -33,8 +33,8 @@ async function aiRequest(method, body) {
     cache: 'no-store',
     redirect: 'error',
     headers: body
-      ? { 'X-DSH-Pet-Token': TOKEN, 'Content-Type': 'application/json' }
-      : { 'X-DSH-Pet-Token': TOKEN },
+      ? { 'X-Pet-Xiaobai-Token': TOKEN, 'Content-Type': 'application/json' }
+      : { 'X-Pet-Xiaobai-Token': TOKEN },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) {
@@ -170,7 +170,7 @@ function wireBalanceQuery() {
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
-        headers: { 'X-DSH-Pet-Token': TOKEN },
+        headers: { 'X-Pet-Xiaobai-Token': TOKEN },
       });
       if (!response.ok) throw new Error('查询被拒绝（HTTP ' + response.status + '）');
       const data = await response.json();
@@ -242,7 +242,7 @@ function wireTest(testBtn, testResult) {
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
-        headers: { 'X-DSH-Pet-Token': TOKEN, 'Content-Type': 'application/json' },
+        headers: { 'X-Pet-Xiaobai-Token': TOKEN, 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       });
       const data = await response.json();

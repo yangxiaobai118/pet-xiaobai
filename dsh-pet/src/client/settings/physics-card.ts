@@ -4,7 +4,7 @@
  * 其余控件只改本地状态，随「保存」整包写入；浏览器保存后即时生效，桌面端由保存触发的 Helper 重启重读——
  * physics 在 sprite 构造时只读一次，所以平时这里不写盘。
  * 碰撞震动与两个体感开关依赖手机硬件，放在「移动端效果」卡里。
- * @module dsh-pet/src/client/settings/physics-card
+ * @module pet-xiaobai/src/client/settings/physics-card
  */
 import type { FunctionComponent } from 'react';
 import type { PhysicsParams } from '../../shared/types.ts';

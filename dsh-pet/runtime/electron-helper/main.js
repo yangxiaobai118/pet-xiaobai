@@ -4,7 +4,7 @@
  * 必须保持局部小窗：Windows DWM 视频黑屏需四项同时成立——透明置顶、非点击穿透、可聚焦且已聚焦、
  * 完整盖住视频窗；本进程恰好凑齐前三项，小窗则几乎不可能满足第四项，且默认整窗点击穿透。
  * 依赖宿主注入的环境变量与同目录的纯判定模块。
- * @module dsh-pet/runtime/electron-helper/main
+ * @module pet-xiaobai/runtime/electron-helper/main
  */
 let electronApi;
 // 被以「纯 Node 模式」拉起（宿主透传 ELECTRON_RUN_AS_NODE）时内置 electron 模块不会注册：
@@ -70,7 +70,7 @@ const APP_MODE = process.env.DSH_PET_APP_MODE === '1';
 const APP_TOKEN = APP_MODE ? process.env.DSH_PET_APP_TOKEN : undefined;
 // 宿主注入的退出令牌：校验 POST /quit 的请求头，只有宿主能请本进程优雅退出（销毁托盘图标）。
 const CALLBACK_TOKEN = process.env.DSH_PET_CALLBACK_TOKEN;
-app.setName('dsh-pet-electron-helper');
+app.setName('pet-xiaobai-electron-helper');
 // Windows 任务栏分组：不设 AppUserModelID 时窗口归到 electron.exe 名下，任务栏按钮意外出现就显示
 // Electron 默认图标。必须在 ready 之前调用；独立应用与 DSH 内 helper 用不同 ID，避免被合成一组。
 if (process.platform === 'win32') {

@@ -4,7 +4,7 @@
  *
  * 事件会连发，去抖后只重算一次。线性化生效时 screen API 只报被强制的值，真实主屏缩放得另起子
  * 进程问；缓存里是旧值时窗口会按错误倍数建出来，所以建窗后自查一次，不一致就纠正并重建窗口。
- * @module dsh-pet/runtime/electron-helper/main/displays
+ * @module pet-xiaobai/runtime/electron-helper/main/displays
  */
 
 /** 建窗后多久自查主屏缩放（毫秒）：留出首帧与动画起步，异步探测本身还要 0.3–0.6 秒 */

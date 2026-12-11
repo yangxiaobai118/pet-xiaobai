@@ -5,7 +5,7 @@
  * 线性化必须赶在 ready 之前 appendSwitch，所以工厂在 main.js 顶层调用；探测子进程复用同一个
  * main.js（mainPath 传入），只打一行 scaleFactor 就退出。启动时优先用缓存；缓存是旧值（串流、
  * 远程桌面改过缩放）时窗口会按错误倍数建出来，运行期靠 displays 的自查 + setPrimaryScale 纠正。
- * @module dsh-pet/runtime/electron-helper/main-dpi
+ * @module pet-xiaobai/runtime/electron-helper/main-dpi
  */
 
 const path = require('node:path');

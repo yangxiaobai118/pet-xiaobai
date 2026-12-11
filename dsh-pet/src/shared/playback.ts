@@ -2,7 +2,7 @@
  * 播放状态词汇表：宿主受理（`accepted`）、渲染端可上报的四种状态，以及哪些是终态。
  * 两端共用同一份定义：宿主的状态机与浏览器侧的回执都从这取，避免各写一套字面量最后对不上。
  * 不是状态机：转移规则在宿主 `playback` 里，这里只有词汇。
- * @module dsh-pet/src/shared/playback
+ * @module pet-xiaobai/src/shared/playback
  */
 
 /** 播放状态：`accepted` 由宿主写入，其余由渲染端上报。 */

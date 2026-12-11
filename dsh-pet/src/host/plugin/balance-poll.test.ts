@@ -3,7 +3,7 @@
  *
  * 只钉「选中了谁」与「选中后失败怎么表达」；各服务商的取数与解析归 ../balance.test.ts。
  * 用临时配置目录跑真实的配置合并，不打桩 readAllConfig——顺序这件事就发生在合并之后。
- * @module dsh-pet/src/host/plugin/balance-poll.test
+ * @module pet-xiaobai/src/host/plugin/balance-poll.test
  */
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';

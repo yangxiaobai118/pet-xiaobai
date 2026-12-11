@@ -4,7 +4,7 @@
  * 只校验 id 形状、把引用交给宿主附件服务算路径——插件自己不拼任何文件路径，路径穿越无从谈起。
  * 不校验归属（id 是内容哈希、不可猜，服务只监听回环），也不做缩放（原图 + 缓存头，够用）。
  * 附件对象按 sha256 命名、没有扩展名，所以类型只能从文件头判断，不能从文件名猜。
- * @module dsh-pet/src/host/routes/attachment
+ * @module pet-xiaobai/src/host/routes/attachment
  */
 import { closeSync, existsSync, openSync, readSync } from 'node:fs';
 import { IMAGE_HEAD_BYTES, imageTypeOf } from '../http.ts';

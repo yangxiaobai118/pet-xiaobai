@@ -5,7 +5,7 @@
  * 只取首条会让后面的币种凭空消失。金额原样透传，不按赠送加充值重算。
  * 档位基准与峰谷取自 ./deepseek-common.ts；重试与校验细节统一走 ./internal.ts。
  *
- * @module dsh-pet/src/host/balance/providers/deepseek-official
+ * @module pet-xiaobai/src/host/balance/providers/deepseek-official
  */
 import { deepseekFullBalance, deepseekPricingTier } from '../deepseek-common.ts';
 import { fetchWithRetry, obj, QUERY_BUDGET_MS, str } from '../internal.ts';

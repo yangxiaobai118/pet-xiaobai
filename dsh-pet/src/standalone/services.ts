@@ -4,7 +4,7 @@
  * 只服务独立模式，不引用宿主半侧（host）的任何定义；新增一家只需在 {@link BUILTIN_SERVICES} 加一行。
  * 必须始终成立：{@link ServiceDef.baseUrl} 是「客户端直接拼 /chat/completions」的形态，
  * 不能照抄官方文档里带 /openai 或 /anthropic 分段的完整端点，否则会多出一段路径。
- * @module dsh-pet/src/standalone/services
+ * @module pet-xiaobai/src/standalone/services
  */
 
 /** 对话协议：与 ai-transport 的两条分支一一对应。 */

@@ -2,7 +2,7 @@
  * 抛掷的逐帧细分积分：一帧拆成若干子步，避免高速时整帧跨过落地与反弹。
  *
  * 不碰 DOM、rAF 与宠物互撞，只把状态往前积一帧；子步数由 {@link throwSubsteps} 决定。
- * @module dsh-pet/src/client/pet/motion/flight-integrate
+ * @module pet-xiaobai/src/client/pet/motion/flight-integrate
  */
 import { throwBounds, throwFrame, type GravityVector, type ThrowState } from '../../../shared/physics.ts';
 import type { PhysicsParams } from '../../../shared/types.ts';

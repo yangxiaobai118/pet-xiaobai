@@ -3,7 +3,7 @@
  *
  * 校验、排队与缓存都在语音服务里；这里只判定方法与 JSON，并把结论映射成路由应答。
  * 契约见 openapi.yaml，本模块不重复描述字段。
- * @module dsh-pet/src/host/routes/voice
+ * @module pet-xiaobai/src/host/routes/voice
  */
 import type { RouteResult } from '../http.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';

@@ -4,7 +4,7 @@
  * 与物理卡分开：这三项都依赖手机才有的东西——振动马达、姿态 / 加速度传感器——而且在桌面浏览器上
  * 只会静默不生效；和「拖拽手感」那些数值放同一张卡里，会让人以为它们也能在桌面上调出效果。
  * 只改本地状态，随「保存」整包写入。
- * @module dsh-pet/src/client/settings/mobile-card
+ * @module pet-xiaobai/src/client/settings/mobile-card
  */
 import type { FunctionComponent } from 'react';
 import type { PhysicsParams } from '../../shared/types.ts';

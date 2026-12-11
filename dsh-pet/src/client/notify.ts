@@ -6,7 +6,7 @@
  * 中断 / 活动门等过滤也已在宿主侧完成。
  * 依赖 shared/notify.ts 的帧到文案映射、成品配置的 `main.notificationsEnabled` 总开关，
  * 以及 app.ts 注入的会话跳转与命名服务（取不到时只降级，不影响弹窗）。
- * @module dsh-pet/src/client/notify
+ * @module pet-xiaobai/src/client/notify
  */
 
 import { clip, frameToToast, NOTIFY_ICONS as ICON_NAMES, type NotifyFrame } from '../shared/notify.ts';
@@ -157,7 +157,7 @@ function toast(title: string, body?: string, icon?: string, sessionId?: string):
   // 开关关着时维持「聚焦不打扰」；打开后照常弹，不再看页面是否活跃。
   if (!shouldRemind(notifyWhenFocused, isPageActive())) return;
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-  console.log('[dsh-pet] 【弹窗】' + title + (body ? '：' + body : ''));
+  console.log('[pet-xiaobai] 【弹窗】' + title + (body ? '：' + body : ''));
   try {
     const opts: NotificationOptions = {};
     if (body) opts.body = clip(body);

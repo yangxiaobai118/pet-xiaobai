@@ -3,7 +3,7 @@
  *
  * 从 pet-card 拆出来的唯一原因是那张卡超长；这些部件只被它使用，不与别处共享。
  * 字段补丁的形状定义在这里——补丁就是这些控件产生的。
- * @module dsh-pet/src/client/settings/pet-card-parts
+ * @module pet-xiaobai/src/client/settings/pet-card-parts
  */
 import type { ChangeEvent } from 'react';
 import type { Corner, Pet, PetDisplay } from '../../shared/types.ts';

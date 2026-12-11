@@ -4,7 +4,7 @@
  * 谁写都带上当前角度，否则后写的一方会把倾斜抹掉。
  * 飞行段严格按速度向量取角，不设速度阈值；停飞（落定或被打断）后缓动回「站直角」——头朝重力反方向。
  * 不变量：同一时刻最多一条回正帧；角度只经本驱动读写。
- * @module dsh-pet/src/client/pet/motion/tilt
+ * @module pet-xiaobai/src/client/pet/motion/tilt
  */
 import { easeTiltDeg, flightTiltDeg, petTransform } from '../../../shared/physics.ts';
 

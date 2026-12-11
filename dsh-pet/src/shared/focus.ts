@@ -1,7 +1,7 @@
 /**
  * 叫窗口与「打开软件」去向的共享判定：桌面 helper 与浏览器半侧共用同一份。
  * 只做判定与一次 POST，不持有状态；宿主侧实现见 host/reveal.ts。
- * @module dsh-pet/src/shared/focus
+ * @module pet-xiaobai/src/shared/focus
  */
 
 /**

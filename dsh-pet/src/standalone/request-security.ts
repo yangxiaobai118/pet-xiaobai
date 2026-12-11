@@ -4,7 +4,7 @@
  * 负责判定请求能否进入路由，并清掉上游写出的宽 CORS 头；不处理业务语义。
  * 必须始终成立：只接受当前回环地址；令牌只出现在启动清单、请求头与 HttpOnly cookie，
  * 绝不进日志或响应体。设置页首次带令牌访问后换一枚会话 cookie，刷新时地址栏里已没有令牌。
- * @module dsh-pet/src/standalone/request-security
+ * @module pet-xiaobai/src/standalone/request-security
  */
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -108,7 +108,7 @@ export function createRequestSecurity(): RequestSecurity {
         return rejectRequest(res, 400, '请求地址无效');
       }
       // 页内请求走请求头；刷新后地址栏令牌已被清掉，改用首次访问换来的 HttpOnly cookie。
-      const header = req.headers['x-dsh-pet-token'];
+      const header = req.headers['x-pet-xiaobai-token'];
       const fromHeader = typeof header === 'string' && TOKEN_SHAPE.test(header);
       const supplied = fromHeader ? header : readTokenCookie(req);
       // 先按固定形状校验，再走定时安全比较，避免长度与内容泄漏。

@@ -3,7 +3,7 @@
  *
  * 插入顺序即注册顺序，目录按它输出；注销只删自己那条，迟到的注销不会顶掉后来者。
  * 只登记与查找：不识别、不排队、不设超时（那些归 hear.ts）。
- * @module dsh-pet/src/host/voice/speech-registry
+ * @module pet-xiaobai/src/host/voice/speech-registry
  */
 import { validateSpeechProvider, type SpeechCatalog, type SpeechProvider } from './speech-types.ts';
 

@@ -4,7 +4,7 @@
  * 单独成端点而不并进 `/pic`：pic 的定义是通知图标与表情包，角色图混进去后文档与目录都会失真。
  * 归属沿用头像那套命名（`<素材根>-character.<ext>`），用户目录优先、包内兜底。
  * 不生成图片：只交付「什么叫像这只角色」，出图与计费都在调用方。
- * @module dsh-pet/src/host/routes/character
+ * @module pet-xiaobai/src/host/routes/character
  */
 import { join } from 'node:path';
 import { isValidPetId } from '../config.ts';

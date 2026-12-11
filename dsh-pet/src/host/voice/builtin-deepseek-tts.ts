@@ -1,7 +1,7 @@
 /**
  * DeepSeek 官方 TTS：把 `/v1/tools/tts` 接到注册表的 `VoiceProvider` 契约上。
  * 鉴权复用 DSH 凭据（`DEEPSEEK_API_KEY`），拿不到就这次失败，不冒充成功。
- * @module dsh-pet/src/host/voice/builtin-deepseek-tts
+ * @module pet-xiaobai/src/host/voice/builtin-deepseek-tts
  */
 import { registerVoiceProvider, resolveVoice } from './registry.ts';
 import { limitedVoiceId, type SynthInput, type VoiceProvider } from './types.ts';

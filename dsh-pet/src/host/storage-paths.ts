@@ -5,14 +5,14 @@
  * 路径，只有系统级目录（桌面端 userData、Electron 下载缓存）按平台镜像一份。
  * 必须始终成立：能靠调用消掉的路径字面量不再写第二遍——多写一处就多一处会漂移的硬编码；
  * 桌面端应用名与 main.js 的 app.setName 必须一致（测试直接读 main.js 校验）。
- * @module dsh-pet/src/host/storage-paths
+ * @module pet-xiaobai/src/host/storage-paths
  */
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** 桌面端 Electron userData 目录名（= main.js 的 app.setName 入参）。 */
-export const DESKTOP_APP_NAME = 'dsh-pet-electron-helper';
+export const DESKTOP_APP_NAME = 'pet-xiaobai-electron-helper';
 
 /** Electron 下载缓存的应用名（@electron/get 写死 env-paths('electron')，与插件名无关）。 */
 const ELECTRON_PATHS_NAME = 'electron';

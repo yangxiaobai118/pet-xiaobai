@@ -3,7 +3,7 @@
  *
  * 只裁一级——配置写的就是一级，动作/配图内部的池与图不受影响。
  * 列出即显示、数组顺序即显示顺序；未知键静默忽略，重复键只认第一次。
- * @module dsh-pet/src/shared/menu/filter
+ * @module pet-xiaobai/src/shared/menu/filter
  */
 import type { MenuNode } from './types.ts';
 

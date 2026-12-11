@@ -3,7 +3,7 @@
  * 同一时刻只跑一条：新的一次会取消上一条，并用世代号丢掉迟到的帧，避免两次挤压互相抢 `transform`。
  * 不碰 `transform-origin`：支点固定为元素中心，压扁要的「脚底不动」由 petTransform 里的 translateY 补偿。
  * 尊重系统的「减少动效」：命中时不挤压，但界面照常。
- * @module dsh-pet/src/client/pet/motion/squash
+ * @module pet-xiaobai/src/client/pet/motion/squash
  */
 import { petTransform, SQ_DURATION_MS, SQ_SQUASH, squashScale } from '../../../shared/physics.ts';
 

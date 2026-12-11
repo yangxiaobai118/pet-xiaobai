@@ -2,7 +2,7 @@
  * 完成态的延迟判定：回合结束后确认会话已空闲，才调用调用方给的 commit。
  *
  * 本模块只管定时器与代际，不碰 store；写什么由 commit 决定。
- * @module dsh-pet/src/host/plugin/completion-settle
+ * @module pet-xiaobai/src/host/plugin/completion-settle
  */
 import { ACTIVITY_GATE_DELAY_MS } from './session-activity.ts';
 

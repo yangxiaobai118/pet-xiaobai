@@ -1,6 +1,6 @@
 /**
  * 斜杠命令 /balance：刷新余额并把结果回给命令面板。
- * @module dsh-pet/src/host/plugin/command-balance
+ * @module pet-xiaobai/src/host/plugin/command-balance
  */
 import type { BalancePoll } from './balance-poll.ts';
 import type { PetLookup } from './pet-lookup.ts';

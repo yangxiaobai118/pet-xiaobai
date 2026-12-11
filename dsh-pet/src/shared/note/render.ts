@@ -3,7 +3,7 @@
  *
  * 骨架（一次性建好的元素引用）在 ./parts；本模块每次重画都按当前状态整屏重填，回调一律走入参。
  * 删除做成两步（先变成「确认」再动手），清空归档不在这一层——那是整库操作，走系统确认框。
- * @module dsh-pet/src/shared/note/render
+ * @module pet-xiaobai/src/shared/note/render
  */
 import { parseMarkdown, appendMarkdown } from './markdown.ts';
 import { createNoteIcon } from './icons.ts';

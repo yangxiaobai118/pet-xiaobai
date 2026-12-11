@@ -4,7 +4,7 @@
  * 「检测」按钮走宿主已有的环境查询，把当前 IP 定位结果回填到输入框——IP 库把家宽
  * 标到省会或邻市时，用户能先看到它认为你在哪，再改成真实城市。
  * 修改只进本地状态、随「保存」整包写入，不即时写盘。
- * @module dsh-pet/src/client/settings/environment-card
+ * @module pet-xiaobai/src/client/settings/environment-card
  */
 import type { FunctionComponent } from 'react';
 import { ROUTE_PATH } from '../../shared/constants.ts';

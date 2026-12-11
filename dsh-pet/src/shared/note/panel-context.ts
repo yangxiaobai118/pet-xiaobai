@@ -5,7 +5,7 @@
  * ./panel-bind（事件绑定）。这样拆是因为三块的失败模式不同，不是因为行数：渲染错了是视觉问题，
  * 取数错了是数据问题，绑定错了是「点了没反应」。
  * 写入归属写进字段注释：谁改谁负责，别在别处顺手改。
- * @module dsh-pet/src/shared/note/panel-context
+ * @module pet-xiaobai/src/shared/note/panel-context
  */
 import type { NotePanelParts } from './parts.ts';
 import type { NoteListQuery } from './format.ts';

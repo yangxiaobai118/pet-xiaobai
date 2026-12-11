@@ -3,7 +3,7 @@
  *
  * 文件模式复用宿主半侧的文件日志器——这个 logger 会挂到伪 ctx.logger 上，插件据此共用同一个
  * 文件出口，避免两份缓冲互相踩。不决定级别与格式（归 ../host/log-file），不判断该不该记。
- * @module dsh-pet/src/standalone/logger
+ * @module pet-xiaobai/src/standalone/logger
  */
 import { createFileLogger } from '../host/log-file.ts';
 import type { StandaloneLogger } from '../core/host-api/context.ts';

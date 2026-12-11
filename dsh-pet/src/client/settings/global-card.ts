@@ -3,7 +3,7 @@
  * 切换只改本地状态，随「保存」整包写入——即时写盘会重启桌面 Helper、重建全部桌面宠物窗口。
  * 标题行右侧的「恢复默认」是唯一例外：确认后立即保存，把本卡七个开关一起改回内置默认。
  * 通知开关额外需要用户手势，开与关都要走外壳的同一个入口，因此卡里只回传键名与目标值。
- * @module dsh-pet/src/client/settings/global-card
+ * @module pet-xiaobai/src/client/settings/global-card
  */
 import type { FunctionComponent } from 'react';
 import type { SettingsRuntime } from './runtime.ts';

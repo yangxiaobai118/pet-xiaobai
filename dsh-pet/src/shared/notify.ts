@@ -5,7 +5,7 @@
  * 文案规则：标题优先会话名（超 30 字截断），取不到回落事件名（完成回落应用名）；
  * 正文去 Markdown、压成一行、最多 80 字；完成只留第一句，审批/提问以「需要批准：」「待回答：」开头。
  * 纯函数无副作用：帧形状不匹配或不认识的类型一律返回 null，不弹也不报错。
- * @module dsh-pet/src/shared/notify
+ * @module pet-xiaobai/src/shared/notify
  */
 /** 通知图标文件名（不含扩展名）；浏览器半侧拼完整 URL：/dsh-pet-7340/pic/<name>.png。 */
 export const NOTIFY_ICONS = {

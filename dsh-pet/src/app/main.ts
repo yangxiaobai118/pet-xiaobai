@@ -1,9 +1,9 @@
 /**
- * dsh-pet 独立应用主进程：同一个 Electron 进程里装本机 HTTP 服务、插件宿主半侧与桌面 Helper。
+ * pet-xiaobai 独立应用主进程：同一个 Electron 进程里装本机 HTTP 服务、插件宿主半侧与桌面 Helper。
  * 只做启动装配与日志落盘：不实现路由（见 router.ts），不实现窗口/托盘/物理（复用桌面 Helper）。
  * 依赖宿主半侧的 apply()、standalone 的配置与安全模块，以及 runtime/electron-helper/main.js。
  * 始终成立：端口先于 Helper 就位（它在 ready 前就要用配置地址），令牌只经请求头与环境变量传递。
- * @module dsh-pet/src/app/main
+ * @module pet-xiaobai/src/app/main
  */
 
 import { createRequire } from 'node:module';
@@ -83,7 +83,7 @@ const migratedData = migrateLegacyDataDir(petDataDir(dshHomeDir()), dataRoot);
 process.env[DATA_DIR_ENV] = dataRoot;
 process.env[LOCAL_DATA_DIR_ENV] = localDataRoot;
 
-const log = (message: string): void => console.log(`[dsh-pet-app] ${message}`);
+const log = (message: string): void => console.log(`[pet-xiaobai-app] ${message}`);
 if (migratedData === 'migrated') log(`已把数据迁到 ${dataRoot}（旧目录保留）`);
 
 // 独立包没有宿主替它加开关：Wayland 原生下小窗的置顶、点击穿透、隐藏任务栏都不可用——这些能力在 Linux
@@ -244,7 +244,7 @@ function status(port: number): Record<string, unknown> {
     /* 落地页/状态接口不该因配置坏掉而 500：下面如实显示 0 只 */
   }
   return {
-    name: 'dsh-pet-app',
+    name: 'pet-xiaobai-app',
     version: packageVersion(packageRoot),
     pid: process.pid,
     port,
@@ -264,7 +264,7 @@ function landingPage(port: number): string {
         .join('')
     : '<li>（未读到宠物，检查配置文件）</li>';
   return `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>dsh-pet</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>pet-xiaobai</title>
 <style>
   body{font:14px/1.7 "Segoe UI",system-ui,sans-serif;margin:0;padding:32px;background:#f6f8fa;color:#1f2328}
   main{max-width:720px;margin:0 auto;background:#fff;border:1px solid #d0d7de;border-radius:12px;padding:28px 32px}
@@ -273,7 +273,7 @@ function landingPage(port: number): string {
   ul{margin:6px 0;padding-left:20px} a{color:#0969da}
 </style></head>
 <body><main>
-  <h1>dsh-pet 桌宠</h1>
+  <h1>pet-xiaobai 桌宠</h1>
   <div class="sub">版本 ${escapeHtml(String(info.version))} · 端口 ${port}</div>
   <h2>宠物</h2><ul>${petLines}</ul>
   <h2>配置文件</h2>

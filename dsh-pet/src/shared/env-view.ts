@@ -3,7 +3,7 @@
  *
  * 只做格式化与取舍（标题、图标、大字温度、三行键值、脚注），不碰 DOM、不读时钟；
  * 网页端映射成 React 节点、桌面端映射成 DOM 节点，两份渲染共用这里，文案不会漂。
- * @module dsh-pet/src/shared/env-view
+ * @module pet-xiaobai/src/shared/env-view
  */
 import { envIconShapes, type EnvIconShape } from './env-icon.ts';
 import type { EnvState } from './state.ts';

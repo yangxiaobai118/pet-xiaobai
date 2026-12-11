@@ -6,7 +6,7 @@
  *
  * 音色 id 沿用旧实现（edge-tts）的 short name——两者同为 Azure 的语音命名，换实现后
  * 用户配置里的音色名不用改。
- * @module dsh-pet/src/host/voice/voices
+ * @module pet-xiaobai/src/host/voice/voices
  */
 
 /** 现行官方实现的 provider id；配置里的音色写作 `azure/<音色>`。 */

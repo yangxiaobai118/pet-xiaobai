@@ -3,7 +3,7 @@
  *
  * 不读时钟、不碰 IO；候选由 ./lunar 提供，城市与天气由调用方查好后经 env 传入。
  * 必须始终成立：同一日期多次调用结果一致，不依赖调用顺序；不传 env 时输出与加入环境前逐字相同。
- * @module dsh-pet/src/host/time-context/context
+ * @module pet-xiaobai/src/host/time-context/context
  */
 import { MAX_AHEAD, MAX_LOOKBACK, SEASON_ENTRIES } from './entries.ts';
 import type { Candidate, Entry, RankedEntry } from './entries.ts';

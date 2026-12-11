@@ -7,7 +7,7 @@
  * 与 ../todo/types 的一处刻意差别：这里按字段回落，不整条丢弃。
  * 手改坏一个标题不该连 100 KB 正文一起丢——笔记的单条价值远大于一条待办，
  * 只有 id 不合法才整条丢弃（那时无法定位，也无法与磁盘上其它记录区分）。
- * @module dsh-pet/src/host/note/types
+ * @module pet-xiaobai/src/host/note/types
  */
 
 /** 单条笔记：磁盘与 HTTP 响应共用。 */

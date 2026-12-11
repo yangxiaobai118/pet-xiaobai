@@ -1,7 +1,7 @@
 /**
  * 笔记面板的气泡外壳：把共享面板塞进气泡槽，显隐与优先级都由槽位决定。
  * 只做挂载与卸载，不碰数据与定位；面板本体在 shared/note/panel。
- * @module dsh-pet/src/client/note-bubble
+ * @module pet-xiaobai/src/client/note-bubble
  */
 import { createNotePanel, type NotePanel } from '../shared/note/panel.ts';
 import type * as ReactNS from 'react';

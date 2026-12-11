@@ -4,7 +4,7 @@
  * 长期记忆的实现选择与它的连接参数在 ./memory-card，不在这张卡里。
  * 都与全局开关同语义：只改本地状态，随「保存」整包写入；宿主生成时优先用模型，失败自动回落。
  * 候选清单拉取失败只在这里提示一行，不阻塞已有配置值的显示与保存。
- * @module dsh-pet/src/client/settings/model-card
+ * @module pet-xiaobai/src/client/settings/model-card
  */
 import type { FunctionComponent } from 'react';
 import type { ModelSelection } from '../../shared/types.ts';

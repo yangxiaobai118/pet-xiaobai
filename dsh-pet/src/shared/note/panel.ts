@@ -4,7 +4,7 @@
  * 本模块只做接线：显隐与槽位优先级归气泡槽（client/note-bubble），渲染在 ./panel-views，
  * 动作在 ./panel-data，监听在 ./panel-bind，保存队列在 ./panel-save。
  * 卸载顺序不能换：先补发最后 600ms 的改动，再摘监听、移除节点——反了就会把用户刚打的字丢掉。
- * @module dsh-pet/src/shared/note/panel
+ * @module pet-xiaobai/src/shared/note/panel
  */
 import { NOTES_PATH, patchNote } from './api.ts';
 import { createNoteData } from './panel-data.ts';

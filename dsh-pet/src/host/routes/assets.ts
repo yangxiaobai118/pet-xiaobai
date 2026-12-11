@@ -3,7 +3,7 @@
  *
  * 不决定素材归属，只按各 scope 的固定次序查找（用户层优先、包内兜底）。
  * 依赖（PetRouteDeps）显式传入，模块内不读全局、不建状态。
- * @module dsh-pet/src/host/routes/assets
+ * @module pet-xiaobai/src/host/routes/assets
  */
 import { join } from 'node:path';
 import { PACKAGE_ROOT } from '../paths.ts';

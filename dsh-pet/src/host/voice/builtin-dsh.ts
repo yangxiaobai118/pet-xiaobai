@@ -3,7 +3,7 @@
  *
  * 与第三方走同一条注册路径，注册表里没有它的分支；装配层调一次 {@link ensureDshSpeechProvider}。
  * 必须包成工厂：宿主服务要惰性取，没装语音输入插件时取不到。
- * @module dsh-pet/src/host/voice/builtin-dsh
+ * @module pet-xiaobai/src/host/voice/builtin-dsh
  */
 import { registerSpeechProvider, resolveSpeechProvider } from './speech-registry.ts';
 import { SpeechUnavailableError, type SpeechProvider } from './speech-types.ts';

@@ -2,7 +2,7 @@
  * 自动化轮次判定：本轮首条用户消息是否由定时任务投递。
  *
  * 每个事件监听方各持一个实例：两者的清理时机互不依赖，共享会引入注册顺序耦合。
- * @module dsh-pet/src/host/plugin/schedule-rounds
+ * @module pet-xiaobai/src/host/plugin/schedule-rounds
  */
 
 /** 自动化轮判定器。 */

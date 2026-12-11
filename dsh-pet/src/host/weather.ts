@@ -4,7 +4,7 @@
  * 只回答“这座城市现在什么天气”，不猜城市、不编数值：城市查不到或字段非法都返回 null。
  * 两级缓存：城市 → 坐标 7 天（地名不会变），坐标 → 天气 1 小时。
  * 依赖全局 fetch；调用方负责把结果变成一句人话，本模块不拼文案。
- * @module dsh-pet/src/host/weather
+ * @module pet-xiaobai/src/host/weather
  */
 import { fetchJson } from './fetch-json.ts';
 import { wmoText } from './wmo-code.ts';

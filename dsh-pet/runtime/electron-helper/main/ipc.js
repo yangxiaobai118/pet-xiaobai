@@ -6,7 +6,7 @@ const { decideWindowIgnore } = require('../pointer-target.js');
  * 渲染端到主进程的 ipc：窗口跟随、飞行状态、碰撞转发、穿透翻转、输入租约，以及非桌面形态的「打开网站」。
  *
  * 唯一的窗口状态入口是 windows 模块导出的方法与 state；本模块不自己存任何状态。
- * @module dsh-pet/runtime/electron-helper/main/ipc
+ * @module pet-xiaobai/runtime/electron-helper/main/ipc
  */
 
 /**

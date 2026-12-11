@@ -4,7 +4,7 @@
  * 不负责启动进程（归 ./child）；下载失败记日志后返回 undefined，由调用方降级为仅浏览器模式。
  * 必须始终成立：解析结果只来自显式候选、DSH_PET_ELECTRON_PATH 与 $DSH_HOME/electron；
  * 不借用宿主安装目录里的 electron npm 包（#297：那是 pnpm 重排依赖时要替换的目录）。
- * @module dsh-pet/src/host/helper/electron
+ * @module pet-xiaobai/src/host/helper/electron
  */
 import { dirname, join, resolve } from 'node:path';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
@@ -192,8 +192,8 @@ export async function ensureElectronDownload(options: EnsureElectronOptions = {}
   // 下载日志默认走 console；宿主会把它自己的统一日志器传进来——桌面版没有控制台，console 直出
   // 等于丢失（ctx.logger 在部分宿主也不映射到终端）。
   const sink = options.logger ?? console;
-  const log = (message: string): void => sink.info?.(`[dsh-pet] ${message}`);
-  const warn = (message: string): void => sink.warn?.(`[dsh-pet] ${message}`);
+  const log = (message: string): void => sink.info?.(`[pet-xiaobai] ${message}`);
+  const warn = (message: string): void => sink.warn?.(`[pet-xiaobai] ${message}`);
   // 同一件事两个出口（见 EnsureElectronOptions.onLog）：console 原文 + 给用户看的一句。
   // 文案刻意分成两套——版本号 / 路径 / 耗时对开发者有用，对用户是噪音，不合并成同一句。
   const info = (consoleText: string, text: string, done = false): void => {

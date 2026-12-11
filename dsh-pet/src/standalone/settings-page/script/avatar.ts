@@ -3,7 +3,7 @@
  *
  * 后端就是插件自己的 /logo 与 /pet-avatar——独立模式经 apply() 原样挂载，不另开接口。
  * 超长边的图会先缩到上限再编 PNG；已在上限内则原样上传，透明与动图都不掉。
- * @module dsh-pet/src/standalone/settings-page/script/avatar
+ * @module pet-xiaobai/src/standalone/settings-page/script/avatar
  */
 
 /** 生成头像片段所需的常量；两处都取自插件自己的实现，避免第二份真相。 */
@@ -65,7 +65,7 @@ async function loadAvatar(image, assetRoot) {
     const response = await fetch(avatarSrc(assetRoot), {
       credentials: 'same-origin',
       cache: 'no-store',
-      headers: { 'X-DSH-Pet-Token': TOKEN },
+      headers: { 'X-Pet-Xiaobai-Token': TOKEN },
     });
     if (!response.ok) return;
     const blob = await response.blob();
@@ -87,7 +87,7 @@ async function uploadAvatar(assetRoot, file, result, image) {
       method: 'POST',
       credentials: 'same-origin',
       cache: 'no-store',
-      headers: { 'X-DSH-Pet-Token': TOKEN, 'Content-Type': 'application/json' },
+      headers: { 'X-Pet-Xiaobai-Token': TOKEN, 'Content-Type': 'application/json' },
       body: JSON.stringify({ base64: base64 }),
     });
     if (response.status === 403) throw new Error('打开凭据已失效。请从桌宠菜单重新打开设置。');

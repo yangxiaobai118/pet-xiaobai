@@ -2,7 +2,7 @@
  * 设置页共用的小件：字段、问号说明、卡片头、开关格，以及输入框与等宽字体的共享常量。
  * 全部只是造节点，不含状态也不读翻译以外的全局——样式规则在 `css.ts`，文案键在 `locales.ts`。
  * 说明统一走 `data-tip` 属性（气泡由 `./tip-layer` 挂到 body 上摆位），不额外包一层 DOM，避免打乱外层 flex 的间距与对齐。
- * @module dsh-pet/src/client/settings/ui
+ * @module pet-xiaobai/src/client/settings/ui
  */
 import type { ChangeEvent, KeyboardEvent } from 'react';
 import type * as ReactNS from 'react';

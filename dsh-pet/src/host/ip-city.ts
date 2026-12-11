@@ -4,7 +4,7 @@
  * 只回答“大致在哪个城市”，不承诺精确：同一 IP 两家库可能给出不同城市，实测出现过
  * 「ip-api 说南昌、ipwho.is 说鹰潭」。缓存 6 小时且并发单飞；查不到返回 null，调用方不得编造城市。
  * 失败不抛也不记日志：说不说、怎么说由调用方决定。
- * @module dsh-pet/src/host/ip-city
+ * @module pet-xiaobai/src/host/ip-city
  */
 import { fetchJson } from './fetch-json.ts';
 

@@ -8,7 +8,7 @@
  *
  * 协议名来自配置 `revealScheme`（默认 `dsh`）：协议归属由注册表决定，内嵌 dsh 运行时的宿主注册的是
  * 自己的协议，写错就会唤醒别人。
- * @module dsh-pet/src/host/reveal
+ * @module pet-xiaobai/src/host/reveal
  */
 import { spawn } from 'node:child_process';
 import { win32 } from 'node:path';
@@ -108,7 +108,7 @@ export function spawnOpener(spec: { command: string; args: string[] }, logger?: 
       return;
     }
     child.once('error', (err) => {
-      logger?.warn?.(`[dsh-pet] 唤起桌面窗口失败（${spec.command}）：${err.message}`);
+      logger?.warn?.(`[pet-xiaobai] 唤起桌面窗口失败（${spec.command}）：${err.message}`);
       resolve({ revealed: false, reason: 'spawn-failed', message: err.message });
     });
     child.once('spawn', () => {
@@ -129,6 +129,6 @@ export function spawnOpener(spec: { command: string; args: string[] }, logger?: 
 export async function revealDesktopWindow(scheme: string | undefined, logger?: RevealLogger): Promise<RevealOutcome> {
   if (!isDesktopHost()) return { revealed: false, reason: 'not-desktop' };
   const outcome = await spawnOpener(revealCommand(process.platform, scheme || 'dsh'), logger);
-  if (outcome.revealed) logger?.info?.(`[dsh-pet] 唤起桌面窗口：ok（${outcome.command}）`);
+  if (outcome.revealed) logger?.info?.(`[pet-xiaobai] 唤起桌面窗口：ok（${outcome.command}）`);
   return outcome;
 }

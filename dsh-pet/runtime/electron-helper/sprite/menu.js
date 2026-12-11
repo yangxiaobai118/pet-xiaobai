@@ -3,7 +3,7 @@
  *
  * PetSprite 由 sprite.js 定义，本文件只往原型上挂方法，必须在其后加载。
  * 菜单结构与文案来自 shared-core（两端同一份）；这里只决定点下去之后做什么。
- * @module dsh-pet/runtime/electron-helper/sprite-menu
+ * @module pet-xiaobai/runtime/electron-helper/sprite-menu
  */
 'use strict';
 
@@ -22,7 +22,7 @@ Object.assign(PetSprite.prototype, {
     this.menuPending = true;
     void this.openContextMenu(e.clientX, e.clientY)
       .catch((err) => {
-        console.warn('[dsh-pet] 打开右键菜单异常', err);
+        console.warn('[pet-xiaobai] 打开右键菜单异常', err);
       })
       .finally(() => {
         this.menuPending = false;
@@ -227,10 +227,10 @@ Object.assign(PetSprite.prototype, {
     const pick = provider ? '&provider=' + encodeURIComponent(provider) : '';
     S.postAction(BALANCE_URL + '?pet=' + encodeURIComponent(this.pet.id) + '&surface=desktop' + pick)
       .then((ok) => {
-        if (!ok) console.warn('[dsh-pet] 菜单查看余额：刷新动作未成功' + (provider ? ' provider=' + provider : ''));
+        if (!ok) console.warn('[pet-xiaobai] 菜单查看余额：刷新动作未成功' + (provider ? ' provider=' + provider : ''));
       })
       .catch((e) => {
-        console.error('[dsh-pet] 菜单查看余额异常', e);
+        console.error('[pet-xiaobai] 菜单查看余额异常', e);
       });
   },
 
@@ -240,10 +240,10 @@ Object.assign(PetSprite.prototype, {
   showEnvironmentFromMenu() {
     S.postAction(ENVIRONMENT_URL + '?pet=' + encodeURIComponent(this.pet.id) + '&surface=desktop&fresh=1')
       .then((ok) => {
-        if (!ok) console.warn('[dsh-pet] 菜单查询天气：刷新动作未成功 pet=' + this.pet.id);
+        if (!ok) console.warn('[pet-xiaobai] 菜单查询天气：刷新动作未成功 pet=' + this.pet.id);
       })
       .catch((e) => {
-        console.error('[dsh-pet] 菜单查询天气异常', e);
+        console.error('[pet-xiaobai] 菜单查询天气异常', e);
       });
   },
 
@@ -260,10 +260,12 @@ Object.assign(PetSprite.prototype, {
     S.postAction(WHISPER_URL + '?pet=' + encodeURIComponent(this.pet.id) + '&surface=desktop' + pic)
       .then((ok) => {
         if (!ok)
-          console.warn('[dsh-pet] 菜单碎碎念：生成动作未成功 pet=' + this.pet.id + (image ? ' image=' + image : ''));
+          console.warn(
+            '[pet-xiaobai] 菜单碎碎念：生成动作未成功 pet=' + this.pet.id + (image ? ' image=' + image : ''),
+          );
       })
       .catch((e) => {
-        console.warn('[dsh-pet] 菜单碎碎念异常', e);
+        console.warn('[pet-xiaobai] 菜单碎碎念异常', e);
       });
   },
 
@@ -354,7 +356,7 @@ Object.assign(PetSprite.prototype, {
       onPlace: () => this.syncInputRegions(),
       onSent: () => {
         // 发送成功：回复已写进 S → 版本号变 → 挂着的长轮询立刻返回并弹气泡
-        console.info('[dsh-pet] 对话已发送 pet=' + this.pet.id);
+        console.info('[pet-xiaobai] 对话已发送 pet=' + this.pet.id);
       },
       onClose: () => {
         this.chatMount = null;
@@ -495,7 +497,7 @@ Object.assign(PetSprite.prototype, {
   // 不重试，失败只记日志——重载本身就是把本进程换掉。
   reloadDesktop() {
     fetch(BASE + '/reload', { method: 'POST' }).catch((e) => {
-      console.warn('[dsh-pet] 重载配置请求失败（宿主不可达？）', e);
+      console.warn('[pet-xiaobai] 重载配置请求失败（宿主不可达？）', e);
     });
   },
 
@@ -509,7 +511,7 @@ Object.assign(PetSprite.prototype, {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id: this.pet.id, display }),
     }).catch((e) => {
-      console.warn('[dsh-pet] 显示位置请求失败（宿主不可达？）', e);
+      console.warn('[pet-xiaobai] 显示位置请求失败（宿主不可达？）', e);
     });
   },
 

@@ -3,7 +3,7 @@
  * 冒烟自检：DSH_PET_SMOKE=1 时延时检查窗口、渲染、动画与交互链路，截图后退出。
  *
  * 只在开发与排查时进入；检查项要读主进程侧的窗口表与穿透镜像，所以由调用方传入，不自己持状态。
- * @module dsh-pet/runtime/electron-helper/main-smoke
+ * @module pet-xiaobai/runtime/electron-helper/main-smoke
  */
 
 const path = require('node:path');

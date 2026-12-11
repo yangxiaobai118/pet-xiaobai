@@ -4,7 +4,7 @@
  * 只做静态比对，不起服务、不发请求，也不校验示例内容的语义。
  * 路径一律从本文件位置解析而非 CWD：文档在仓库根，本文件在 dsh-pet/scripts/。
  * 必须始终：任何一项失败都以非零退出码结束，坏文档不能进发布链。
- * @module dsh-pet/scripts/check-openapi
+ * @module pet-xiaobai/scripts/check-openapi
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

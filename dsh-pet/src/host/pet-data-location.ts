@@ -4,7 +4,7 @@
  * 独立模式的两个入口启动时按标记算出数据根写进 DSH_PET_DATA_DIR，宿主据此装配路径；
  * DSH 内的插件不设这两个变量，所以始终用默认目录——否则数据会被搬进 node_modules，重装即丢。
  * 标记存在即启用，因此没有「先读配置才知道去哪」的循环依赖。
- * @module dsh-pet/src/host/pet-data-location
+ * @module pet-xiaobai/src/host/pet-data-location
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
