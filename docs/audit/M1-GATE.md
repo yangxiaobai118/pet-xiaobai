@@ -85,7 +85,7 @@ run3 = 870 ms
 | 6 | 同一二进制复制到 `C:	emp`、`D:\...\m0` 再跑 | 报 `Invalid file descriptor to ICU data`（能启动、初始化失败） | 副本能创建进程 |
 | 7 | 移除 `resources/app.asar` 后跑 | 仍 0x80000003 | 与 asar 无关 |
 | 8 | 加 `--no-sandbox` | 越过 0x80000003，进到 `process_singleton_win.cc: Lock file can not be created: 拒绝访问 (0x5)` | **沙箱初始化**是卡点 |
-| 9 | `%APPDATA%\dsh-pet` 目录 ACL | `<HOST>.<USER>` FullControl，bash 可写，且已被运行写入了 Cache / Code Cache / DIPS | 不是 userData 权限 |
+| 9 | `%APPDATA%\dsh-pet` 目录 ACL | `<HOST>\<USER>` FullControl，bash 可写，且已被运行写入了 Cache / Code Cache / DIPS | 不是 userData 权限 |
 | 10 | 用 Node `spawnSync` 直接测退出码（绕开 MSYS `env` 与 `Start-Process` 的退出码失真） | `dsh-pet.exe --version` → `status=2147483651 (0x80000003)`，stdout/stderr **均为空** | 二进制在 `--version` 阶段就死，连版本都打不出来 |
 | 11 | 对照矩阵：源路径 / 复制到 `win-unpacked` / 复制到 `D:\...\m0`，同一份字节各跑 `--version` | 源路径 `status=0 out="v45.5.0"`；复制到 `win-unpacked` `0x80000003` 且无输出；复制到 `m0` 也是 `0x80000003`，但 stderr 有 `Invalid file descriptor to ICU data` | **副本一律起不来，原件正常**；且「旁边没有资源」时能活到报 ICU 错，「旁边有资源」时直接静默死 |
 

@@ -176,7 +176,7 @@ ERROR:net\disk_cache\cache_util_win.cc:25 Unable to move the cache: 拒绝访问
 ERROR:gpu\ipc\host\gpu_disk_cache.cc:737 Gpu Cache Creation failed: -2
 ```
 
-原因：桌面 Helper 的 `--user-data-dir` 固定为 `<USERPROFILE>\AppData\Roaming\dsh-pet-electron-helper`，而本机**已有**一套安装版 dsh-pet 在该目录运行（见下），两个实例争同一个 profile。**不影响启动与渲染，但属多实例隔离缺陷**，已登记为 RISK-REGISTER R-05。
+原因：桌面 Helper 的 `--user-data-dir` 固定为 `<USERPROFILE>\%APPDATA%\dsh-pet-electron-helper`，而本机**已有**一套安装版 dsh-pet 在该目录运行（见下），两个实例争同一个 profile。**不影响启动与渲染，但属多实例隔离缺陷**，已登记为 RISK-REGISTER R-05。
 
 ### 10 打包
 
