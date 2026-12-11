@@ -1,14 +1,10 @@
-# M0 交付的质量门禁草案（v1.3 13 章第 11 项）。
+# 质量门禁（与 docs/audit/gate.sh 等价）
 #
-# 现状：上游 .github/workflows 只有 hevc-alpha.yml / release-app.yml / site.yml，
-# 单测没有任何自动门禁；release-app.yml 只在打包前跑 test:scripts。
-#
-# 本文件是「草案」，M0 阶段不启用（避免审计期消耗 CI 额度）。
-# 启用方式：把文件名改回 quality.yml 并推送到独立仓库的 independent-main 分支。
-#
-# 与 docs/audit/gate.sh 等价：typecheck / lint / 单测 / 脚本测试 / 构建。
-# 目标平台是 Windows 10/11 优先，故 runner 用 windows-latest（runtime/ 里有大量
-# 平台分支与 DPI 相关测试，Linux runner 的结论不能直接代表目标平台）。
+# 设计取舍：
+#   - 跑在 windows-latest：目标平台是 Windows 10/11，runtime/ 里有大量平台分支，
+#     Linux runner 的结论不能代表目标平台。仓库是 Private，注意 windows runner 按 2 倍计费分钟。
+#   - 密钥扫描放在第一步：凭据一旦进入历史只能轮换，不能在事后补救。
+#   - 并发取消：同一分支连续推送时取消旧运行，省分钟也省等待。
 name: quality
 
 on:
@@ -18,13 +14,21 @@ on:
     branches: [independent-main]
   workflow_dispatch:
 
+# 只读仓库内容；本工作流不写回任何东西。
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
 defaults:
   run:
     working-directory: dsh-pet
 
 jobs:
   gate:
-    name: typecheck / lint / test / bundle
+    name: 8 项门禁
     runs-on: windows-latest
     timeout-minutes: 30
 
@@ -45,11 +49,11 @@ jobs:
 
       # 仓库只有 pnpm-lock.yaml，没有 package-lock.json。
       # 不要改成 npm ci：npm 不认 pnpm-workspace.yaml 里的 overrides / allowBuilds /
-      # minimumReleaseAgeExclude，会装出不同的依赖树（见 docs/audit/RISK-REGISTER.md R-02）。
+      # minimumReleaseAgeExclude，会装出不同的依赖树（见 RISK-REGISTER R-02）。
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # 密钥扫描放在最前：凭据一旦进仓库历史就删不掉，只能轮换。
+      # 凭据一旦进入 Git 历史就删不掉，只能轮换 —— 所以拦在最前。
       - name: Secret scan
         run: node scripts/check-secrets.mjs --all
 
@@ -58,6 +62,18 @@ jobs:
 
       - name: Lint
         run: pnpm run lint
+
+      - name: Format
+        run: pnpm run format:check
+
+      - name: Import cycles
+        run: pnpm run check:cycles
+
+      - name: Runtime lint
+        run: pnpm run check:runtime
+
+      - name: OpenAPI
+        run: pnpm run check:openapi
 
       - name: Unit tests
         run: pnpm test
@@ -78,16 +94,8 @@ jobs:
           }
           Write-Host "5 个入口产物齐备"
 
-      # 依赖许可扫描（对应 docs/audit/RISK-REGISTER.md R-01：@andresaya/edge-tts 是 GPL-3.0-only）。
-      # 先只报告不阻断，等 GPL 问题定案后再决定是否加 --fail-on。
+      # 依赖许可扫描：先只报告不阻断。当前运行依赖已无强 copyleft（GPL 的 edge-tts 已移除），
+      # 等素材授权清单（ASSET-LICENSES.md）建立后再决定是否加 --fail-on。
       - name: License scan (report only)
         continue-on-error: true
         run: npx --yes license-checker-rseidelsohn --production --summary
-
-      - name: Upload audit docs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: audit-docs
-          path: docs/audit/
-          if-no-files-found: warn
