@@ -56,22 +56,25 @@ run3 = 870 ms
 
 ## 五、量测中发现的新问题（已登记风险）
 
-### 打包产物启动即崩（P1）
+### 打包产物启动即崩（初判为环境限制，非应用缺陷）
 
-```
-dist-app/win-unpacked/dsh-pet.exe → 进程立即退出
-  直接启动：STATUS_BREAKPOINT (0x80000003)，无 stdout/stderr
-  Start-Process：HasExited=True，ExitCode=-2147483645 (0x80000003)
-  crashpad：crashpad_client_win.cc:887 not connected
-```
+初测现象：`dist-app/win-unpacked/dsh-pet.exe` 启动即退出，`STATUS_BREAKPOINT 0x80000003`，crashpad 报 `not connected`。随后做了一轮二分，结论被推翻，记录如下。
 
-已排除的可能与证据：
+| # | 试验 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 开发态 electron 直接加载打包后的 `app.asar` | **正常启动**（监听 9304、apply 完成、列出宠物） | 打包进去的应用代码没问题 |
+| 2 | 解析 `app.asar` 头部 | `runtime/bootstrap.mjs`、helper 36 文件、lib 五入口、package.json 全在 | 不是缺文件 |
+| 3 | 把 `~/.dsh/electron/electron.exe` 原样复制进 `win-unpacked` 再跑 | 同样 0x80000003 | 不是 exe 被 rcedit 打坏 |
+| 4 | 逐文件比对 `win-unpacked` 与源 Electron 目录（md5） | icudtl / resources.pak / snapshot / v8_context_snapshot / ffmpeg / d3dcompiler / exe **全部一致** | 不是拷贝损坏 |
+| 5 | 源目录 `electron.exe --version` | 打印 `v45.5.0` | 二进制在**原位置**是好的 |
+| 6 | 同一二进制复制到 `C:	emp`、`D:\...\m0` 再跑 | 报 `Invalid file descriptor to ICU data`（能启动、初始化失败） | 副本能创建进程 |
+| 7 | 移除 `resources/app.asar` 后跑 | 仍 0x80000003 | 与 asar 无关 |
+| 8 | 加 `--no-sandbox` | 越过 0x80000003，进到 `process_singleton_win.cc: Lock file can not be created: 拒绝访问 (0x5)` | **沙箱初始化**是卡点 |
+| 9 | `%APPDATA%\dsh-pet` 目录 ACL | `<HOST>.<USER>` FullControl，bash 可写，且已被运行写入了 Cache / Code Cache / DIPS | 不是 userData 权限 |
 
-- **不是缺文件**：解析 `app.asar` 头部确认 `runtime/bootstrap.mjs`（1239 B）、`runtime/electron-helper/**`（36 个文件）、`lib/{app,index,client,standalone,chat-panel}.js`、`package.json` 全部在包内。
-- **不是环境变量**：本 shell 继承了 `ELECTRON_RUN_AS_NODE=1`（DSH 环境带入），会让 exe 当普通 Node 跑（表现为「秒退 exit 0」）；已用 `Remove-Item Env:` 清掉后重试，仍是 0x80000003，故排除。
-- **不是应用代码**：同一份 `lib/app.js` 在开发态桌面模式下正常运行 50 s（本次内存/CPU 正是在那次采样里取的）。
+**判断**：同一份二进制在 `~/.dsh/electron` 原位置可执行、复制到任何其他目录后无法创建进程；加 `--no-sandbox` 才越过首崩、随后卡在 profile 锁。这组合指向**本机进程沙箱/令牌限制**（本会话的 bash 运行在 DSH 的受限环境里，本会话开头就出现过 `SUPER_CODE_BASH_SANDBOX: ... MSYS requires internal named pipes` 的同类报错），而不是打包产物或应用代码的缺陷。
 
-未排除：asar 内 ESM 主入口（`main` 指向 `runtime/bootstrap.mjs`）在 Electron 45.5.0 下的加载路径。**M0 只验证了「能构建出绿色包」，从未运行过打包产物**，所以这项缺口从 M0 起就存在，不能断定是 M1 引入的回归。
+**因此本轮不下「绿色包不可用」的结论**，改为「**在本环境无法验证**」。要在干净机器（普通命令行或双击启动、无受限令牌）上复验，命令与判定标准见 RISK-REGISTER R-19。
 
 ### tsdown `clean: false`（已登记 R-18）
 
