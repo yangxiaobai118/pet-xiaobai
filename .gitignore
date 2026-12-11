@@ -54,3 +54,13 @@ dsh-pet/data/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 凭据与本地环境：绝不允许进仓库（scripts/check-secrets.mjs 会再兜一层）
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+.netrc

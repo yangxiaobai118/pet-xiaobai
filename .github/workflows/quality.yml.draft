@@ -49,6 +49,10 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      # 密钥扫描放在最前：凭据一旦进仓库历史就删不掉，只能轮换。
+      - name: Secret scan
+        run: node scripts/check-secrets.mjs --all
+
       - name: Typecheck
         run: pnpm run typecheck
 

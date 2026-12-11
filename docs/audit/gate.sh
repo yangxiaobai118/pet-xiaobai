@@ -47,6 +47,8 @@ step() {
   echo "=== [gate] PASS $label ($((t1 - t0))s)"
 }
 
+# 第一项：私密信息扫描。任何一步都可以重跑，但密钥一旦进了历史就删不掉——所以最先拦。
+step secret-scan   node scripts/check-secrets.mjs --all || exit $FAILED
 step typecheck     pnpm run typecheck     || exit $FAILED
 step lint          pnpm run lint          || exit $FAILED
 step format:check  pnpm run format:check  || exit $FAILED
