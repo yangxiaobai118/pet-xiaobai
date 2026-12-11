@@ -95,6 +95,7 @@ export type ChatMemoryInput = {
   /** 宿主上下文（apply 收到的那一个）。 */
   ctx: HostContext;
 } & Pick<HostSetup, 'configPaths'> &
+  Pick<HostSetup, 'messages'> &
   Pick<HostSetup, 'log'> &
   Pick<HostSetup, 'memeDirsFor'> &
   Pick<HostSetup, 'playback'> &
@@ -105,7 +106,7 @@ export type ChatMemoryInput = {
  * 创建对话与记忆。
  */
 export function createChatMemory(deps: ChatMemoryInput) {
-  const { ctx, configPaths, log, memeDirsFor, playback, state, userRoot } = deps;
+  const { ctx, configPaths, log, memeDirsFor, messages, playback, state, userRoot } = deps;
   // 命令「当前桌宠」（/pet 选择、/chat 使用）：全局单值不分会话；进程内内存，重启回默认第一只
   let activePetId = '';
 
@@ -284,11 +285,15 @@ export function createChatMemory(deps: ChatMemoryInput) {
     }
     const meme = forced ?? (found.conf.whisperImageEnabled === true ? pickMeme(pool) : undefined);
     // 模型：条目配置的 whisperModel 优先（留空 = 不指定）；生成侧失败会回落到当前对话的模型重试一次
-    const result = await generateWhisper(ctx, {
-      system,
-      meme,
-      preferred: configuredModel(found.conf, 'whisperModel'),
-    });
+    const result = await generateWhisper(
+      ctx,
+      {
+        system,
+        meme,
+        preferred: configuredModel(found.conf, 'whisperModel'),
+      },
+      { messages },
+    );
     if (!result.ok) {
       // 失败不写 S：静默跳过 + warn，不伪造文案、不弹错误气泡
       log.warn(
@@ -324,11 +329,15 @@ export function createChatMemory(deps: ChatMemoryInput) {
     const found = findPetInstance(cfg, petId);
     if (!found) return false;
     const system = petSystemPrompt(found, { env: await currentEnvironment() });
-    const result = await generateWhisper(ctx, {
-      system,
-      preferred: configuredModel(found.conf, 'whisperModel'),
-      instruction: SLEEP_TALK_INSTRUCTION,
-    });
+    const result = await generateWhisper(
+      ctx,
+      {
+        system,
+        preferred: configuredModel(found.conf, 'whisperModel'),
+        instruction: SLEEP_TALK_INSTRUCTION,
+      },
+      { messages },
+    );
     if (!result.ok) {
       log.warn(
         '[pet-xiaobai] 梦话生成失败 pet=' +
@@ -435,7 +444,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
    */
   const generateReply = async (provider: ChatMemoryProvider, input: ChatGenerateInput): Promise<ChatGenerateResult> => {
     const generate = provider.generate;
-    if (!generate) return generateChat(input);
+    if (!generate) return generateChat(input, { messages });
     const signal = AbortSignal.timeout(CHAT_TIMEOUT_MS);
     // 竞速而不是只传 signal：实现忽略 signal 时，核心不能跟着挂住。
     const expired: ChatGenerateResult = {

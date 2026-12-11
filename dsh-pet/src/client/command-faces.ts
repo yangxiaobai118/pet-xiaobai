@@ -6,7 +6,7 @@
  * @module pet-xiaobai/src/client/command-faces
  */
 import type { ComponentType } from 'react';
-import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives';
+import type { IconProps } from './ui-primitives.ts';
 
 /** DSH `ctx.commandUi` 的最小形状，只声明面孔补丁用到的成员。 */
 export interface CommandUiLike {

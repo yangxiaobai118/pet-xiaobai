@@ -10,7 +10,8 @@
  * @module pet-xiaobai/src/host/whisper
  */
 
-import { BlockAssembler, createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { standaloneLlmMessages } from '../core/host-api/llm-messages.ts';
+import type { HostLlmMessages } from '../core/host-api/types.ts';
 import { PET_CALL_IDENTITY, PET_WHISPER_PURPOSE, noTextReason } from './llm-call.ts';
 import { supportsReasoningOff } from './llm-reasoning.ts';
 import { defaultLog } from './log-file.ts';
@@ -64,16 +65,26 @@ export interface WhisperRequest {
   instruction?: string;
 }
 
+/** 生成侧的可选依赖：不传时用内核替身（单测与独立模式都不需要宿主）。 */
+export interface WhisperGenerateDeps {
+  /** 消息工厂与流拼装；DSH 侧由装配层注入真实现（带消息身份与 delta 拼装）。 */
+  readonly messages?: HostLlmMessages;
+}
+
 /**
  * 用指定（或当前对话的）provider/model 生成一句话。
  * @param ctx - 宿主上下文（注入 agentDefaultModel / llm）。
  * @param request - 人设、可选配图、可选模型与指令。
+ * @param deps - 可选依赖（消息端口）；缺省用内核替身。
  * @returns 生成的文本（+ 配图），或结构化失败（provider 缺失 / 生成错误）。
  */
 export async function generateWhisper(
   ctx: { agentDefaultModel: { currentSelection(): { provider: string; model: string } }; llm?: unknown },
   request: WhisperRequest,
+  deps: WhisperGenerateDeps = {},
 ): Promise<WhisperGenerateResult> {
+  // 消息端口：DSH 里是真 dsh-llm，独立模式/单测是内核替身。
+  const llmMessages = deps.messages ?? standaloneLlmMessages;
   // 候选链：配置的模型优先 → 当前对话的模型兜底（whisperModel 留空时链上只有后者）
   const candidates = modelCandidates(ctx, request.preferred);
   if (candidates.length === 0) {
@@ -89,7 +100,7 @@ export async function generateWhisper(
   // 兜底文案与失败分支同源，避免两处字面量漂移
   let last: WhisperGenerateResult = { ok: false, reason: 'generate-error', message: noTextReason(undefined) };
   for (const [i, sel] of candidates.entries()) {
-    const result = await generateWith(ctx, llm, sel, request);
+    const result = await generateWith(ctx, llm, sel, request, llmMessages);
     if (result.ok) return result;
     last = result;
     // 回落要留痕：配的模型没生效时能在日志里看到原因（否则「我明明配了 A，怎么还是用 B」没法查）
@@ -109,6 +120,7 @@ async function generateWith(
   llm: { stream(o: unknown): AsyncIterable<unknown> },
   sel: ModelRef,
   request: WhisperRequest,
+  llmMessages: HostLlmMessages,
 ): Promise<WhisperGenerateResult> {
   const deadline = AbortSignal.timeout(TIMEOUT_MS);
   // 仅当模型声明支持 reasoning effort（含 "off"）时才传，否则省略：
@@ -123,7 +135,7 @@ async function generateWith(
     // 调用性质（见 llm-call.ts）：声明为辅助调用，代理据此不再按 system 指纹另开会话
     purpose: PET_WHISPER_PURPOSE,
     messages: [
-      createUserMessage({
+      llmMessages.createUserMessage({
         content: [
           { type: 'text', text: request.instruction ?? (request.meme ? userTextWithMeme(request.meme) : USER_TEXT) },
         ],
@@ -135,14 +147,14 @@ async function generateWith(
     // 不传由 dsh-llm 按适配器 defaultMaxTokens（默认 32768）兜底，碎碎念短指令输出仍短。
     temperature: 1,
     // 统一关闭深度思考：碎碎念不需要推理，只求随口一句（仅模型声明支持时传）
-    ...(supportsOff ? { reasoningEffort: ReasoningEffortId('off') } : {}),
+    ...(supportsOff ? { reasoningEffort: llmMessages.reasoningEffort('off') } : {}),
     signal: deadline,
   };
 
-  const assembler = new BlockAssembler();
+  const assembler = llmMessages.createAssembler();
   try {
     for await (const chunk of llm.stream(options)) {
-      assembler.push(chunk as Parameters<BlockAssembler['push']>[0]);
+      assembler.push(chunk);
     }
   } catch (e) {
     return {

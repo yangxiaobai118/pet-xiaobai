@@ -22,7 +22,7 @@ import { PET_CHAT_COMMAND_ID, registerPetChatShortcut } from './chat/shortcut.ts
 import { dicts as chatDicts, NS as CHAT_NS } from './chat/locales/index.ts';
 import { registerPetCardShortcuts } from './pet/card/shortcut.ts';
 import type * as ReactNS from 'react';
-import type * as PrimitivesNS from '@deepseek-ai/dsh-client-ui-primitives';
+import type { HostUiPrimitives, IconProps } from './ui-primitives.ts';
 
 /** 创建 DSH 插件 factory，返回带 name / inject / apply 的模块。 */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- DSH __ModuleLoader__ 契约（f(require) => module），外部无静态类型
@@ -35,7 +35,7 @@ export function makeFactory(): (require: (mod: string) => any) => any {
     const { jsx: h } = require('react/jsx-runtime');
 
     // primitives 是平台种子模块；取不到只影响命令图标，不影响插件加载。
-    let primitives: typeof PrimitivesNS | undefined;
+    let primitives: HostUiPrimitives | undefined;
     try {
       primitives = require('@deepseek-ai/dsh-client-ui-primitives');
     } catch (error) {
@@ -44,7 +44,7 @@ export function makeFactory(): (require: (mod: string) => any) => any {
 
     // react-dom 也是平台种子模块，仅用于把图标同步渲成 SVG 供 CSS mask 使用。
     // 取不到就退化成齿轮图标，不影响插件加载。
-    let renderIconSvg: ((icon: ReactNS.ComponentType<PrimitivesNS.IconProps>) => string) | undefined;
+    let renderIconSvg: ((icon: ReactNS.ComponentType<IconProps>) => string) | undefined;
     try {
       const { createRoot } = require('react-dom/client');
       const { flushSync } = require('react-dom');

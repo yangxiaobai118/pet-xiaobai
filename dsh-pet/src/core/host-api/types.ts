@@ -99,6 +99,90 @@ export interface HostCredentials {
   resolve(ref: unknown): Promise<{ value?: string } | undefined>;
 }
 
+/**
+ * 凭据**端口**：只认引用名（`DEEPSEEK_API_KEY` 这种环境变量式的名字），不认宿主的引用对象。
+ *
+ * 为什么要端口化：宿主侧的引用对象要靠 `@deepseek-ai/dsh-credentials` 的 `credentialRef` 造，
+ * host 代码一旦 import 它，就无法在没有 DSH 的环境里加载；而引用对象的形状（品牌字符串、
+ * 语法校验）是宿主的私有约定，不该被内核复制一份。因此内核只声明「给我一个名字、还我一个值」，
+ * 由 `src/adapters/dsh` 把名字翻成真正的引用；独立模式没有凭据库，恒回 undefined（显式失败）。
+ */
+export interface HostCredentialPort {
+  /**
+   * 按引用名解析密钥。
+   * @param name - 引用名（POSIX 环境变量式标识符）。
+   * @returns 解析到的值；没有这条凭据时返回 undefined（不抛）。
+   */
+  resolveByName(name: string): Promise<string | undefined>;
+}
+
+/**
+ * 路径端口：宿主主目录（DSH 侧是 `$DSH_HOME` / `~/.dsh`，独立模式是插件自己的同口径实现）。
+ *
+ * 端口化原因同 {@link HostCredentialPort}：`resolveDshHome` 由 DSH 的路径包提供，
+ * 而独立应用与测试不能依赖它。
+ */
+export interface HostPathsPort {
+  /** 用户主目录；独立模式与 DSH 内运行读同一个目录，不出现第二套口径。 */
+  dshHome(): string;
+}
+
+/** 流式回复里的一个内容块的最小形状：只有判定与取文本用到的字段。 */
+export interface HostLlmBlock {
+  /** 块类别（`text` / `reasoning` / `tool-call` 等）。 */
+  type: string;
+  /** 文本块的正文；非文本块没有。 */
+  text?: string;
+}
+
+/**
+ * 流拼装器：把 `llm.stream` 的原始块摞成结果。
+ *
+ * 只声明内核用到的三个面（喂块 / 取块 / 取终止原因）；DSH 侧的真实现另有 usage、
+ * replayState 等成员，内核不用故不声明。
+ */
+export interface HostLlmAssembler {
+  /** 喂一个原始块。 */
+  push(chunk: unknown): void;
+  /** 取已拼好的块（按出现顺序）。 */
+  blocks(): readonly HostLlmBlock[];
+  /** 流终止原因；流没给终止块时退化为 `{ kind: 'stop' }`。 */
+  readonly finish: unknown;
+}
+
+/**
+ * 消息与流拼装端口（宿主侧是 `@deepseek-ai/dsh-llm` 的四个符号）。
+ *
+ * 端口化原因：DSH 的消息工厂会给消息打上不可变身份（branded id + 深冻结），拼装器还认
+ * delta 协议——这套语义属于宿主，替身做不到等价。所以内核只声明四个动作，DSH 侧由
+ * `src/adapters/dsh` 转发到真实现，独立模式用 `./llm-messages` 的等价替身。
+ */
+export interface HostLlmMessages {
+  /** 造一条 user 消息。 */
+  createUserMessage(input: { content: unknown; source: unknown }): unknown;
+  /** 造一条 assistant 消息（来源带 provider / model）。 */
+  createAssistantMessage(input: { content: unknown; source: unknown }): unknown;
+  /** 把 reasoning effort 标识转成宿主认得的值（内核只传 `'off'`）。 */
+  reasoningEffort(id: string): unknown;
+  /** 新建一个流拼装器。 */
+  createAssembler(): HostLlmAssembler;
+}
+
+/**
+ * 宿主端口集合：三件「做起来依赖 DSH 私有包」的能力。
+ *
+ * 由装配层（`src/adapters/dsh`）造好交给 apply；host 与 core 只依赖本契约。
+ * 全部必填：缺任何一个都说明装配层没接好，早失败好过运行期静默降级。
+ */
+export interface HostPorts {
+  /** 凭据通道。 */
+  readonly credentials: HostCredentialPort;
+  /** 主目录。 */
+  readonly paths: HostPathsPort;
+  /** 消息工厂与流拼装。 */
+  readonly messages: HostLlmMessages;
+}
+
 /** 桌面 Helper 拿「已鉴权站点地址」的能力；低版本没有这个服务。 */
 export interface HostConnection {
   /** 给地址附加访问凭据。 */

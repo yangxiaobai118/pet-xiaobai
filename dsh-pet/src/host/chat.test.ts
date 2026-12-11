@@ -5,7 +5,7 @@
  * - 只回标记不回正文 → 视为没选（否则气泡会空掉）。
  *
  * 两个解析函数都是纯函数、无 LLM 依赖（选图在 memes.ts、选动作在 chat-action.ts），故本测试只 import 它们——
- * 避免拉起 chat.ts 的 @deepseek-ai/dsh-llm 依赖链。
+ * 避免拉起 chat.ts 的整条生成链路（那条路要宿主的 llm 服务，不是本测试的对象）。
  *
  * 跑法：node --experimental-strip-types --test src/host/chat.test.ts
  */

@@ -14,10 +14,16 @@ export type {
   HostCommandSpec,
   HostCommands,
   HostConnection,
+  HostCredentialPort,
   HostCredentials,
   HostLlm,
+  HostLlmAssembler,
+  HostLlmBlock,
+  HostLlmMessages,
   HostLogger,
   HostModelSelection,
+  HostPathsPort,
+  HostPorts,
   HostWebServer,
 } from '../../core/host-api/types.ts';
 

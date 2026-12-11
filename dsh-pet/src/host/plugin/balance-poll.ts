@@ -10,7 +10,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PACKAGE_ROOT } from '../paths.ts';
 import { queryBalance } from '../balance/index.ts';
-import { credentialRef } from '@deepseek-ai/dsh-credentials';
 import { clampPeriodSec } from './period.ts';
 import type { ChatMemory } from './chat-memory.ts';
 import type { HostSetup } from './setup.ts';
@@ -25,13 +24,14 @@ export type BalancePollInput = {
   Pick<ChatMemory, 'getActivePetId'> &
   Pick<HostSetup, 'log'> &
   Pick<HostSetup, 'standaloneAiBalance'> &
+  Pick<HostSetup, 'credentials'> &
   Pick<HostSetup, 'state'>;
 
 /**
  * 创建余额与周期。
  */
 export function createBalancePoll(deps: BalancePollInput) {
-  const { ctx, configPaths, getActivePetId, log, state, standaloneAiBalance } = deps;
+  const { ctx, configPaths, credentials, getActivePetId, log, state, standaloneAiBalance } = deps;
   /** 当前生效宠物列表：成品配置拍平（合并器已保证 id 唯一、字段填满），命令与桌面模式共用。 */
   const effectivePetList = (): Record<string, unknown>[] => flattenPetList(readAllConfig(configPaths));
 
@@ -110,8 +110,9 @@ export function createBalancePoll(deps: BalancePollInput) {
         provider,
         async (ref) => {
           if (auth?.apiKey) return auth.apiKey;
-          const rc = await ctx.credentials.resolve(credentialRef(ref));
-          return rc?.value;
+          // 端口化之后内核只认引用名：把名字交给装配层造的凭据端口，由它翻成宿主的引用对象。
+          // 独立模式没有凭据库，端口恒回 undefined → 这里得到 credential-missing，与端口化之前一致。
+          return credentials.resolveByName(ref);
         },
         // `deepseek-account`（免费额度 / 平台登录）没有 API Key：它的凭证是 DSH 账号服务
         // 持有的授权记录，只能经 getBalance 查询。账号服务是可选服务（软取，不放进 inject）

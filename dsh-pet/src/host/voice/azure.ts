@@ -9,6 +9,7 @@
  * 失败一律抛错，由调用方（speak.ts）归一成 generate-error；这里不吞、不重试。
  * @module pet-xiaobai/src/host/voice/azure
  */
+import type { HostCredentialPort } from '../../core/host-api/types.ts';
 import type { SynthInput } from './types.ts';
 
 /** 合成所需的配置；缺任一项即视为未配置，由装配层决定是否注册实现。 */
@@ -109,17 +110,55 @@ export async function synthesizeWithAzure(config: AzureSpeechConfig, input: Synt
   return bytes;
 }
 
+/** Azure 订阅密钥的引用名：与端口化之前的环境变量同名，用户不必记两个名字。 */
+export const AZURE_SPEECH_KEY_REF = 'AZURE_SPEECH_KEY';
+
+/** Azure 资源区域的引用名（区域不是秘密，但同样走这条通道，DSH 用户才能不设环境变量就配上）。 */
+export const AZURE_SPEECH_REGION_REF = 'AZURE_SPEECH_REGION';
+
+/** 读一个环境变量并去空白；空串按未设置处理（与凭据通道「空值即缺失」同口径）。 */
+function envValue(name: string): string | undefined {
+  const value = process.env[name]?.trim();
+  return value !== undefined && value !== '' ? value : undefined;
+}
+
 /**
  * 从环境变量读配置。
  *
- * 现阶段只认环境变量（`AZURE_SPEECH_KEY` / `AZURE_SPEECH_REGION`）：官方 TTS 需要一个
- * 密钥 + 一个区域，而现有配置 schema 只有单一的 `voiceName`，加字段会连带改设置页与
- * 校验规则。设置页里的可视化配置放进 M2，届时把这里换成读配置即可，provider 不用动。
+ * 只认环境变量（`AZURE_SPEECH_KEY` / `AZURE_SPEECH_REGION`），是独立模式与单测的兜底口径；
+ * DSH 里由 {@link createAzureConfigResolver} 先读凭据通道、读不到才回落到这里。
  *
  * @returns 两项都非空时的配置；缺任一项返回 `undefined`（实现仍注册，调用时才明确失败）。
  */
 export function resolveAzureConfigFromEnv(): AzureSpeechConfig | undefined {
-  const key = process.env.AZURE_SPEECH_KEY?.trim();
-  const region = process.env.AZURE_SPEECH_REGION?.trim();
-  return key !== undefined && key !== '' && region !== undefined && region !== '' ? { key, region } : undefined;
+  const key = envValue(AZURE_SPEECH_KEY_REF);
+  const region = envValue(AZURE_SPEECH_REGION_REF);
+  return key !== undefined && region !== undefined ? { key, region } : undefined;
+}
+
+/**
+ * 造「从凭据通道解析 Azure 配置」的解析器。
+ *
+ * 为什么走凭据通道：把密钥写进 `main-config.jsonc` 是明文存储，而普通用户又没法配环境变量。
+ * 凭据通道是 DSH 里唯一「用户能配、插件读得到、不落明文」的路径，DeepSeek 的
+ * `DEEPSEEK_API_KEY` 走的也是它；这里只是多解析一个区域名。
+ *
+ * 通道返回 undefined 时回落到环境变量（独立模式没有凭据库，行为与端口化之前完全一致）。
+ * 每次合成现解析，改凭据不必重装实现。
+ *
+ * @param credentials - 凭据端口（DSH 侧是真凭据库，独立模式恒为空）。
+ * @returns 惰性解析器；返回 undefined 表示未配置。
+ */
+export function createAzureConfigResolver(
+  credentials: HostCredentialPort,
+): () => Promise<AzureSpeechConfig | undefined> {
+  return async () => {
+    const [channelKey, channelRegion] = await Promise.all([
+      credentials.resolveByName(AZURE_SPEECH_KEY_REF),
+      credentials.resolveByName(AZURE_SPEECH_REGION_REF),
+    ]);
+    const key = channelKey?.trim() || envValue(AZURE_SPEECH_KEY_REF);
+    const region = channelRegion?.trim() || envValue(AZURE_SPEECH_REGION_REF);
+    return key !== undefined && key !== '' && region !== undefined && region !== '' ? { key, region } : undefined;
+  };
 }

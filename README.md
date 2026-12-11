@@ -48,10 +48,10 @@ pnpm run dist                       # → dist-app/win-unpacked（asar + 免安�
 
 | provider | 音色 id 示例 | 密钥来源 |
 | --- | --- | --- |
-| `azure`（Azure AI Speech REST，无 SDK 依赖） | `azure/zh-CN-XiaoyiNeural` | 环境变量 `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION` |
+| `azure`（Azure AI Speech REST，无 SDK 依赖） | `azure/zh-CN-XiaoyiNeural` | 凭据通道（DSH 的凭据库）或环境变量 `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION` |
 | `deepseek`（官方 `/v1/tools/tts`） | `deepseek/stella` | 复用对话用的 `DEEPSEEK_API_KEY` |
 
-配置里残留的旧前缀 `edge/<音色>` 会在启动时自动映射到 `azure/<音色>`，老配置不必改写。Azure 的可视化配置在 M2 补，届时只换注入点、provider 不动。
+配置里残留的旧前缀 `edge/<音色>` 会在启动时自动映射到 `azure/<音色>`，老配置不必改写。Azure 的密钥优先从凭据通道现取（与 `DEEPSEEK_API_KEY` 同一条路，不落明文配置），读不到才回落到环境变量；设置页里的可视化配置在 M2 补。
 
 ## 目录结构
 

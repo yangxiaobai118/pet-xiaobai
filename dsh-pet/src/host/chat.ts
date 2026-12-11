@@ -10,7 +10,8 @@
  * @module pet-xiaobai/src/host/chat
  */
 
-import { BlockAssembler, createAssistantMessage, createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm';
+import { standaloneLlmMessages } from '../core/host-api/llm-messages.ts';
+import type { HostLlmMessages } from '../core/host-api/types.ts';
 import { actionInstruction, extractChatAction } from './chat-action.ts';
 import type { PetImageRef } from './image-attachment.ts';
 import { PET_CALL_IDENTITY, PET_CHAT_PURPOSE, noTextReason } from './llm-call.ts';
@@ -114,14 +115,23 @@ export interface ChatGenerateInput {
   readonly image?: PetImageRef;
 }
 
+/** 生成侧的可选依赖：不传时用内核替身（单测与独立模式都不需要宿主） 。 */
+export interface ChatGenerateDeps {
+  /** 消息工厂与流拼装；DSH 侧由装配层注入真实现（带消息身份与 delta 拼装）。 */
+  readonly messages?: HostLlmMessages;
+}
+
 /**
  * 生成一句对话回复。
  *
  * @param input - 上下文、人设、历史、用户输入，以及可选的配图池 / 指定模型 / 图片。
+ * @param deps - 可选依赖（消息端口）；缺省用内核替身。
  * @returns 回复文本（+ 命中池内的配图名），或结构化失败（provider 缺失 / 生成错误）。
  */
-export async function generateChat(input: ChatGenerateInput): Promise<ChatGenerateResult> {
+export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateDeps = {}): Promise<ChatGenerateResult> {
   const { ctx, system, history, userText, preferred, image } = input;
+  // 消息端口：DSH 里是真 dsh-llm（打身份、深冻结、认 delta），独立模式/单测是内核替身。
+  const llmMessages = deps.messages ?? standaloneLlmMessages;
   // 表情包侧的读池 / 校验函数按可变数组签名；这里复制一份，避免把调用方数组的引用往下传
   const pool: MemeEntry[] = [...(input.pool ?? [])];
   // 动作名单同样是「空 = 关闭」：开关关掉或 categories 没配任何动作时，指令与解析都不介入。
@@ -140,7 +150,7 @@ export async function generateChat(input: ChatGenerateInput): Promise<ChatGenera
   // 兜底文案与失败分支同源，避免两处字面量漂移
   let last: ChatGenerateResult = { ok: false, reason: 'generate-error', message: noTextReason(undefined) };
   for (const [i, sel] of candidates.entries()) {
-    const result = await generateWith(ctx, { llm, sel, system, history, userText, pool, actions, image });
+    const result = await generateWith(ctx, { llm, sel, system, history, userText, pool, actions, image, llmMessages });
     if (result.ok) return result;
     last = result;
     // 回落要留痕：配的模型没生效时能在日志里看到原因（否则「我明明配了 A，怎么还是用 B」没法查）
@@ -164,22 +174,23 @@ interface GenerateOnce {
   readonly pool: MemeEntry[];
   readonly actions: string[];
   readonly image?: PetImageRef;
+  readonly llmMessages: HostLlmMessages;
 }
 
 /** 用一个确定的 provider/model 跑一次对话生成（失败原样返回结构化原因，不吞）。 */
 async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise<ChatGenerateResult> {
-  const { llm, sel, system, history, userText, pool, actions, image } = once;
+  const { llm, sel, system, history, userText, pool, actions, image, llmMessages } = once;
   // 历史 → dsh-llm 消息：user 经 createUserMessage（plugin 来源），assistant 经 createAssistantMessage
   // （provider/model 只是消息的角色载体，不涉及适配器回放）。
   // 时间前缀只加在 user 上（模型会照抄 assistant 自己那侧的格式）；配图/动作标记只加在 assistant 上。
   const nowMs = Date.now();
   const historyMessages = history.map((m) =>
     m.role === 'user'
-      ? createUserMessage({
+      ? llmMessages.createUserMessage({
           content: [{ type: 'text', text: userHistoryTextOf(m, nowMs) }],
           source: { kind: 'user' },
         })
-      : createAssistantMessage({
+      : llmMessages.createAssistantMessage({
           content: [{ type: 'text', text: m.content + historyMarkersOf(m) }],
           source: { provider: sel.provider, model: sel.model },
         }),
@@ -209,10 +220,10 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
     purpose: PET_CHAT_PURPOSE,
     messages: [
       ...historyMessages,
-      createUserMessage({
-        // PetImageRef 与 dsh-llm 的 ImageAttachmentRef 字段一致，差异只有品牌化类型（attachmentId 是 branded string）；
-        // 插件侧不引 @deepseek-ai/dsh-attachment 的类型包，这里显式断言一次。
-        content: content as unknown as Parameters<typeof createUserMessage>[0]['content'],
+      llmMessages.createUserMessage({
+        // PetImageRef 与宿主的 ImageAttachmentRef 字段一致，差异只有品牌化类型（attachmentId 是 branded string）；
+        // 插件侧不引宿主的附件类型包，这里显式断言一次。
+        content,
         source: { kind: 'user' },
       }),
     ],
@@ -221,14 +232,14 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
     // 不传由 dsh-llm 按适配器 defaultMaxTokens 兜底，对话短回复输出仍短。
     temperature: 1,
     // 统一关闭深度思考：闲聊对话不需要推理（与碎碎念同一约束；仅模型声明支持时传）
-    ...(supportsOff ? { reasoningEffort: ReasoningEffortId('off') } : {}),
+    ...(supportsOff ? { reasoningEffort: llmMessages.reasoningEffort('off') } : {}),
     signal: deadline,
   };
 
-  const assembler = new BlockAssembler();
+  const assembler = llmMessages.createAssembler();
   try {
     for await (const chunk of llm.stream(options)) {
-      assembler.push(chunk as Parameters<BlockAssembler['push']>[0]);
+      assembler.push(chunk);
     }
   } catch (e) {
     return {

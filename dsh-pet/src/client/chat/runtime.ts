@@ -5,7 +5,7 @@
  * 它的第三个参数是 key 而不是 children——传成变参会把内容静默丢掉（表现为整块空白）。
  * @module pet-xiaobai/src/client/chat/runtime
  */
-import type { Button, ImageLightbox, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
+import type { UiComponent } from '../ui-primitives.ts';
 import type { Key } from './locales/index.ts';
 
 /** 面板文案的翻译函数：`params` 用于 `{name}` 占位符替换。 */
@@ -13,10 +13,10 @@ export type ChatTranslate = (key: Key, params?: Record<string, unknown>) => stri
 
 /** DSH 的 UI 原语：确认弹窗与图片灯箱都用平台组件，不自己造。 */
 export interface PetChatUi {
-  readonly Modal: typeof Modal;
-  readonly Button: typeof Button;
+  readonly Modal: UiComponent;
+  readonly Button: UiComponent;
   /** 原图灯箱：点击消息里的图片时用它（与 DSH 会话里的看图完全同一个组件）。 */
-  readonly ImageLightbox: typeof ImageLightbox;
+  readonly ImageLightbox: UiComponent;
 }
 
 /** 组件与 hook 需要的 react 子集。 */

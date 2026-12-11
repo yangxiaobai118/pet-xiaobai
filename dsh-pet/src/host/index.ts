@@ -35,7 +35,8 @@ import { ensureDeepseekAsrProvider } from './voice/builtin-deepseek-asr.ts';
 import { ensureDeepseekTtsProvider } from './voice/builtin-deepseek-tts.ts';
 import { ensureDshSpeechProvider } from './voice/builtin-dsh.ts';
 import { ensureAzureProvider } from './voice/builtin-azure.ts';
-import { credentialRef } from '@deepseek-ai/dsh-credentials';
+import { createAzureConfigResolver } from './voice/azure.ts';
+import { createDshHostPorts } from '../adapters/dsh/ports.ts';
 import { createVoiceService } from './voice/speak.ts';
 import { createHearService } from './voice/hear.ts';
 import { listChatMemoryProviders } from './chat-memory-provider.ts';
@@ -64,7 +65,10 @@ const REWRITE_QUERY_SYSTEM =
  */
 export function apply(raw: HostContext | Record<string, unknown>): void {
   const ctx = raw as HostContext;
-  const setup = createHostSetup(ctx);
+  // 宿主私有能力（凭据 / 主目录 / 消息语义）由适配层翻成内核端口，再交给装配：
+  // 这样 host 代码只依赖 core/host-api 的契约，独立构建里同一份代码换成替身即可加载。
+  const ports = createDshHostPorts(ctx);
+  const setup = createHostSetup(ctx, ports);
   const {
     userRoot,
     log,
@@ -110,10 +114,27 @@ export function apply(raw: HostContext | Record<string, unknown>): void {
     const city = readAllConfig(configPaths).main?.environmentCity;
     return typeof city === 'string' && city.trim() !== '' ? city.trim() : undefined;
   });
-  const chatMemory = createChatMemory({ ctx, configPaths, log, memeDirsFor, playback, state, userRoot });
+  const chatMemory = createChatMemory({
+    ctx,
+    configPaths,
+    log,
+    memeDirsFor,
+    messages: setup.messages,
+    playback,
+    state,
+    userRoot,
+  });
   const { lastWhisperAt, publishWhisper, publishSleepTalk, chatWithPet, getActivePetId, setActivePetId } = chatMemory;
 
-  const balancePoll = createBalancePoll({ ctx, configPaths, getActivePetId, log, state, standaloneAiBalance });
+  const balancePoll = createBalancePoll({
+    ctx,
+    configPaths,
+    credentials: setup.credentials,
+    getActivePetId,
+    log,
+    state,
+    standaloneAiBalance,
+  });
   const { effectivePetList, balancePeriodSec, whisperPeriodSec, refreshBalance, resolveActivePetId, petDisplayName } =
     balancePoll;
 
@@ -145,17 +166,18 @@ export function apply(raw: HostContext | Record<string, unknown>): void {
 
   // 内置语音实现与第三方走同一条注册路径：先登记，两个服务才解析得到各自的实现。
   // 识别那侧惰性依赖宿主服务，没装语音输入插件也能登记——调用时才回 unsupported。
-  ensureAzureProvider();
+  // Azure 的密钥与区域从凭据通道现取：与 DEEPSEEK_API_KEY 同一条路（见 createAzureConfigResolver）。
+  // 独立模式没有凭据库，端口恒回 undefined，于是回落到环境变量并明确报「未配置」。
+  ensureAzureProvider({ resolveConfig: createAzureConfigResolver(ports.credentials) });
   ensureDshSpeechProvider({ speechToText: () => setup.optionalService('speechToText') });
   // DeepSeek 官方语音：鉴权复用 DSH 的 DEEPSEEK_API_KEY，与余额那条路一致；
-  // 独立模式依次借「语音专用 key」和「余额选 DeepSeek 时的那把」，最后才回落 DSH 凭据
+  // 独立模式依次借「语音专用 key」和「余额选 DeepSeek 时的那把」，最后才回落凭据通道
   const resolveDeepseekKey = async (): Promise<string | undefined> => {
     const dedicated = setup.standaloneDeepseekKey();
     if (dedicated) return dedicated;
     const standalone = setup.standaloneAiBalance();
     if (standalone?.provider === DEEPSEEK_OFFICIAL_PROVIDER_ID && standalone.apiKey) return standalone.apiKey;
-    const resolved = await ctx.credentials.resolve(credentialRef('DEEPSEEK_API_KEY'));
-    return resolved?.value;
+    return ports.credentials.resolveByName('DEEPSEEK_API_KEY');
   };
   ensureDeepseekTtsProvider({ resolveKey: resolveDeepseekKey });
   ensureDeepseekAsrProvider({ resolveKey: resolveDeepseekKey });
@@ -182,14 +204,17 @@ export function apply(raw: HostContext | Record<string, unknown>): void {
       const conf = memoryBlock().powercontext;
       const enabled = conf && typeof conf === 'object' && (conf as Record<string, unknown>).optimizeQuery === true;
       if (!enabled) return undefined;
-      const result = await generateChat({
-        ctx,
-        system: REWRITE_QUERY_SYSTEM,
-        history,
-        userText,
-        pool: [],
-        actions: [],
-      });
+      const result = await generateChat(
+        {
+          ctx,
+          system: REWRITE_QUERY_SYSTEM,
+          history,
+          userText,
+          pool: [],
+          actions: [],
+        },
+        { messages: setup.messages },
+      );
       return result.ok ? result.text : undefined;
     },
   });

@@ -64,6 +64,8 @@ function harness(configPaths: ConfigPaths, chatProvider: string) {
       get: () => undefined,
     } as unknown as HostContext,
     configPaths,
+    // 凭据端口：DSH 里由 adapters/dsh 把引用名翻成宿主引用；这里直接给值，钉住「取到密钥」这条分支。
+    credentials: { resolveByName: async () => 'key' },
     getActivePetId: () => '',
     log: { info: () => {}, warn: () => {} } as unknown as FileLogger,
     standaloneAiBalance: () => undefined,

@@ -106,7 +106,7 @@ standalone  → 伪 ctx 与模型门面提升进 core
 | --- | --- | --- | --- | --- |
 | 1 | `dsh-pet/src/standalone/context.ts` → `src/core/host-api/context.ts` | `git mv` 搬迁（连同唯一引用它的 `llm-facade.ts`），24 处 import 路径改写 | `tsc --noEmit` 通过 | **已完成** `e11f90d` |
 | 2 | `dsh-pet/src/host/index.ts` | `apply(ctx: any)` → 收宽入参 + 内部收窄为 `HostContext`，删掉 `eslint-disable`；新增 `core/host-api/types.ts` 定义 13 项服务契约 | 类型检查通过 | **已完成** `eae387d` |
-| 3 | `dsh-pet/src/standalone/shims/*.ts`（3 个） | `git mv` 到 `src/adapters/dsh/shims/`，tsdown alias 与源码守卫路径同步 | 适配层目录就位 | **部分完成** `e11f90d`：目录已就位；**C1 断言仍未满足**——`adapters/dsh` 之外还有 6 处值导入（`host/chat.ts` `host/whisper.ts` 的 dsh-llm、`host/index.ts` `balance-poll.ts` 的 dsh-credentials、`setup.ts` 的 dsh-home-paths、`client/app.ts` 的 ui-primitives require）+ 3 处类型导入 |
+| 3 | `dsh-pet/src/standalone/shims/*.ts`（3 个） | `git mv` 到 `src/adapters/dsh/shims/`，tsdown alias 与源码守卫路径同步 | 适配层目录就位 | **已完成** `e11f90d`（搬迁）+ M2 T1（端口化）：`adapters/dsh` 之外 0 处值导入、0 处类型导入——`grep -rn "from '@deepseek-ai" dsh-pet/src --include=*.ts \| grep -v adapters/dsh` 为空；三件事收进 `core/host-api` 契约，真实现由 `adapters/dsh/ports.ts` 注入 |
 | 4 | 用户数据根 | 新增 `appDataDir()` 与 `migrateLegacyDataDir()`；`resolveStartupDataDir` 默认分支改为产品数据目录（`%APPDATA%/independent-ai-pet`），首次启动从 `<DSH 主目录>/dsh-pet` 复制一次 | 独立模式横幅显示「产品数据目录」且数据可用 | **已完成**（R-03 闭环，见 RISK-REGISTER 第四节） |
 | 5 | `dsh-pet/electron-builder.yml:78` | `identity: "-"` → `identity: '-'` | `pnpm run format:check` 转绿（R-15） | **已完成** `019ad17` |
 

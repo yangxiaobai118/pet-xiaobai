@@ -8,7 +8,16 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 
 import { AZURE_PROVIDER_NAME, createAzureProvider, ensureAzureProvider } from './builtin-azure.ts';
-import { AzureSpeechError, azureEndpoint, buildSsml, resolveAzureConfigFromEnv, synthesizeWithAzure } from './azure.ts';
+import {
+  AZURE_SPEECH_KEY_REF,
+  AZURE_SPEECH_REGION_REF,
+  AzureSpeechError,
+  azureEndpoint,
+  buildSsml,
+  createAzureConfigResolver,
+  resolveAzureConfigFromEnv,
+  synthesizeWithAzure,
+} from './azure.ts';
 import { resetVoiceProviders, resolveVoice } from './registry.ts';
 import { AZURE_PROVIDER_ID, DEFAULT_VOICE, VOICES } from './voices.ts';
 
@@ -133,6 +142,65 @@ describe('azure —— 环境变量配置', () => {
 
     process.env.AZURE_SPEECH_KEY = ' k ';
     assert.deepEqual(resolveAzureConfigFromEnv(), { key: 'k', region: 'eastasia' });
+  });
+});
+
+describe('azure —— 凭据通道配置（T1）', () => {
+  afterEach(() => {
+    delete process.env.AZURE_SPEECH_KEY;
+    delete process.env.AZURE_SPEECH_REGION;
+  });
+
+  test('凭据通道优先于环境变量：DSH 用户不必设环境变量', async () => {
+    process.env.AZURE_SPEECH_KEY = 'from-env';
+    process.env.AZURE_SPEECH_REGION = 'from-env-region';
+    const asked: string[] = [];
+    const resolve = createAzureConfigResolver({
+      async resolveByName(name: string) {
+        asked.push(name);
+        return name === AZURE_SPEECH_KEY_REF ? 'from-channel' : 'chinaeast2';
+      },
+    });
+    assert.deepEqual(await resolve(), { key: 'from-channel', region: 'chinaeast2' });
+    assert.deepEqual(asked.sort(), [AZURE_SPEECH_KEY_REF, AZURE_SPEECH_REGION_REF].sort());
+  });
+
+  test('通道为空时回落到环境变量（独立模式没有凭据库，口径不变）', async () => {
+    process.env.AZURE_SPEECH_KEY = 'from-env';
+    process.env.AZURE_SPEECH_REGION = 'eastasia';
+    const resolve = createAzureConfigResolver({
+      async resolveByName() {
+        return undefined;
+      },
+    });
+    assert.deepEqual(await resolve(), { key: 'from-env', region: 'eastasia' });
+  });
+
+  test('两边都缺 → undefined（实现仍注册，调用时才明确失败）', async () => {
+    const resolve = createAzureConfigResolver({
+      async resolveByName() {
+        return undefined;
+      },
+    });
+    assert.equal(await resolve(), undefined);
+  });
+
+  test('通道给空白值按未设置处理，不拿空串去请求上游', async () => {
+    const resolve = createAzureConfigResolver({
+      async resolveByName() {
+        return '   ';
+      },
+    });
+    assert.equal(await resolve(), undefined);
+  });
+
+  test('provider 接受异步解析器：未配置时明确失败', async () => {
+    resetVoiceProviders();
+    const provider = createAzureProvider({ resolveConfig: async () => undefined });
+    await assert.rejects(
+      provider.synthesize({ text: 'x', voice: DEFAULT_VOICE, rate: 0 }),
+      /AZURE_SPEECH_KEY \/ AZURE_SPEECH_REGION is not configured/,
+    );
   });
 });
 

@@ -70,16 +70,18 @@ pnpm run dist                    # → dist-app/win-unpacked（asar 打包，免
 
 | provider | 音色 id | 密钥 |
 | --- | --- | --- |
-| `azure` — Azure AI Speech（REST，无 SDK） | `azure/zh-CN-XiaoyiNeural` 等 4 个中文音色 | 环境变量 `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION`（如 `eastasia`） |
+| `azure` — Azure AI Speech（REST，无 SDK） | `azure/zh-CN-XiaoyiNeural` 等 4 个中文音色 | 凭据通道里的 `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION`（如 `eastasia`），或环境变量同名两项 |
 | `deepseek` — DeepSeek 官方 `/v1/tools/tts` | `deepseek/stella`、`deepseek/tide` | 复用对话用的 `DEEPSEEK_API_KEY` |
 
 ```powershell
-# Windows PowerShell 示例
+# Windows PowerShell 示例（没有凭据通道时用环境变量）
 $env:AZURE_SPEECH_KEY = "<你的订阅密钥>"
 $env:AZURE_SPEECH_REGION = "eastasia"
 ```
 
-未配置时不会静默降级：该次合成会明确失败并记一条日志。
+在 DSH 里运行时**优先读凭据通道**：把这两项存进 DSH 的凭据库即可，不必设环境变量
+（与 `DEEPSEEK_API_KEY` 同一条路，密钥不落明文配置文件）。两边都没有时不会静默降级：
+该次合成会明确失败并记一条日志。
 配置里残留的旧前缀 `edge/<音色>` 会自动映射为 `azure/<音色>`，老配置不必改写。
 设置页里的可视化配置在 M2 补。
 

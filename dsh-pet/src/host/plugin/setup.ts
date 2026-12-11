@@ -8,7 +8,6 @@
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolveDshHome } from '@deepseek-ai/dsh-home-paths';
 import { currentPetDataDir } from '../pet-data-location.ts';
 import { listBalanceProviders, registerBalanceProvider } from '../balance/index.ts';
 import { listCatalog, registerVoiceProvider } from '../voice/registry.ts';
@@ -28,6 +27,7 @@ import { resolveAsset } from '../http.ts';
 import { PollStateStore } from '../state.ts';
 import { WorkStatusStore } from '../work-status.ts';
 import type { StandaloneWhisperPolicy } from '../whisper-policy.ts';
+import type { HostCredentialPort, HostLlmMessages, HostPorts } from '../../core/host-api/types.ts';
 
 /** 装配期需要的宿主上下文：只有 logger / effect / provide 三处能力。 */
 export interface HostSetupContext {
@@ -73,6 +73,10 @@ export interface HostSetup {
   readonly standaloneAiBalance: (provider?: string) => StandaloneBalanceAuth | undefined;
   /** 独立模式单独保存的 DeepSeek 语音密钥；DSH 模式下为 undefined。 */
   readonly standaloneDeepseekKey: () => string | undefined;
+  /** 凭据端口：按引用名解析密钥（DSH 侧走宿主凭据库，独立模式恒为空）。 */
+  readonly credentials: HostCredentialPort;
+  /** 消息端口：消息工厂与流拼装（DSH 侧走 dsh-llm，独立模式走内核替身）。 */
+  readonly messages: HostLlmMessages;
   /** 轮询快照 */
   readonly state: PollStateStore;
   /** 第三方菜单注册表 */
@@ -92,11 +96,13 @@ export interface HostSetup {
 /**
  * 创建宿主运行期对象。
  * @param ctx - 宿主上下文（apply 收到的那一个）。
+ * @param ports - 宿主端口（主目录 / 凭据 / 消息）。由装配层（src/adapters/dsh）注入。
  * @returns 日志、路径、store 与两个工具函数。
  */
-export function createHostSetup(ctx: HostSetupContext): HostSetup {
+export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSetup {
   // 用户数据根：配置与用户素材统一收敛于此（扩展包按 <插件id> 各自建目录）
-  const dshHome = resolveDshHome();
+  // 主目录只在装配期取一次：一次运行内不该出现两个数据根（配置与素材会各写一份）。
+  const dshHome = ports.paths.dshHome();
 
   const userRoot = currentPetDataDir(dshHome);
 
@@ -271,6 +277,8 @@ export function createHostSetup(ctx: HostSetupContext): HostSetup {
     standaloneAiPolicy,
     standaloneAiBalance,
     standaloneDeepseekKey,
+    credentials: ports.credentials,
+    messages: ports.messages,
     state,
     menuRegistry,
     playback,
