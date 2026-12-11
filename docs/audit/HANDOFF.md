@@ -8,7 +8,7 @@
 | 工作分支 | `independent-main`（上游 `main` 保存在 remote `upstream`） |
 | 上游基线 | `PC2005-cloud/dsh-pet` @ `7446334`，tag `baseline-v0.4.13` |
 | 包目录 | `dsh-pet/`（**目录名仍是 dsh-pet，是有意保留**，见「不要做的事」） |
-| 当前进度 | M1 收口完成；M2 已开工：**T1（凭据端口化 + Azure 密钥走凭据通道）已闭环**，下一件 T2 |
+| 当前进度 | M1 收口完成；M2 已开工：**T1（凭据端口化）与 T2（动画 fps 埋点）均已闭环**，下一件是 T3 里的 Azure 设置页 |
 
 ## 一、这个仓库现在是什么
 
@@ -20,7 +20,8 @@
 4. **可验证性**：8 项门禁（`docs/audit/gate.sh`，密钥扫描在第一位）、M1 指标实测（`M1-GATE.md`）。
 5. **安全**：提交前密钥扫描（含历史模式）、本机路径脱敏（工作区 + 全历史已改写）。
 6. **文档**：README / INSTALL 重写为独立产品口径。
-7. **T1 凭据端口化（M2 第一件）**：`credentials` / `paths` / `llm.messages` 三件事从「host 直接 import 宿主包」改为 `core/host-api` 契约 + `adapters/dsh` 注入；Azure TTS 密钥/区域改为凭据通道优先、环境变量兜底。**结果**：`dsh-pet/src` 里 `from '@deepseek-ai` 只剩 `adapters/dsh/` 内；产物侧 `lib/standalone.js`、`lib/app.js` 的 `@deepseek-ai` 引用数均为 **0**，`lib/index.js` 恰好 3 个外部引用（就是这三个端口）。
+7. **T2 动画 fps 埋点**：渲染端 rAF 计数 → `pet:fps` → Helper 主进程 → `POST /dsh-pet-7340/fps`，`GET /fps` 读聚合。**实测均值 164.4 fps**（min 159 / max 165，约 58s），M1 唯一未测指标补上（`M1-GATE.md` 第八节）。窗口不可见时不上报（rAF 被节流得到的 0 不是「动画卡」）。
+8. **T1 凭据端口化（M2 第一件）**：`credentials` / `paths` / `llm.messages` 三件事从「host 直接 import 宿主包」改为 `core/host-api` 契约 + `adapters/dsh` 注入；Azure TTS 密钥/区域改为凭据通道优先、环境变量兜底。**结果**：`dsh-pet/src` 里 `from '@deepseek-ai` 只剩 `adapters/dsh/` 内；产物侧 `lib/standalone.js`、`lib/app.js` 的 `@deepseek-ai` 引用数均为 **0**，`lib/index.js` 恰好 3 个外部引用（就是这三个端口）。
 
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
@@ -31,7 +32,9 @@
 | `npm ci` / `npm install` 报错或依赖树不对 | 仓库只有 `pnpm-lock.yaml`。**必须** `pnpm install --frozen-lockfile` |
 | PowerShell 执行 `.ps1` 解析报错 | Windows PowerShell 按 ANSI 读脚本，含中文的 ps1 需存成 **UTF-8 with BOM** |
 | 单测偶发 1 例失败（`speak.test.ts` 等待超时） | 已知负载敏感用例（RISK-REGISTER R-16），隔离运行必过。别当成回归 |
+| 全量跑时偶发 `powercontext.test.ts` / `autostart.test.mjs` 单条失败 | 同类负载敏感（R-21 与 Windows 文件系统延迟）：单文件或单独 `pnpm run test:scripts` 必过，重跑即复现不了。**判定办法：隔离跑一次**，别据此判回归 |
 | Actions 标签页是空的 | 有意关闭：私有仓库 windows runner 按 2 倍计费。`quality.yml.draft`、`site.yml.disabled` 均不触发 |
+| 桌面 Helper 渲染端报 `BASE is not defined` / `PetSprite is not defined` | `runtime/electron-helper/shared-core.js` 是 **gitignore 的构建产物**，干净工作区里不存在。先 `pnpm run build:desktop-core`（或 `pnpm run build`）。典型现象：窗口能起来但宠物不显示、冒烟 dump 里 `spriteCount:0` |
 | Bash 在 `workspace-write` 沙箱下起不来（`git`/`node` 一律失败） | MSYS 命名管道限制，不是权限配置错。**对策：会话的文件策略必须设成 `danger-full-access`**；若同时禁用了审批（never ask），不要再请求沙箱升级——那会被自动拒，直接以 full-access 开会话即可 |
 
 ## 三、下一步任务（按优先级）
@@ -55,13 +58,16 @@
 
 **未验证**：DSH 宿主侧只做了「语义等价 + 产物级检查」，本机没有可跑的 DSH；`lib/index.js` 里三个 `@deepseek-ai/*` 仍是外部依赖（由宿主提供），行为需在装了 DSH 的机器上对照一次。
 
-### T2 动画 fps 埋点
+### T2 动画 fps 埋点 —— **已闭环**
 
-在 `runtime/electron-helper/renderer.js` 加 rAF 帧计数，经 `pet:*` 通道上报，补上 M1 唯一未测指标（60 fps）。
+**链路**：`renderer.js` 数 rAF（2s 一格，窗口不可见时丢弃该格）→ `petBridge.reportFps` → `pet:fps` IPC → Helper 主进程 `hostRequest('POST', PET_ROUTE + '/fps')` → 宿主 `FpsStore` → `GET /dsh-pet-7340/fps`。
+**读数**：按宠物分栏、每栏 30 个样本（约 1 分钟滑动窗口），首拍写 `info`、之后只写 `debug`。
+**实测**：均值 164.4 fps（min 159 / max 165，29 个窗口），贴着 165 Hz 刷新率跑满 = 无掉帧；门槛 60 fps，通过。
+**复测**：`M1-GATE.md` 第八节有可复制的命令（含 `--local` 数据目录，不碰用户真实配置）。
 
 ### T3 其它（低优先）
 
-- Azure 的可视化配置（设置页填密钥/区域，写进凭据通道而不是明文配置文件）——T1 只做了读取侧。
+- Azure 的可视化配置（设置页填密钥/区域，写进凭据通道而不是明文配置文件）——T1 只做了读取侧，**这是下一件**。
 - 路由前缀 `/dsh-pet-7340` → 带兼容别名迁移（286 处、54 个测试，单独提交）。
 - 发版前把 `release-app.yml` 改成只构建 Windows（省分钟）——**已完成**（`8ecfcf2`，`build-linux` / `build-macos` 各加 `if: false`）。
 - `powercontext.test.ts` 的负载敏感用例（R-21）仍未修：全量跑时偶发红，隔离跑必过。

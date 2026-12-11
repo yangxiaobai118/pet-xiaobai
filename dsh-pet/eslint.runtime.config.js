@@ -109,6 +109,12 @@ const scriptGlobals = {
 
 export default defineConfig([
   {
+    // 构建产物（`pnpm run build:desktop-core` 生成，已在 .gitignore 里）：它把 src/shared 打成一个
+    // IIFE，里面有 DOM/Node 两侧的全局与打包器注入的名字（如 `Node`），按经典脚本口径 lint 只会
+    // 得到假报错。真正的源码仍然全部受检——被忽略的只有这一份生成文件。
+    ignores: ['runtime/electron-helper/shared-core.js'],
+  },
+  {
     files: ['runtime/electron-helper/**/*.js'],
     languageOptions: { globals: { ...nodeGlobals, ...browserGlobals, ...scriptGlobals } },
     rules: { 'no-undef': 'error' },

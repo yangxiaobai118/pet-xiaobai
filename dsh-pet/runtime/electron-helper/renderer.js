@@ -62,6 +62,44 @@ async function loadConfig() {
   };
 }
 
+// 帧率埋点（M1-GATE 第四节）：webm 解码、视频合成与 requestAnimationFrame 都在本进程，
+// 主进程采不到。每 FPS_WINDOW_MS 数一格 rAF：窗口被遮挡/最小化时 rAF 会被节流甚至停摆，
+// 那不是「动画卡」而是「没人看」——这一格直接丢弃、不上报，否则指标会长期为 0。
+// 样本经 pet:* 通道交给主进程，再由主进程转成宿主的一条 POST /fps。
+const FPS_WINDOW_MS = 2000;
+let fpsStarted = false;
+function startFpsMeter() {
+  if (fpsStarted) return;
+  const bridge = window.petBridge;
+  // 老版本 preload 没有这个方法：没有埋点不影响桌宠，直接不采。
+  if (!bridge || typeof bridge.reportFps !== 'function') return;
+  fpsStarted = true;
+  let frames = 0;
+  let windowStart = performance.now();
+  const count = () => {
+    frames += 1;
+    requestAnimationFrame(count);
+  };
+  requestAnimationFrame(count);
+  setInterval(() => {
+    const now = performance.now();
+    const elapsed = now - windowStart;
+    if (document.visibilityState !== 'visible') {
+      frames = 0;
+      windowStart = now;
+      return;
+    }
+    // setInterval 会提前触发：窗口不足一个采样周期就再等一格，避免把半格当整格。
+    if (elapsed < FPS_WINDOW_MS) return;
+    const fps = Math.round((frames * 1000) / elapsed);
+    frames = 0;
+    windowStart = now;
+    // 冒烟自检（DSH_PET_SMOKE=1）直接读这里，不必再走一趟网络
+    window.__dshPetDebug.fps = fps;
+    bridge.reportFps(fps);
+  }, FPS_WINDOW_MS);
+}
+
 // 启动（配置校验通过才建 sprite；失败大声报错 + 5s 自动重试）
 async function boot() {
   try {
@@ -100,6 +138,7 @@ async function boot() {
     window.__dshPetDebug.spriteCount = sprites.length;
     for (const s of sprites) s.playIdle();
     startLoops();
+    startFpsMeter();
   } catch (e) {
     const msg = '配置加载失败：' + (e && e.message ? String(e.message) : String(e));
     // 首次失败先静默（多半是启动竞态，见 bootFailures 的说明），下一次 5s 重试仍失败才报。

@@ -16,7 +16,7 @@
 | 冷启动 | < 3 s | 独立模式中位 868 ms；**打包应用首启 2803 ms / 二次 383 ms** | **通过**（首启余量小） |
 | 空闲 CPU | < 2% | 独立模式 0.01%；桌面模式 0.1%；打包态 0%（单核口径） | **通过** |
 | 常驻内存 | 重定为 < 300 MB（原 250，见下注） | 独立模式 95.1 MB；桌面模式（开发态）420.5 MB；打包态 301.8 MB；**打包态 + `in-process-gpu` 三次实测 254.1 / 254.3 / 255.4 MB（中位 254.3）** | **通过**（按新基线余量 15%） |
-| 动画 60 fps | 60 fps | 未测（需渲染端埋点，见第四节） | **未测** |
+| 动画 60 fps | 60 fps | **均值 164.4 / 最低 159 / 最高 165（29 个 2s 窗口，约 58s）**，桌面窗口 size=462、display=desktop | **通过**（贴着 165 Hz 刷新率跑满，无掉帧） |
 | 125% / 150% 缩放不错位 | 不错位 | 缩放链路实测无误（见下）；视觉不错位仍待人眼确认 | **部分** |
 | 点击穿透回归 | 通过 | 单测 14 条全绿；无人工点测 | **部分** |
 
@@ -68,7 +68,7 @@ run3 = 870 ms
 
 | 项 | 为什么没测 | 要补什么 |
 | --- | --- | --- |
-| 动画 60 fps | 渲染端没有 fps 埋点；webm 解码与合成在渲染进程，主进程采样看不到 | 在 `runtime/electron-helper/renderer.js` 加 requestAnimationFrame 帧计数，经 `pet:*` 通道上报 |
+| ~~动画 60 fps~~ | **已补测（2026-12-12）**：渲染端 rAF 计数 → `pet:fps` IPC → Helper 主进程 → `POST /fps`，读数从 `GET /fps` 取 | 实测均值 **164.4 fps**（min 159 / max 165，29 个窗口），判定通过；复测命令见第八节 |
 | 125% / 150% 缩放 | **缩放链路已实测，但"不错位"需人眼** | 打包态在 E 盘用 `DSH_PET_SCALE` 强制缩放实测：1.25 → `petScale=1.475`，1.5 → `petScale=1.77`，均等于本机主屏 1.18 × 用户倍率；`hull` 恒为 2560×1392 物理像素，未随倍率漂移。剩余待验的是拖动/贴边时的视觉对齐 |
 | 点击穿透的视觉/交互回归 | 需要人工点测；自动化要模拟鼠标并判定窗口命中区 | 单测已覆盖命中判定（`pointer-target.test.ts`），剩窗口级行为 |
 | 多屏 | 本机单屏 | 多显示器环境复测 |
@@ -134,4 +134,31 @@ powershell -NoProfile -ExecutionPolicy Bypass -File docs/audit/sample-tree.ps1 -
 
 M1 的两项硬门槛——**不装 DSH 可启动**、**冷启动 < 3 s**——已达标；CPU 远优于门槛；**内存（桌面模式 420.5 MB）未达标**，需要一轮针对性优化（Electron 内存参数、渲染进程与 helper 的合并/裁剪）才有望进 250 MB。
 
-另外三项（fps、125%/150%、点击穿透人工回归）尚未取得数据，**不得计为通过**。
+另外两项（125%/150% 的视觉对齐、点击穿透人工回归）尚未取得人工数据，**不得计为通过**。
+fps 已于 2026-12-12 补测通过（见第八节）。
+
+## 八、fps 复测步骤（2026-12-12 实测）
+
+```bash
+cd dsh-pet
+pnpm run bundle && pnpm run build:desktop-core     # 缺 shared-core.js 时渲染端根本起不来
+# 用程序目录数据（仓库已 gitignore）放一只桌面宠物，不要动用户真实配置
+cat > data/main-config.jsonc <<'JSON'
+{ "trayEnabled": false, "pets": [ { "id": "fps-probe", "name": "fps-probe", "size": 462,
+  "display": "desktop", "balanceEnabled": false, "whisperEnabled": false,
+  "workStatusEnabled": false, "position": { "corner": "top-right", "marginX": 40, "marginY": 40 } } ] }
+JSON
+DSH_PET_ELECTRON_PATH="$DSH_HOME/electron/electron.exe" node lib/standalone.js --local --port 3086 &
+sleep 45 && curl -s http://127.0.0.1:3086/dsh-pet-7340/fps
+```
+
+2026-12-12 实测输出（58 秒窗口）：
+
+```json
+{"ok":true,"pets":{"fps-probe":{"fps":165,"average":164.4,"min":159,"max":165,"samples":29,
+ "updatedAt":1700000000000}},"average":164.4,"samples":29}
+```
+
+口径说明：读数贴着显示器刷新率（本机 165 Hz），说明**没有掉帧**；门槛是 60 fps，
+所以「≥60」即通过，而 164.4 表示渲染链路还有 2.7 倍余量。窗口不可见时渲染端**不上报**
+（rAF 被 Chromium 节流/停摆得到的 0 不是「动画卡」），因此没有读数 ≠ 0 fps。

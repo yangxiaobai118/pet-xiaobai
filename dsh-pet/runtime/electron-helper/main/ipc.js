@@ -17,8 +17,9 @@ const { decideWindowIgnore } = require('../pointer-target.js');
  * @param deps.shell - Electron shell（打开站点）。
  * @param deps.openTarget - 菜单首项的去向：只有 web 形态在打开站点后补一次浏览器激活；桌面形态的唤窗口不经主进程（见 host/reveal.ts）。
  * @param deps.petRoute - 宠物路由前缀。
+ * @param deps.hostRequest - 主进程直连宿主的一次请求（bridge 走管道、否则 HTTP）；帧率上报用它。
  */
-function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute }) {
+function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute, hostRequest }) {
   // 宠物窗口跟随：renderer 逐帧上报窗口内容区位置/尺寸
   ipcMain.on('pet:set-bounds', (event, bounds) => {
     const win = BrowserWindow.fromWebContents(event.sender);
@@ -72,6 +73,20 @@ function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute }) {
         vy: Number.isFinite(vy) ? vy : 0,
       });
     }
+  });
+
+  // 帧率上报：渲染端数 rAF（主进程看不到渲染帧），这里只把样本转成宿主的一条 POST /fps。
+  // 失败不重试、不冒泡：指标丢一格比桌宠闪一下次要；连续失败靠渲染端下一格自然重试。
+  ipcMain.on('pet:fps', (event, payload) => {
+    const fps = Number(payload?.fps);
+    if (!Number.isFinite(fps) || fps < 0 || fps > 240) return;
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return;
+    const petId = [...petWindows.state.windows.keys()].find((id) => petWindows.state.windows.get(id) === win);
+    const body = JSON.stringify({ fps, petId: petId ?? '' });
+    void Promise.resolve(hostRequest('POST', petRoute + '/fps', body)).catch((e) => {
+      console.error('[dsh-pet-desktop-helper] fps report failed:', String(e && e.message ? e.message : e));
+    });
   });
 
   // 碰撞结果转发：飞行方窗口检测到撞到 targetId → 把动量结果（目标新初速）转发给目标窗口

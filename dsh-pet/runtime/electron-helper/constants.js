@@ -208,6 +208,7 @@ window.__dshPetDebug = {
   lastBalanceOk: null,
   menuOpen: false,
   chatOpen: false,
+  fps: 0,
   bootAt: Date.now(),
 };
 window.addEventListener('error', (event) => {

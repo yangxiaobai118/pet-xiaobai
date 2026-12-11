@@ -345,6 +345,122 @@ paths:
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 
+  /dsh-pet-7340/fps:
+    get:
+      tags: [Action]
+      operationId: getFps
+      summary: 读渲染端帧率读数
+      description: |
+        读桌面 Helper 渲染进程上报的帧率聚合（M1 验收指标「动画 60 fps」的取数口）。
+
+        - 只读内存，不落盘、不进 `/state`：帧率是验收与排障指标，不是页面轮询数据。
+        - 按宠物分栏，每栏只留最近 30 个样本（渲染端约 2s 一拍，即约 1 分钟窗口）。
+        - 没有样本时返回空 `pets`、`average: 0`、`samples: 0`。
+      responses:
+        "200":
+          description: 当前聚合读数。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, pets, average, samples, updatedAt]
+                properties:
+                  ok:
+                    const: true
+                  pets:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required: [fps, average, min, max, samples, updatedAt]
+                      properties:
+                        fps:
+                          type: number
+                          description: 最近一次上报值。
+                        average:
+                          type: number
+                          description: 窗口内均值（保留 1 位小数）。
+                        min:
+                          type: number
+                        max:
+                          type: number
+                        samples:
+                          type: integer
+                        updatedAt:
+                          type: integer
+                          description: 最近一次上报时刻（epoch ms）。
+                  average:
+                    type: number
+                  samples:
+                    type: integer
+                  updatedAt:
+                    type: integer
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    post:
+      tags: [Action]
+      operationId: reportFps
+      summary: 上报一次渲染端帧率（内部通道）
+      description: |
+        桌面 Helper 渲染进程按采样周期上报一格 rAF 帧率；链路是
+        `requestAnimationFrame` 计数 → `pet:fps` IPC → Helper 主进程 → 本端点。
+
+        - 渲染端在窗口不可见时**不上报**（rAF 被节流/停摆得到的 0 不是"动画卡"）。
+        - `fps` 必须是 `0..240` 的数字；越界按 `bad-request` 拒绝，不污染窗口均值。
+        - `petId` 可缺省（未标注），只用分栏，不校验是否存在。
+        - 首拍写 `info` 日志，之后只写 `debug`：常驻进程不该每 2s 落一行盘。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fps]
+              properties:
+                fps:
+                  type: number
+                  description: 一个采样窗口内的平均帧率。
+                petId:
+                  type: string
+                  description: 上报的宠物 id；缺省为空串（未标注）。
+      responses:
+        "200":
+          description: |
+            已记录，返回该宠物更新后的读数。
+
+            `fps` 越界 → 同样是 `200` + `{ "ok": false, "reason": "bad-request", ... }`。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, petId, fps, average, min, max, samples, updatedAt]
+                    properties:
+                      ok:
+                        const: true
+                      petId:
+                        type: string
+                      fps:
+                        type: number
+                      average:
+                        type: number
+                      min:
+                        type: number
+                      max:
+                        type: number
+                      samples:
+                        type: integer
+                      updatedAt:
+                        type: integer
+                  - $ref: "#/components/schemas/FailureResponse"
+        "400":
+          description: "请求体不是合法 JSON（`reason: invalid-json`）。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
   /dsh-pet-7340/balance:
     post:
       tags: [Action]

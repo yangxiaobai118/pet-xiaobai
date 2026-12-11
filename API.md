@@ -72,6 +72,8 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `POST /dsh-pet-7340/wake?pet=` | **叫醒**（幂等） |
 | `POST /dsh-pet-7340/focus-session` | **跳会话**：让页面切到指定会话 |
 | `POST /dsh-pet-7340/reveal` | **把 DSH 窗口叫回前台**（**内部通道**） |
+| `POST /dsh-pet-7340/fps` | 桌面渲染端上报帧率（**内部通道**，约 2s 一拍） |
+| `GET /dsh-pet-7340/fps` | 读帧率聚合（按宠物分栏，最近 30 个样本；M1「动画 60 fps」的取数口） |
 
 ## 五、改配置与重载
 

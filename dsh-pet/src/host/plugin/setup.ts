@@ -19,6 +19,7 @@ import {
 } from '../chat-memory-provider.ts';
 import { migrateUserConfig, type ConfigPaths } from '../config.ts';
 import { createFileLogger, isFileLogger, setDefaultLogger, type FileLogger, type LoggerLike } from '../log-file.ts';
+import { FpsStore } from '../fps.ts';
 import { MenuRegistry } from '../menu.ts';
 import { PageVisibilityStore } from '../page-visibility.ts';
 import { PACKAGE_MEMES_DIR, PACKAGE_ROOT } from '../paths.ts';
@@ -85,6 +86,8 @@ export interface HostSetup {
   readonly playback: PlaybackStore;
   /** 页面可见性闸门：由 `POST /page-visible` 写入、周期拍读取；只作用于 `display=web`。 */
   readonly pageVisibility: PageVisibilityStore;
+  /** 渲染端帧率现场：`POST /fps` 写入、`GET /fps` 读取。 */
+  readonly fps: FpsStore;
   /** 工作状态快照 */
   readonly workStatus: WorkStatusStore;
   /** 外部写入的固定会话 id */
@@ -250,6 +253,10 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
   // 进程内存态——页面不报、宿主重启，都回落到没人看，正是省 token 想要的默认。
   const pageVisibility = new PageVisibilityStore();
 
+  // 渲染端帧率：桌面 Helper 的渲染进程上报（见 ./fps）。进程内存态，重启即清空；
+  // 只留最近窗口的样本，常驻进程也不会慢慢涨。
+  const fps = new FpsStore();
+
   // 工作状态联动快照（/work-status 端点响应，浏览器 1s 轮询）：state = 当前活动状态（null = 空闲），
   // task = 当前任务详情。state 与 task 都按会话存——全局单值会让一次任务详情跟着此后所有会话活动
   // 一直显示（issue #59）。气泡文案不在此：浏览器读配置 events.workStatusTexts。
@@ -283,6 +290,7 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
     menuRegistry,
     playback,
     pageVisibility,
+    fps,
     workStatus,
     EXTERNAL_WORK_SESSION,
     nextExternalWorkSeq,
