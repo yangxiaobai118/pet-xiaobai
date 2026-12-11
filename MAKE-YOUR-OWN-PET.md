@@ -77,7 +77,7 @@ dsh plugin --profile web add file:D:/path/to/dsh-pet/dsh-pet
 插件只发布一个 npm 包、一个素材格式（webm）；`files` 收敛为固定清单（lib / src / assets/webm / runtime/electron-helper / assets/fonts / assets/pic / assets/config.jsonc / scripts/ensure-electron.mjs / cordis.patch.yml，见 `prepare.js`；浏览器与桌面模式共用，包体最小）：
 
 ```sh
-cd dsh-pet
+cd pet-xiaobai
 npm publish --tag latest   # prepack 自动执行构建（完整产物 + 收敛 files），无需手动构建
 ```
 

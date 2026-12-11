@@ -1,4 +1,4 @@
-# 安装（dsh-pet）
+# 安装（pet-xiaobai）
 
 > 返回 [README](README.md)
 
@@ -21,7 +21,7 @@ dsh --version   # 验证 dsh 命令可用
 
 ## 方式一：应用内「插件管理」（桌面应用）
 
-直接打开应用内「插件管理」页，在安装框里填 `dsh-pet`，不用开终端。需要在终端里操作插件时，用桌面应用自带的那份 CLI。
+直接打开应用内「插件管理」页，在安装框里填 `pet-xiaobai`，不用开终端。需要在终端里操作插件时，用桌面应用自带的那份 CLI。
 
 ## 方式二：命令行（`dsh web` 与桌面应用）
 
@@ -34,10 +34,10 @@ dsh --version   # 验证 dsh 命令可用
 
 ```sh
 # dsh web
-dsh plugin --profile web add dsh-pet
+dsh plugin --profile web add pet-xiaobai
 
 # 桌面应用（Electron 版）
-dsh plugin --profile desktop add dsh-pet
+dsh plugin --profile desktop add pet-xiaobai
 ```
 
 > **兼容性**：本插件当前在 dsh **`0.2.2-rc.5`** 下开发并测试（`dsh --version` 可查看你的版本）。建议使用相同版本；其他版本如遇问题欢迎反馈。
@@ -72,17 +72,17 @@ dsh plugin --profile web add file:D:/path/to/dsh-pet/dsh-pet
 
 到 [Releases](https://github.com/PC2005-cloud/dsh-pet/releases) 页面挑一个版本，按平台下载对应资产（固定名）。
 
-**Windows x64**：下载 `dsh-pet-win-x64.zip` → 解压到任意目录（例如 `D:\dsh-pet`）→ 双击目录里的 `dsh-pet.exe`。
+**Windows x64**：下载 `dsh-pet-win-x64.zip` → 解压到任意目录（例如 `D:\pet-xiaobai`）→ 双击目录里的 `pet-xiaobai.exe`。
 
-**Linux x64**：下载 `dsh-pet-linux-x64.tar.gz` → `tar -xzf dsh-pet-linux-x64.tar.gz` → 在文件管理器里双击解出目录里的 `dsh-pet.desktop`（首次会问是否信任该启动器，选信任/运行即可；也可以把它拖到桌面或任务栏）。没有图形界面时用终端跑 `./dsh-pet.sh`。
+**Linux x64**：下载 `dsh-pet-linux-x64.tar.gz` → `tar -xzf dsh-pet-linux-x64.tar.gz` → 在文件管理器里双击解出目录里的 `pet-xiaobai.desktop`（首次会问是否信任该启动器，选信任/运行即可；也可以把它拖到桌面或任务栏）。没有图形界面时用终端跑 `./dsh-pet.sh`。
 
-**macOS arm64**：下载 `dsh-pet-mac-arm64.zip` → 解压出 `dsh-pet-<版本>-mac-arm64/dsh-pet.app`（Finder 双击解压即可，出现的 `__MACOSX` 目录可忽略）→ 在解压目录里跑 `xattr -cr dsh-pet.app` 清掉下载隔离属性 → 双击 `dsh-pet.app`。只支持 Apple Silicon，且没有 Apple 公证：macOS 15 起右键「打开」不再放行，被拦时走「系统设置 → 隐私与安全性 → 仍要打开」。
+**macOS arm64**：下载 `dsh-pet-mac-arm64.zip` → 解压出 `dsh-pet-<版本>-mac-arm64/dsh-pet.app`（Finder 双击解压即可，出现的 `__MACOSX` 目录可忽略）→ 在解压目录里跑 `xattr -cr pet-xiaobai.app` 清掉下载隔离属性 → 双击 `pet-xiaobai.app`。只支持 Apple Silicon，且没有 Apple 公证：macOS 15 起右键「打开」不再放行，被拦时走「系统设置 → 隐私与安全性 → 仍要打开」。
 
 不需要 Node.js，也不需要 DSH，Electron 运行时已经打进包里；关闭窗口即退出。
 
 > Release 提供 **Windows x64**、**Linux x64** 与 **macOS arm64**（仅 Apple Silicon，未公证）；Intel Mac 用下面的 npm 形态。
 > Linux 包用 tar.gz 而不是 zip：zip 不保留 Unix 权限位，解压后主程序会丢掉可执行位。
-> `dsh-pet.sh` 先正常启动，沙箱初始化失败时自动改用 `--no-sandbox` 重试一次（Ubuntu 24.04+ 默认限制非特权 user namespace，直接跑解包版 Electron 常在这一步退出）。
+> `pet-xiaobai.sh` 先正常启动，沙箱初始化失败时自动改用 `--no-sandbox` 重试一次（Ubuntu 24.04+ 默认限制非特权 user namespace，直接跑解包版 Electron 常在这一步退出）。
 > Linux 托盘图标需要 StatusNotifier/AppIndicator，原生 GNOME 默认不显示——托盘没了不影响桌宠本体与右键菜单，只是少一个入口。
 > Wayland 会话下独立包会自动带 `--ozone-platform=x11` 重启一次再启动：置顶、点击穿透、隐藏任务栏在 Linux 全走 X11 EWMH，原生 Wayland 下不可用。纯 Wayland（没有 XWayland）时这三项能力会退化。
 
@@ -91,7 +91,7 @@ dsh plugin --profile web add file:D:/path/to/dsh-pet/dsh-pet
 需要 Node.js，跨平台通用：
 
 ```sh
-npm install -g dsh-pet        # 必须 npm 装；dsh plugin add 会装进 profile，bin 不在 PATH 上
+npm install -g pet-xiaobai        # 必须 npm 装；dsh plugin add 会装进 profile，bin 不在 PATH 上
 dsh-pet-standalone            # http://127.0.0.1:3080/dsh-pet-7340/（端口占用则顺延）
 dsh-pet-standalone --check    # 只体检，不启动
 dsh-pet-standalone --port 3100
@@ -115,10 +115,10 @@ npm run dist              # electron-builder 打包当前平台
 npm run dist -- linux     # 显式指定平台（win32 / linux，缺省为当前平台）
 ```
 
-产物在 `dist-app/win-unpacked/`（Windows，双击 `dsh-pet.exe`）或 `dist-app/linux-unpacked/`（Linux，运行 `./dsh-pet.sh`）。**只出「解包目录」一种形态**（绿色版），不出 nsis/deb 安装包——要分发就把整个目录压成 zip（Windows）或 tar.gz（Linux，必须用 tar 才能保留可执行位）。
+产物在 `dist-app/win-unpacked/`（Windows，双击 `pet-xiaobai.exe`）或 `dist-app/linux-unpacked/`（Linux，运行 `./dsh-pet.sh`）。**只出「解包目录」一种形态**（绿色版），不出 nsis/deb 安装包——要分发就把整个目录压成 zip（Windows）或 tar.gz（Linux，必须用 tar 才能保留可执行位）。
 
 - 本机找不到 Electron 解压目录时 `dist` 会直接失败并提示先跑 `ensure:electron`（可用 `DSH_PET_ELECTRON_DIST` 指向现成目录）；CI 里设 `DSH_PET_ALLOW_ELECTRON_DOWNLOAD=1` 让它自行下载。
-- Linux 包额外带两个文件：`dsh-pet.sh` 启动脚本（源文件 `scripts/packaging/linux-launcher.sh`）与 `dsh-pet.desktop` 启动器（源文件 `scripts/packaging/dsh-pet.desktop`）。前者在沙箱起不来时按宿主同款策略加 `--no-sandbox` 重试一次；后者用 `%k` 自定位，双击即开，不往系统目录写任何东西。两者的可执行位由 `dist.mjs` 在打包后补。
+- Linux 包额外带两个文件：`pet-xiaobai.sh` 启动脚本（源文件 `scripts/packaging/linux-launcher.sh`）与 `pet-xiaobai.desktop` 启动器（源文件 `scripts/packaging/dsh-pet.desktop`）。前者在沙箱起不来时按宿主同款策略加 `--no-sandbox` 重试一次；后者用 `%k` 自定位，双击即开，不往系统目录写任何东西。两者的可执行位由 `dist.mjs` 在打包后补。
 - 发版由 `v*` tag 触发 `.github/workflows/release-app.yml`：Windows job 挂 `dsh-pet-win-x64.zip`、Linux job 挂 `dsh-pet-linux-x64.tar.gz`、macOS job 挂 `dsh-pet-mac-arm64.zip`，都挂到该 tag 的 Release 上（不创建 Release、不改更新日志）。
 
 ### 能力边界
@@ -137,10 +137,10 @@ npm run dist -- linux     # 显式指定平台（win32 / linux，缺省为当前
 2. **宿主自动补桌面运行时。** 本机没有 Electron 时，插件会自己下载一份（落在 `~/.dsh/electron`，同一版本只下一次；默认走 npmmirror 镜像）。进度直接打在 DSH 的控制台里，形如：
 
    ```
-   [dsh-pet] Electron not found, downloading to <用户目录>/.dsh/electron/electron.exe ...
-   [dsh-pet] Electron not found, downloading v43.3.0 (win32-x64) ...
-   [dsh-pet] downloading 42.3MB / 104.1MB
-   [dsh-pet] download complete (37.5s), extracting to <用户目录>/.dsh/electron ...
+   [pet-xiaobai] Electron not found, downloading to <用户目录>/.dsh/electron/electron.exe ...
+   [pet-xiaobai] Electron not found, downloading v43.3.0 (win32-x64) ...
+   [pet-xiaobai] downloading 42.3MB / 104.1MB
+   [pet-xiaobai] download complete (37.5s), extracting to <用户目录>/.dsh/electron ...
    ```
 
    这一步在**后台**进行，浏览器里的宠物照常可用；要等多久取决于网速（几十秒到几分钟），期间不用管它。
