@@ -83,6 +83,17 @@ const migratedData = migrateLegacyDataDir(petDataDir(dshHomeDir()), dataRoot);
 process.env[DATA_DIR_ENV] = dataRoot;
 process.env[LOCAL_DATA_DIR_ENV] = localDataRoot;
 
+/**
+ * 把 GPU 进程并入浏览器进程。
+ *
+ * 实测（同名产物从非工作区盘启动，采样 30s）：进程 4→3、空闲 CPU 0%、峰值 RSS
+ * 301.8→257.3 MB；截屏目视确认宠物窗口的透明、角色与气泡渲染正常。
+ * 设 DSH_PET_IN_PROCESS_GPU=0 可退回独立 GPU 进程（虚拟显示器/显卡异常时用）。
+ */
+if (process.env.DSH_PET_IN_PROCESS_GPU !== '0') {
+  app.commandLine.appendSwitch('in-process-gpu');
+}
+
 const log = (message: string): void => console.log(`[pet-xiaobai-app] ${message}`);
 if (migratedData === 'migrated') log(`已把数据迁到 ${dataRoot}（旧目录保留）`);
 
