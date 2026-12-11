@@ -76,6 +76,12 @@ run3 = 870 ms
 
 **因此本轮不下「绿色包不可用」的结论**，改为「**在本环境无法验证**」。要在干净机器（普通命令行或双击启动、无受限令牌）上复验，命令与判定标准见 RISK-REGISTER R-19。
 
+补一条直接证据：仓库代码里已经记录过同一症状。`dsh-pet/runtime/electron-helper/main.js:143-150` 的注释原文写着——
+
+> 装了虚拟显示器（ToDesk / 远程桌面 IDD 之类）时，GPU 进程沙箱会在初始化阶段以 STATUS_BREAKPOINT 反复崩掉，浏览器进程随即以 0x80000003 退出……`--disable-gpu` 与 `--use-angle` 无效，`--disable-gpu-sandbox` 有效。
+
+这与本次观察到的退出码逐位相同，且本机确实是 2560×1440 面板 + 远程/虚拟显示环境。现有缓解措施只写在 helper 里（`DSH_PET_GPU_SANDBOX !== '1'` 时 `appendSwitch('disable-gpu-sandbox')`），由 `src/app/main.ts` 在 ready 之前 require helper 使其生效；**打包链是否在首个窗口创建前就跑到这段，尚未验证**——这是复验时第一个该看的地方，命令为 `dsh-pet.exe` 加 `--no-sandbox` 对照（本次实测可越过首崩）。
+
 ### tsdown `clean: false`（已登记 R-18）
 
 移除依赖后旧 chunk 会留在 `lib/` 里，实测会导致「源码删了、产物还在」。本轮已通过每次 `rm -rf lib dist-app` 规避。
