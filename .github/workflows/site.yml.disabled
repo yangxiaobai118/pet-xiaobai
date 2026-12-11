@@ -1,5 +1,8 @@
 name: Update Metrics Site
 
+# 已停用：本工作流原本每天定时跑 4 次（cron 0 0,4,10,14 * * *）抓 GitHub/npm 指标并部署
+# Pages，是仓库里唯一会持续消耗 Actions 分钟的来源。fork 后 dashboard 无实际用途，
+# 故改为 .disabled（GitHub 只识别 .yml / .yaml，改名即不再触发）。需要恢复时改回 site.yml。
 on:
   schedule:
     # 每天四次：北京时间 08:00 / 12:00 / 18:00 / 22:00。

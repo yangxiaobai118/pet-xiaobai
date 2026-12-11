@@ -1,4 +1,8 @@
-# 质量门禁（与 docs/audit/gate.sh 等价）
+# 质量门禁（与 docs/audit/gate.sh 等价）—— **当前未启用**。
+#
+# 未启用的原因：私有仓库的 windows-latest runner 按 2 倍计费分钟，门禁一次约 6–10 分钟，
+# 等于每次推送消耗 12–20 分钟额度。等确认额度或改用自建 runner 后，把本文件改回 quality.yml 即可生效。
+# 在此之前，本地用 `bash docs/audit/gate.sh` 跑同一套门禁（8 项，含密钥扫描）。
 #
 # 设计取舍：
 #   - 跑在 windows-latest：目标平台是 Windows 10/11，runtime/ 里有大量平台分支，
