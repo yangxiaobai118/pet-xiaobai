@@ -54,13 +54,24 @@ async function withService(
   }
 }
 
-/** 轮询直到条件成立；用 setImmediate 推进，不依赖固定睡眠时长。 */
-async function waitFor(check: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
+/**
+ * 轮询直到条件成立。
+ *
+ * 必须按**墙钟**限界，不能按次数：早先的实现是「200 次 setImmediate」，而 setImmediate 只推进
+ * 一个事件循环轮次、不保证时间流逝——高负载下这 200 次可能在十毫秒内跑完，异步 I/O 根本来不及
+ * 完成，于是表现为偶发超时（实测全量跑三次红两次、单独跑必过，见 RISK-REGISTER R-16）。
+ * 现在给 3 秒预算，并用 setTimeout 让出事件循环，给真实的异步工作留出时间。
+ *
+ * @param check - 条件；返回 true 即结束等待。
+ * @param timeoutMs - 预算上限（ms），超时即判定失败。
+ */
+async function waitFor(check: () => boolean, timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
     if (check()) return;
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 2));
   }
-  assert.fail('等待条件超时');
+  assert.fail(`等待条件超时（${timeoutMs}ms 内未成立）`);
 }
 
 test('text 为空或全空白：判 bad-request 且不调用合成', () =>

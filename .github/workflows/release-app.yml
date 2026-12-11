@@ -173,6 +173,9 @@ jobs:
   # Linux 与 Windows 同构：同样先出解包目录，再压成固定名资产挂到同一个 Release。
   # 与 Windows 的差别只有三处：runner、压缩格式（tar.gz 保权限位）、启动入口（dsh-pet.sh）。
   build-linux:
+    # 省 Actions 分钟：私有仓库里 ubuntu runner 与 windows 同价，而 Linux 绿色包不在 v1 验收范围。
+    # 要恢复就把下面这行删掉。
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -290,6 +293,9 @@ jobs:
   # macOS 与另外两端同构。runner 是 Apple Silicon，只出 arm64。
   # 压缩必须用 ditto：普通 zip 会拆坏 .app 的临时签名和资源叉，解压后系统拒绝打开。
   build-macos:
+    # 省 Actions 分钟：macos runner 在私有仓库按 10 倍计费，且 macOS 不在 v1 验收范围。
+    # 要恢复就把下面这行删掉。
+    if: false
     runs-on: macos-latest
     timeout-minutes: 30
     defaults:
