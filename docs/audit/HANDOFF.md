@@ -584,6 +584,8 @@ pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自
 - **助理 e2e 用临时 `APPDATA` / `DSH_HOME` 隔离**：`DSH_PET_DATA_DIR` 会被独立模式入口重新算并覆盖，
   外部设它没用（想在无头环境跑自测就看 `scripts/dev/assistant-e2e.mjs`）。
 - `pnpm run test:scripts` 的 Windows `EPERM` flake 仍在（见 6.3），撞上就单跑一次。
+- `src/host/helper/quit.test.ts` 偶发 `fetch failed / bad port`：回调服务器随机分到的端口落在
+  fetch 拒绝的端口表里（与代码无关）。单跑该文件必过，撞上就重跑门禁（本轮实撞过一次）。
 
 ## 7.4 建议的下一步
 
