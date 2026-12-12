@@ -1,0 +1,84 @@
+# M3 Agent Runtime 差距分析与落位（M3-SCOPE）
+
+| 项 | 值 |
+| --- | --- |
+| 方案依据 | `独立AI桌面宠物Agent平台_实施方案_v1.3` 第六章（6.2–6.7）、8.3–8.5、10.1 的 M3 验收 |
+| 代码基线 | `independent-main` @ M2 收口（`d7717d9`） |
+| 结论 | 方案要的 Agent Runtime **在仓库里完全不存在**：现状是「一次性生成」，没有 run/tool/approval/audit。M3 是新写内核，不是改造 |
+| 本文件作用 | 把方案条款逐条对到现状，给出 M3-1…M3-4 的落位与验收入口，避免一口气写完再对账 |
+
+## 一、现状（实测，`src/` 下 157 个 host 文件）
+
+| 方案能力 | 现状 | 证据 |
+| --- | --- | --- |
+| 会话（6.5） | **无本地会话模型**。DSH 的 `session/event` 只是被动订阅，用来推气泡与工作状态 | `host/plugin/session-watch.ts:181`、`host/work-status.ts` |
+| 任务 / 工具循环（6.5） | **无**。生成是「拼 prompt → 一次 `llm.stream` → 收文本」的一次性路径 | `host/chat.ts`、`host/whisper.ts` |
+| 取消（6.5） | 有超时（`AbortSignal.timeout`），**没有 runId 级取消**、没有状态机 | `chat.ts:210`、`whisper.ts:110` |
+| 流式契约（6.2） | **无 ChatEvent**。宿主半侧用拼装器收文本块，前端只拿到最终一句 | `core/host-api/llm-messages.ts` |
+| 工具契约（6.4） | **无 ToolExecutor**。只有「DSH 工具事件的展示层」——把已有事件折成一句气泡文案 | `host/tool-detail.ts` |
+| 来源与信任（6.3） | **无 origin/trust 概念**。外部内容（表情包清单、记忆、图片）与用户输入同权 | — |
+| 审批（6.4 ApprovalGate） | **无** | — |
+| 密钥（规则 5） | **已达标**：桌面应用用 safeStorage 加密密钥文件 | M2 `a5f630c` |
+| 审计（规则 6） | **无结构化审计**。只有自由文本日志（`logs.txt`），无法按「谁/做了什么/依据什么」回溯 | `host/log-file.ts` |
+| 路径防护（规则 3） | **部分**：素材路径做了 `resolveAsset` 归一，但没有 workspace 白名单概念（因为还没有文件工具） | `host/http.ts`、`host/plugin/setup.ts` |
+| IPC（6.7） | 拓扑不同：本产品是 **HTTP 路由 + Electron helper 的 `pet:*` IPC**，不是方案假设的 renderer↔main 全套 | `host/plugin/http-route.ts`、`runtime/electron-helper/preload.js` |
+
+计数口径：6.2 的 7 类事件 **0/7**；6.3 的来源 6 档 / 信任 **0/2**；6.4 的 5 个契约 **0/5**；
+6.5 的 4 个方法 **0/4**；6.6 的 6 项预算只有「超时」1 项；8.5 的六条硬规则只有规则 5 达标。
+
+## 二、M3 分阶段落位
+
+### M3-1 契约层 + 单轮 run（进行中：契约层已落地）
+
+新目录 `src/host/agent/`，只放内核，不碰 UI 与 HTTP：
+
+| 文件 | 内容 | 验收 |
+| --- | --- | --- |
+| `contracts.ts` **已落地** | `ChatEvent`（7 类）/ `AgentErrorCode`（9 个）/ `Origin`·`Trust`·`trustOf` / `ToolRef` 规则与 `toolOriginOf` / `RiskLevel`·`approvalPolicyFor`·`mayRunWithoutApproval` / 6.6 预算表与 `retryDelayMs` / `truncateToolResult` / `ModelFailureCode → AgentErrorCode` 映射 | 18 条单测：来源信任、包裹、引用合法性、权限分级、预算表、退避抖动、截断、错误码映射 |
+| `run-store.ts`（下一步） | runId → `{ status, model, startedAt, usage }`；`cancel(runId)`、`getStatus`、`finish` | 取消幂等；状态迁移表 |
+| `run.ts`（下一步） | 把一次性生成包成事件流：`start → text-delta* → usage → done`；失败走 `error`（用 M2 的失败码映射） | 7 类事件里至少 5 类可产出；取消 1s 内结束 |
+
+M3-1 不做工具、不做审批——但契约先冻结（方案 6.1 第 5 条：语义在 M3 前冻结）。
+
+### M3-2 工具与审批
+
+- `tool-registry.ts`：ref 命名（`builtin:<domain>.<action>` / `mcp:<serverId>:<tool>` / `plugin:<pluginId>.<tool>`）、
+  重名拒绝、`riskLevel` 由宿主清单裁定（工具自述只作建议）。
+- `tool-executor.ts`：单次超时 60s（MCP 首启 20s）、结果截断 8KB / 200 行、只读 4 路并发 / 写串行、
+  写操作不重试（6.6）。
+- `approval-gate.ts`：HTTP 侧人工确认（`POST /approval` + `GET /approval/:id`），30s 无响应视为 timeout。
+
+### M3-3 注入防护与审计
+
+- `ContentPart.origin` 从入口贯通到上下文；untrusted 内容统一包裹并标注（规则 1）。
+- 硬规则 2：L2/L3 只能由 `user-typed` 发起或经审批（`approvalPolicyFor` + 执行前断言）。
+- 硬规则 3/4：文件工具限定工作区白名单 + `realpath` 归一；shell 默认关闭、开启后白名单。
+- 硬规则 6：`audit.ts` 记录「会话/run、工具与参数摘要、来源与审批结果」，保留 90 天滚动。
+
+### M3-4 IPC / UI 接入
+
+- `POST /chat` 增加 `stream: true` 分支输出 ChatEvent（NDJSON 或 SSE，与 6.2 同形状）。
+- 聊天面板接事件流；审批卡片进设置中心。
+
+## 三、M3 验收映射（10.1）
+
+| 验收项 | 落点 | 何时可演示 |
+| --- | --- | --- |
+| 取消 1s 内生效且无残留 | `run-store` 的 `cancel` + 生成循环的 signal 检查 | M3-1 |
+| 超时 / 重试按 6.6 | `contracts.ts` 常量 + M3-2 执行器 | M3-2 |
+| 注入用例逐条可演示 | M3-3 的脚本化用例（六条硬规则各一条） | M3-3 |
+| 单轮 run 的 token 与耗时可从审计回溯 | `run-store` 的 usage + 审计行 | M3-1（内存）→ M3-3（持久） |
+
+## 四、与方案拓扑的差异（必须提前定案）
+
+方案 6.7 假设「Renderer 无系统能力 + IPC 全套 Zod 校验」。本产品的实际拓扑是：
+
+1. **浏览器侧**（DSH 或独立模式的设置页/聊天面板）只能走 HTTP；本机服务已有能力令牌 + 来源校验（`standalone/request-security.ts`）。
+2. **桌面 Helper** 的 `pet:*` IPC 是「渲染端 → Electron 主进程」，已经只暴露具名方法（`preload.js` 的 `contextBridge`），与方案「不暴露 ipcRenderer」一致。
+3. 因此 6.7 的**语义**（校验 + 权限 + 审计）要按这两条通道各落一次，而不是照抄 channel 名单。
+
+## 五、这一轮不做的事（避免范围失控）
+
+- 不引入数据库（方案 8.3 的 SQLite 属于 M3 之后的重构；M3-1/2 的审计先落 JSONL 文件，M6 再迁库）。
+- 不改桌宠渲染与动画链路（M1 已定稿）。
+- 不实现 MCP / 插件安装（M4/M5 的范围）。
