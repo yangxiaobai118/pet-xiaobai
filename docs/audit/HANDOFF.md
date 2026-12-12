@@ -321,6 +321,11 @@
     每 16ms 把待显示的头部搬过去；待显示越长每拍搬得越多（约 8 拍追平），流结束时 `flush()` 一次放完，
     避免尾巴拖住「已结束」。用例 6 条（手动调度器推进，不依赖真实定时器）。
 
+36. **真机反馈：「点开看大图」点了没反应**。`previewNode` 只在 `rt.ui.ImageLightbox` 存在时才渲染，
+    而独立模式的设置页是**自建 runtime**（没有 DSH 的 UI 原语，`ui` 字段缺省）→ 点了什么都不发生。
+    改成：没有平台原语时**自绘遮罩**（`.pet-chat-lightbox`：点图 / 点遮罩 / 右上 × 都关，Esc 也能关，
+    Esc 的处理顺序排在「收人设卷帘」之前）。桌面端仍用宿主的 `ImageLightbox`。用例 +2。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -390,7 +395,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3616 条单测
+pnpm test                           # 3618 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

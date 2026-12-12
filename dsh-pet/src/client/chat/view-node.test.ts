@@ -382,3 +382,25 @@ describe('粘贴图片（截图 / 复制图片）', () => {
     assert.equal(marked.length, 1);
   });
 });
+
+describe('点开看大图（独立模式没有平台原语时的自绘遮罩）', () => {
+  test('有 previewUrl 且没有 ui 原语 → 渲染遮罩，点图与点关闭都能关', async () => {
+    const { buildPanel } = await import('./view.ts');
+    const rt = { h, t, ui: undefined } as unknown as ChatPanelRuntime;
+    let closed = 0;
+    const node = buildPanel(rt, stateOf({ previewUrl: 'blob:image', closeImage: () => (closed += 1) }));
+    const overlay = byClass(node, 'pet-chat-lightbox');
+    assert.ok(overlay !== undefined, '应当自己画一层遮罩，而不是什么都不渲染');
+    const img = byClass(node, 'pet-chat-lightbox-img');
+    assert.equal(img?.props.src, 'blob:image');
+    (overlay?.props.onClick as () => void)();
+    (byClass(node, 'pet-chat-lightbox-close')?.props.onClick as () => void)();
+    assert.equal(closed, 2);
+  });
+
+  test('没有 previewUrl → 不渲染遮罩', async () => {
+    const { buildPanel } = await import('./view.ts');
+    const rt = { h, t, ui: undefined } as unknown as ChatPanelRuntime;
+    assert.equal(byClass(buildPanel(rt, stateOf()), 'pet-chat-lightbox'), undefined);
+  });
+});

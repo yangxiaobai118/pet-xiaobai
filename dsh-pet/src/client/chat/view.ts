@@ -159,13 +159,34 @@ function listNode(rt: ChatPanelRuntime, state: ChatPanelState): unknown {
  * @returns 没有预览或拿不到 primitives 时是 null。
  */
 function previewNode(rt: ChatPanelRuntime, state: ChatPanelState): unknown {
-  if (state.previewUrl === undefined || rt.ui === undefined) return null;
-  const { ImageLightbox } = rt.ui;
-  return rt.h(ImageLightbox, {
-    src: state.previewUrl,
-    alt: rt.t('imageAlt'),
-    labels: { dialog: rt.t('lightboxDialog'), close: rt.t('close') },
-    onClose: () => state.closeImage(),
+  if (state.previewUrl === undefined) return null;
+  const lightbox = rt.ui?.ImageLightbox;
+  if (lightbox !== undefined) {
+    return rt.h(lightbox, {
+      src: state.previewUrl,
+      alt: rt.t('imageAlt'),
+      labels: { dialog: rt.t('lightboxDialog'), close: rt.t('close') },
+      onClose: () => state.closeImage(),
+    });
+  }
+  // 独立模式没有平台原语：自己画一个遮罩（点图或点遮罩都关，Esc 由面板根节点处理）。
+  // 以前这里在缺少原语时直接返回 null，于是「点开看大图」点了没反应。
+  const { h } = rt;
+  return h('div', {
+    className: 'pet-chat-lightbox',
+    role: 'dialog',
+    'aria-label': rt.t('imageAlt'),
+    onClick: () => state.closeImage(),
+    children: [
+      h('img', { className: 'pet-chat-lightbox-img', src: state.previewUrl, alt: rt.t('imageAlt') }),
+      h('button', {
+        type: 'button',
+        className: 'pet-chat-lightbox-close',
+        'aria-label': rt.t('close'),
+        onClick: () => state.closeImage(),
+        children: '×',
+      }),
+    ],
   });
 }
 
@@ -182,7 +203,12 @@ export function buildPanel(rt: ChatPanelRuntime, state: ChatPanelState): unknown
     className: 'pet-chat',
     // Esc 收起卷帘：焦点在按钮上还是在输入框里都收得到（事件冒泡到根节点）
     onKeyDown: (event: { key: string }) => {
-      if (state.personaOpen && event.key === 'Escape') state.closePersona();
+      if (event.key !== 'Escape') return;
+      if (state.previewUrl !== undefined) {
+        state.closeImage();
+        return;
+      }
+      if (state.personaOpen) state.closePersona();
     },
     children: [
       tabsNode(h, state),

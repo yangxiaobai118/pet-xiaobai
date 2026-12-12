@@ -490,6 +490,39 @@ export const PANEL_CSS = `
   cursor: pointer;
 }
 
+/* 点开看大图：独立模式没有平台原语时自绘的遮罩（桌面端仍用宿主的 ImageLightbox） */
+.pet-chat-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.72);
+  cursor: zoom-out;
+}
+
+.pet-chat-lightbox-img {
+  max-width: 92vw;
+  max-height: 92vh;
+  border-radius: var(--dsw-radius-sm);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+
+.pet-chat-lightbox-close {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
 /* 刚发出、还没进历史的那一句：视觉上略淡，暗示「已发送但还没落盘」 */
 .pet-chat-msg-pending {
   opacity: 0.75;
