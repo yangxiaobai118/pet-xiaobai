@@ -129,3 +129,35 @@ export function parseMcpConfig(raw: unknown): McpConfigResult {
   }
   return { ok: true, servers };
 }
+
+/**
+ * 命令是否被 `main.mcp.allowedRunners` 放行。
+ *
+ * 两种写法都认（与 `config/validate.ts` 对白名单的校验口径一致）：
+ * - **裸命令名**：大小写不敏感，`.exe` 可省（`npx` / `NPX` / `node.exe`）；
+ * - **路径**：必须整条出现在白名单里（大小写与斜杠方向不敏感，`.exe` 可省）。
+ *
+ * 路径不因为「文件真的存在」就放行——这一层只读配置，不去猜用户想运行什么。
+ *
+ * @param command - server 的 `command`（调用方通常已 trim）。
+ * @param runners - 配置里的 `main.mcp.allowedRunners`。
+ * @returns 是否放行；空命令恒为 false。
+ */
+export function runnerAllowed(command: string, runners: readonly string[]): boolean {
+  const target = command.trim().toLowerCase().replace(/\\/g, '/');
+  if (target === '') return false;
+  const stripExe = (value: string): string => value.replace(/\.exe$/, '');
+  const normalized = normalizePath(target);
+  const list = runners.map((one) => normalizePath(one.trim().toLowerCase())).filter((one) => one !== '');
+  // 有没有斜杠（或盘符）决定它是名字还是路径：两者的匹配口径不同。
+  if (!target.includes('/') && !/^[a-z]:/.test(target)) {
+    const bare = stripExe(normalized);
+    return list.some((one) => stripExe(one) === bare);
+  }
+  return list.some((one) => one === normalized || stripExe(one) === stripExe(normalized));
+}
+
+/** 路径比较前统一斜杠方向（`C:/x` 与 `C:\x` 是同一个）。 */
+function normalizePath(value: string): string {
+  return value.replace(/\\/g, '/');
+}

@@ -15,6 +15,7 @@
  *   node scripts/dev/settings-shot.mjs --tab pets --seed-pack --entry weather-pack  # 切到那只的条目页
  *   node scripts/dev/settings-shot.mjs --tab pets --seed-pack --entry weather-pack --click 导入  # 连点一次再拍
  *   node scripts/dev/settings-shot.mjs --tab plugins --seed-plugin  # 装一个代码插件并启用（看运行时状态）
+ *   node scripts/dev/settings-shot.mjs --tab mcp --seed-mcp  # 预置 mcp.json 两台服务（看服务清单表单）
  *
  * 退出码：0 = 拍到图；非 0 = 起不来/拍失败（错误会打印独立模式的日志尾巴）。
  * @module pet-xiaobai/scripts/dev/settings-shot
@@ -36,6 +37,7 @@ function parseArgs(argv) {
     seed: false,
     seedPack: false,
     seedPlugin: false,
+    seedMcp: false,
     entry: '',
     click: '',
   };
@@ -54,6 +56,8 @@ function parseArgs(argv) {
       options.seedPack = true;
     } else if (key === '--seed-plugin') {
       options.seedPlugin = true;
+    } else if (key === '--seed-mcp') {
+      options.seedMcp = true;
     } else if (key === '--entry' && value !== undefined) {
       options.entry = value;
       i += 1;
@@ -130,6 +134,36 @@ const dataDir = join(appData, 'independent-ai-pet');
 mkdirSync(dataDir, { recursive: true });
 // 只显示在网页端：截图不需要（也不该）弹桌面小窗、拉桌面 Helper。
 writeFileSync(join(dataDir, 'main-config.jsonc'), JSON.stringify({ pets: [{ id: 'main', display: 'web' }] }), 'utf8');
+
+if (options.seedMcp) {
+  // 「服务清单」表单要能拍到「文件里已有」的样子：预置一台 stdio + 一台 http。
+  // env / headers 里放的是假值，用来验证面板只显示键名、不回显值。
+  writeFileSync(
+    join(dataDir, 'mcp.json'),
+    JSON.stringify(
+      {
+        servers: [
+          {
+            name: 'filesystem',
+            type: 'stdio',
+            command: 'npx',
+            args: ['-y', '@modelcontextprotocol/server-filesystem', 'D:/work'],
+            env: { DEMO_TOKEN: 'not-a-real-secret' },
+          },
+          {
+            name: 'remote',
+            type: 'http',
+            url: 'https://example.test/mcp',
+            headers: { authorization: 'Bearer not-a-real-secret' },
+          },
+        ],
+      },
+      null,
+      2,
+    ) + '\n',
+    'utf8',
+  );
+}
 
 const port = 3400 + Math.floor(Math.random() * 500);
 const standalone = spawn(process.execPath, [join(PACKAGE_ROOT, 'lib', 'standalone.js'), '--port', String(port)], {

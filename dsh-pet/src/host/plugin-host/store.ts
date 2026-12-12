@@ -23,7 +23,7 @@ import {
 } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import type { McpServerConfig } from '../agent/mcp-config.ts';
+import { runnerAllowed, type McpServerConfig } from '../agent/mcp-config.ts';
 import {
   parsePluginManifest,
   serverNameOf,
@@ -83,6 +83,8 @@ export interface PluginStore {
   uninstall(id: string): void;
   /** 启用 / 禁用（幂等）。 */
   setEnabled(id: string, enabled: boolean): InstalledPlugin;
+  /** 当前生效的命令白名单（`main.mcp.allowedRunners`；与面板写 `mcp.json` 时同一份）。 */
+  allowedRunners(): readonly string[];
 }
 
 /** 判断目标路径是否在某个目录之内（含等于）。 */
@@ -123,11 +125,11 @@ export function createPluginStore(options: PluginStoreOptions): PluginStore {
 
   /** 命令是否被允许：裸命令名走白名单；路径形式必须在包目录内且存在。 */
   const commandAllowed = (pluginDir: string, command: string): string | undefined => {
-    const runners = options.allowedRunners().map((one) => one.toLowerCase());
-    const bare = command.toLowerCase().replace(/\.exe$/, '');
     const looksLikePath = command.includes('/') || command.includes('\\') || isAbsolute(command);
     if (!looksLikePath) {
-      return runners.includes(bare) ? undefined : 'command 不在允许的 runner 名单里：' + command;
+      return runnerAllowed(command, options.allowedRunners())
+        ? undefined
+        : 'command 不在允许的 runner 名单里：' + command;
     }
     const target = isAbsolute(command) ? command : join(pluginDir, command);
     if (!inside(pluginDir, target)) return 'command 指向了包目录之外：' + command;
@@ -226,6 +228,9 @@ export function createPluginStore(options: PluginStoreOptions): PluginStore {
       return pluginDirs()
         .map(describe)
         .sort((a, b) => a.id.localeCompare(b.id));
+    },
+    allowedRunners(): readonly string[] {
+      return options.allowedRunners();
     },
     enabledServers(): McpServerConfig[] {
       const out: McpServerConfig[] = [];

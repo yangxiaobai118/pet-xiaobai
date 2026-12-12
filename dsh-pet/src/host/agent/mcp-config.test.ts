@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseMcpConfig } from './mcp-config.ts';
+import { parseMcpConfig, runnerAllowed } from './mcp-config.ts';
 
 describe('parseMcpConfig —— 通用清单', () => {
   test('stdio 与 http 各一条都能解析', () => {
@@ -61,5 +61,29 @@ describe('parseMcpConfig —— 通用清单', () => {
       parseMcpConfig({ servers: [{ name: 'a', type: 'http', url: 'http://x', headers: 'nope' }] }).ok,
       false,
     );
+  });
+});
+
+describe('runnerAllowed —— 命令白名单', () => {
+  test('裸命令名：大小写不敏感，.exe 可省', () => {
+    const runners = ['node', 'npx', 'C:/tools/mytool.exe'];
+    assert.equal(runnerAllowed('npx', runners), true);
+    assert.equal(runnerAllowed('NPX', runners), true);
+    assert.equal(runnerAllowed('node.exe', runners), true);
+    assert.equal(runnerAllowed('curl', runners), false);
+  });
+
+  test('路径：必须整条出现在名单里（斜杠方向与大小写不敏感）', () => {
+    const runners = ['node', 'C:/tools/mytool.exe'];
+    assert.equal(runnerAllowed(String.raw`C:\tools\mytool.exe`, runners), true);
+    assert.equal(runnerAllowed('c:/tools/mytool', runners), true);
+    assert.equal(runnerAllowed('C:/tools/other.exe', runners), false, '文件存在也不行：名单是唯一依据');
+  });
+
+  test('空命令 / 空名单恒不放行', () => {
+    assert.equal(runnerAllowed('', ['node']), false);
+    assert.equal(runnerAllowed('  ', ['node']), false);
+    assert.equal(runnerAllowed('node', []), false);
+    assert.equal(runnerAllowed('node', ['  ']), false);
   });
 });

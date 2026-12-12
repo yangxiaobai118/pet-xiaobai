@@ -12,10 +12,13 @@
  * 协议口径与全仓一致：方法错给真实状态码，业务失败 200 + 失败实体。
  * @module pet-xiaobai/src/host/routes/agent
  */
+import { join } from 'node:path';
+
 import { type RouteResult } from '../http.ts';
+import { readMcpForm, writeMcpForm } from '../agent/mcp-form.ts';
 import { parseHistoryQuery } from '../agent/history.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
-import { failResult, methodNotAllowed, okResult } from './result.ts';
+import { failResult, invalidJson, methodNotAllowed, okResult } from './result.ts';
 
 /** Agent 领域：未命中返回 undefined，命中返回应答。 */
 export async function handleAgentRoutes(deps: PetRouteDeps, input: RouteInput): Promise<RouteResult | undefined> {
@@ -46,6 +49,38 @@ export async function handleAgentRoutes(deps: PetRouteDeps, input: RouteInput): 
   if (rest === 'agent/mcp') {
     if (method !== 'GET') return methodNotAllowed();
     return okResult({ ok: true, ...deps.mcp.snapshot() });
+  }
+
+  // 面板「服务清单」表单（7.4.2 A）：GET 是脱敏视图（env / headers 只回键名），PUT 是整份替换 +
+  // 自动重挂。校验口径与加载期一致（parseMcpConfig）+ 命令白名单；不合规**整份拒绝**并逐行给原因。
+  if (rest === 'agent/mcp/servers') {
+    const file = join(deps.userRoot, 'mcp.json');
+    if (method === 'GET') return okResult({ ok: true, file, ...readMcpForm(file) });
+    if (method !== 'PUT') return methodNotAllowed();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body ?? 'null');
+    } catch {
+      return invalidJson('请求体必须是 JSON');
+    }
+    const overwrite =
+      parsed !== null &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      (parsed as { overwrite?: unknown }).overwrite === true;
+    const written = writeMcpForm(file, parsed, deps.plugins.allowedRunners(), { overwrite });
+    if (!written.ok) {
+      return failResult('bad-request', written.message, {
+        issues: written.issues,
+        ...(written.needOverwrite === true ? { needOverwrite: true } : {}),
+      });
+    }
+    // 写完立刻按新清单重挂：面板拿回的就是重连之后的真实状态（与 GET /agent/mcp 同一份快照）。
+    try {
+      return okResult({ ok: true, ...(await deps.mcp.reload()) });
+    } catch (error) {
+      return failResult('internal-error', error instanceof Error ? error.message : String(error));
+    }
   }
 
   // MCP 重挂（P2 控制面板）：先收旧传输与旧工具，再按当前 mcp.json 重连；

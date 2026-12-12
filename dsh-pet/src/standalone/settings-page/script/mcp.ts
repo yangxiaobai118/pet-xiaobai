@@ -1,16 +1,209 @@
 /**
- * 「MCP」分区（P2）：服务连接状态、已挂工具与风险等级、重读 mcp.json 重挂。
+ * 「MCP」分区（P2 + 7.4.2 A）：服务连接状态、已挂工具与风险等级、服务清单表单、重读 mcp.json 重挂。
  *
- * 数据来自 `GET /agent/mcp`；动作是 `POST /agent/mcp/reload`（先关旧传输、摘旧工具，再按当前配置重连，
- * 所以改完 `mcp.json` 不必重启桌宠）。权限覆盖与免审白名单属 P3，本分区只显示当前风险等级。
+ * 状态卡的数据来自 `GET /agent/mcp`；「服务清单」表单来自 `GET /agent/mcp/servers`（脱敏：env / headers
+ * 只回键名），保存走 `PUT /agent/mcp/servers`——整份替换 + 校验 + 自动重连，不合规整份拒绝并逐行标红。
+ * 权限覆盖与免审白名单属 P3，本分区只显示当前风险等级。
  * @module pet-xiaobai/src/standalone/settings-page/script/mcp
  */
 
 /** 生成 MCP 分区片段。 */
 export function mcpScript(): string {
   return `
-/** 重挂的进行态（按钮据此禁用，避免连点起两轮）。 */
-const mcpView = { reloading: false, error: '', at: 0 };
+/** 重挂与保存的进行态（按钮据此禁用，避免连点起两轮）。 */
+const mcpView = {
+  reloading: false,
+  error: '',
+  at: 0,
+  saving: false,
+  overwrite: false,
+  draft: null,
+  signature: '',
+  dirty: false,
+  issues: {},
+  note: '',
+  noteBad: false,
+  loadingConfig: false,
+  configError: '',
+};
+
+/** 脱敏清单（GET /agent/mcp/servers）→ 可编辑草稿；headers 的值永远不从服务端拉。 */
+function mcpDraftFrom(config) {
+  const servers = config && Array.isArray(config.servers) ? config.servers : [];
+  return servers.map((server) => ({
+    name: String(server.name || ''),
+    type: server.type === 'http' ? 'http' : 'stdio',
+    command: String(server.command || ''),
+    args: Array.isArray(server.args) ? server.args.join(' ') : '',
+    url: String(server.url || ''),
+    headers: '',
+    headerKeys: Array.isArray(server.headerKeys) ? server.headerKeys : [],
+    envKeys: Array.isArray(server.envKeys) ? server.envKeys : [],
+  }));
+}
+
+/** headers 输入框是 JSON；空 = 沿用文件里已存的（值不回显）。 */
+function mcpRowHeaders(row) {
+  const text = String(row.headers || '').trim();
+  if (text === '') return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return { error: 'headers 必须是 JSON 对象' };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { error: 'headers 必须是 JSON 对象' };
+  for (const key of Object.keys(parsed)) {
+    if (typeof parsed[key] !== 'string') return { error: 'headers 的值必须是字符串：' + key };
+  }
+  return { value: parsed };
+}
+
+/** 一行草稿 → 提交体；空字段不提交（args 按空格切，headers 留空表示沿用）。 */
+function mcpRowBody(row) {
+  const name = String(row.name || '');
+  if (row.type === 'http') {
+    const headers = mcpRowHeaders(row);
+    if (headers.error) return { error: headers.error };
+    return {
+      value: Object.assign(
+        { name: name, type: 'http', url: String(row.url || '').trim() },
+        headers.value ? { headers: headers.value } : {},
+      ),
+    };
+  }
+  const argsText = String(row.args || '').trim();
+  return {
+    value: Object.assign(
+      { name: name, type: 'stdio', command: String(row.command || '').trim() },
+      argsText === '' ? {} : { args: argsText.split(/\\s+/) },
+    ),
+  };
+}
+
+/** 全部草稿 → 提交体。行的下标与数组下标一一对应，服务端的 issues 才能回指到行。 */
+function mcpDraftBody() {
+  const rows = Array.isArray(mcpView.draft) ? mcpView.draft : [];
+  const servers = [];
+  const issues = {};
+  rows.forEach((row, index) => {
+    const built = mcpRowBody(row);
+    if (built.error) issues[index] = built.error;
+    else servers.push(built.value);
+  });
+  return { servers: servers, issues: issues };
+}
+
+/** 拉脱敏清单（失败只留一条提示，不挡住状态卡）。 */
+async function loadMcpConfig() {
+  try {
+    const config = await callApi('GET', '/agent/mcp/servers');
+    if (config && Array.isArray(config.servers)) {
+      overview = Object.assign({}, overview || {}, { mcpServers: config });
+      mcpView.configError = '';
+      return config;
+    }
+    mcpView.configError = '读不到服务清单。';
+  } catch (error) {
+    mcpView.configError = error && error.message ? error.message : String(error);
+  }
+  return null;
+}
+
+/** 保存清单（整份替换 + 自动重连）。服务端不合规时把 issues 按行标红；需要覆盖时多给一个按钮。 */
+async function saveMcpServers(overwrite) {
+  if (mcpView.saving) return;
+  const collected = mcpDraftBody();
+  const localIssues = Object.keys(collected.issues);
+  if (localIssues.length > 0) {
+    mcpView.issues = collected.issues;
+    mcpView.note = '有 ' + String(localIssues.length) + ' 行填得不对，未提交。';
+    mcpView.noteBad = true;
+    renderMcp();
+    return;
+  }
+  mcpView.saving = true;
+  mcpView.note = '';
+  mcpView.noteBad = false;
+  mcpView.issues = {};
+  renderMcp();
+  try {
+    const payload = overwrite === true
+      ? { servers: collected.servers, overwrite: true }
+      : { servers: collected.servers };
+    const result = await callApi('PUT', '/agent/mcp/servers', payload);
+    if (result && result.ok === false) {
+      const issues = {};
+      if (Array.isArray(result.issues)) {
+        for (const issue of result.issues) {
+          if (issue && typeof issue.index === 'number') issues[issue.index] = String(issue.message || '');
+        }
+      }
+      mcpView.issues = issues;
+      mcpView.overwrite = result.needOverwrite === true;
+      mcpView.note = String(result.message || '保存失败。');
+      mcpView.noteBad = true;
+      return;
+    }
+    if (result && Array.isArray(result.servers)) {
+      overview = Object.assign({}, overview || {}, { mcp: result });
+      mcpView.overwrite = false;
+      mcpView.dirty = false;
+      mcpView.at = Date.now();
+      mcpView.note = '已保存并重连。';
+      mcpView.noteBad = false;
+      // 重新拉一次脱敏清单：草稿回到「文件里是什么」，headers 输入框清空（不回显刚保存的值）。
+      const saved = await loadMcpConfig();
+      if (saved) {
+        mcpView.draft = mcpDraftFrom(saved);
+        mcpView.signature = JSON.stringify(saved);
+      }
+    }
+  } catch (error) {
+    mcpView.note = error && error.message ? error.message : String(error);
+    mcpView.noteBad = true;
+  } finally {
+    mcpView.saving = false;
+    renderMcp();
+  }
+}
+
+/** 改一行草稿（不重画：每次按键重画会把焦点顶掉）。 */
+function setMcpRow(index, key, value) {
+  if (!Array.isArray(mcpView.draft)) return;
+  const row = mcpView.draft[index];
+  if (!row) return;
+  row[key] = value;
+  mcpView.dirty = true;
+  delete mcpView.issues[index];
+}
+
+/** 改类型要重画（stdio / http 的字段不同）。 */
+function setMcpType(index, value) {
+  if (!Array.isArray(mcpView.draft)) return;
+  const row = mcpView.draft[index];
+  if (!row) return;
+  row.type = value === 'http' ? 'http' : 'stdio';
+  mcpView.dirty = true;
+  renderMcp();
+}
+
+/** 加一行空草稿。 */
+function addMcpRow() {
+  if (!Array.isArray(mcpView.draft)) mcpView.draft = [];
+  mcpView.draft.push({ name: '', type: 'stdio', command: '', args: '', url: '', headers: '', headerKeys: [], envKeys: [] });
+  mcpView.dirty = true;
+  renderMcp();
+}
+
+/** 删一行。 */
+function removeMcpRow(index) {
+  if (!Array.isArray(mcpView.draft)) return;
+  mcpView.draft.splice(index, 1);
+  mcpView.dirty = true;
+  mcpView.issues = {};
+  renderMcp();
+}
 
 /** 服务状态的中文说法与胶囊颜色。 */
 function mcpStateBadge(state) {
@@ -21,7 +214,7 @@ function mcpStateBadge(state) {
   return badge('off', '未启用');
 }
 
-/** 重读 mcp.json 并重挂（会关旧子进程、摘旧工具）。 */
+/** 重读 mcp.json 并重挂（会关旧子进程、摘旧工具）；成功后表单也按磁盘重来。 */
 async function reloadMcp() {
   if (mcpView.reloading) return;
   mcpView.reloading = true;
@@ -32,6 +225,12 @@ async function reloadMcp() {
     if (result && result.servers) {
       overview = Object.assign({}, overview || {}, { mcp: result });
       mcpView.at = Date.now();
+      const reloaded = await loadMcpConfig();
+      if (reloaded) {
+        mcpView.draft = mcpDraftFrom(reloaded);
+        mcpView.signature = JSON.stringify(reloaded);
+      }
+      mcpView.dirty = false;
     }
   } catch (error) {
     mcpView.error = error && error.message ? error.message : String(error);
@@ -48,6 +247,26 @@ function renderMcp() {
   const mcp = overview.mcp || null;
   const servers = mcp && Array.isArray(mcp.servers) ? mcp.servers : [];
   const tools = mcp && Array.isArray(mcp.tools) ? mcp.tools : [];
+
+  // 表单数据源：脱敏清单。第一次进分区时拉一次；用户正在编辑（dirty）时不覆盖草稿。
+  const config = overview.mcpServers || null;
+  if (config === null) {
+    if (!mcpView.loadingConfig && mcpView.configError === '') {
+      mcpView.loadingConfig = true;
+      void loadMcpConfig().then(() => {
+        mcpView.loadingConfig = false;
+        renderMcp();
+      });
+    }
+  } else {
+    const signature = JSON.stringify(config);
+    if (!mcpView.dirty && mcpView.signature !== signature) {
+      mcpView.draft = mcpDraftFrom(config);
+      mcpView.signature = signature;
+      mcpView.issues = {};
+      mcpView.overwrite = false;
+    }
+  }
 
   const serverRows = servers.length === 0
     ? [make('p', { class: 'empty', text: 'mcp.json 里没有 server，或者文件还不存在。' })]
@@ -88,7 +307,8 @@ function renderMcp() {
             onclick: () => void reloadMcp(),
           }),
           make('span', {
-            class: mcpView.error === '' ? 'status' : 'status error',
+            class: 'status',
+            'data-error': mcpView.error === '' ? 'false' : 'true',
             text: mcpView.error === '' ? (mcpView.at ? '重挂完成 · ' + sinceText(mcpView.at) : '改完配置点这里，不必重启') : mcpView.error,
           }),
         ]),
@@ -97,6 +317,7 @@ function renderMcp() {
     cardWith('已挂工具', '外部来源的风险由宿主裁定（MCP 最低 L2）；写操作一律走审批。', [
       make('div', { class: 'rowList' }, toolRows),
     ]),
+    mcpServersCard(),
     mcpPermissionCard(tools),
   ]);
 }
@@ -118,6 +339,156 @@ function setMcpPermission(ref, patch) {
   else block[ref] = next;
   state.globals.mcp.permissions = block;
   markDirty(true);
+}
+
+/** 一行表单字段：标签 + 控件。 */
+function mcpField(label, input) {
+  return make('div', { class: 'field' }, [
+    make('label', { for: input.id, text: label }),
+    input,
+  ]);
+}
+
+/**
+ * 服务清单编辑卡：在面板里直接增删改 server，保存即写 mcp.json 并重连。
+ *
+ * 为什么要有它：此前只能自己去「<数据根>」里手写 mcp.json——能力有、入口没有，等于没有。
+ * 校验在宿主侧（名字字符集 / 类型 / command 非空与白名单 / http 地址），保存失败整份拒绝、逐行标红；
+ * env / headers 的值不回显：留空沿用文件里的，填了就替换。
+ */
+function mcpServersCard() {
+  const config = overview && overview.mcpServers ? overview.mcpServers : null;
+  const rows = Array.isArray(mcpView.draft) ? mcpView.draft : [];
+  const problem = config && config.problem ? String(config.problem) : '';
+  const head = [];
+  if (problem !== '') {
+    head.push(make('p', {
+      class: 'fieldHint',
+      'data-error': 'true',
+      text: '现有 mcp.json 未生效：' + problem + '。保存会整份覆盖它，需要再点一次「确认覆盖并保存」。',
+    }));
+  }
+  if (mcpView.configError !== '') {
+    head.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: '读服务清单失败：' + mcpView.configError }));
+    head.push(make('button', {
+      class: 'btn ghost',
+      type: 'button',
+      text: '重试',
+      onclick: () => {
+        mcpView.configError = '';
+        void loadMcpConfig().then(() => renderMcp());
+      },
+    }));
+  }
+  if (config === null && mcpView.configError === '') {
+    head.push(make('p', { class: 'empty', text: '正在读服务清单…' }));
+  }
+
+  const body = rows.length === 0
+    ? [make('p', { class: 'empty', text: '清单是空的。点「增加一台服务」开始填，保存后会自动重连。' })]
+    : rows.map((row, index) => {
+        const id = (key) => 'mcp-' + key + '-' + String(index);
+        const issue = mcpView.issues[index];
+        const hints = [];
+        if (Array.isArray(row.envKeys) && row.envKeys.length > 0) {
+          hints.push('文件里已有 env：' + row.envKeys.join('、') + '（值不回显，保存时沿用）。');
+        }
+        if (Array.isArray(row.headerKeys) && row.headerKeys.length > 0) {
+          hints.push('文件里已有 headers：' + row.headerKeys.join('、') + '（值不回显，保存时沿用）。');
+        }
+        const fields = [
+          mcpField('名字（进工具引用，小写字母/数字/_/-）', make('input', {
+            id: id('name'),
+            type: 'text',
+            value: row.name,
+            maxlength: 32,
+            oninput: (event) => setMcpRow(index, 'name', event.target.value),
+          })),
+          mcpField('类型（stdio / http）', make('input', {
+            id: id('type'),
+            type: 'text',
+            value: row.type,
+            list: 'mcp-types',
+            onchange: (event) => setMcpType(index, event.target.value),
+          })),
+        ];
+        if (row.type === 'http') {
+          fields.push(mcpField('地址（http/https）', make('input', {
+            id: id('url'),
+            type: 'url',
+            value: row.url,
+            placeholder: 'https://example.com/mcp',
+            oninput: (event) => setMcpRow(index, 'url', event.target.value),
+          })));
+          fields.push(mcpField('headers（JSON，留空沿用文件里的）', make('input', {
+            id: id('headers'),
+            type: 'text',
+            value: row.headers,
+            placeholder: '{"Authorization":"Bearer ..."}（不回显已存的值）',
+            oninput: (event) => setMcpRow(index, 'headers', event.target.value),
+          })));
+        } else {
+          fields.push(mcpField('命令（须在 main.mcp.allowedRunners 里）', make('input', {
+            id: id('command'),
+            type: 'text',
+            value: row.command,
+            placeholder: 'npx',
+            oninput: (event) => setMcpRow(index, 'command', event.target.value),
+          })));
+          fields.push(mcpField('参数（空格分隔）', make('input', {
+            id: id('args'),
+            type: 'text',
+            value: row.args,
+            placeholder: '-y @modelcontextprotocol/server-filesystem D:/work',
+            oninput: (event) => setMcpRow(index, 'args', event.target.value),
+          })));
+        }
+        if (hints.length > 0) fields.push(make('p', { class: 'fieldHint', text: hints.join(' ') }));
+        if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
+        return make('div', { class: 'rowItem' }, [
+          make('span', { class: 'rowIcon', text: '✎' }),
+          make('div', { class: 'rowMain' }, fields),
+          make('span', { class: 'rowActions' }, [
+            make('button', { class: 'btn ghost', type: 'button', text: '删除', onclick: () => removeMcpRow(index) }),
+          ]),
+        ]);
+      });
+
+  const actions = [
+    make('button', { class: 'btn ghost', type: 'button', text: '增加一台服务', onclick: () => addMcpRow() }),
+    make('button', {
+      class: 'btn primary',
+      type: 'button',
+      text: mcpView.saving ? '正在保存…' : '保存并重连',
+      disabled: mcpView.saving || config === null,
+      onclick: () => void saveMcpServers(false),
+    }),
+    mcpView.overwrite
+      ? make('button', {
+          class: 'btn',
+          type: 'button',
+          text: '确认覆盖并保存',
+          disabled: mcpView.saving,
+          onclick: () => void saveMcpServers(true),
+        })
+      : null,
+    make('span', {
+      class: 'status',
+      'data-error': mcpView.noteBad ? 'true' : 'false',
+      text: mcpView.note,
+    }),
+  ];
+
+  return cardWith(
+    '服务清单（可编辑）',
+    '保存会整份替换 mcp.json（其它顶层键保留）并立刻重连；命令须在 main.mcp.allowedRunners 里；env / headers 的值不回显——留空沿用文件里的，填了就替换。',
+    [
+      make('datalist', { id: 'mcp-types' }, [make('option', { value: 'stdio' }), make('option', { value: 'http' })]),
+      make('div', {}, head),
+      make('div', { class: 'rowList' }, body),
+      make('div', { class: 'testRow' }, actions),
+    ],
+  );
 }
 
 /** 权限配置卡：每个已挂的 MCP 工具一行，选风险等级、勾免审。 */

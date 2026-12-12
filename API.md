@@ -87,6 +87,8 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `GET /pet-xiaobai/agent/history?after=&limit=` | 工具执行与审批记录（只回摘要；进程内最近 200 条，`after` 用上次的 `next`） |
 | `GET /pet-xiaobai/agent/mcp` | MCP 状态：每台 server 的连通状态 + 已挂工具与风险等级 |
 | `POST /pet-xiaobai/agent/mcp/reload` | 重读 `mcp.json` 重挂（先关旧子进程、摘旧工具，再按当前配置重连；回同一份快照） |
+| `GET /pet-xiaobai/agent/mcp/servers` | 读 `mcp.json` 的服务清单（`env`/`headers` 只回键名，值不回显；文件坏了带 `problem`） |
+| `PUT /pet-xiaobai/agent/mcp/servers` | 整份替换服务清单并重连（校验同加载口径 + 命令白名单；不合规整份拒绝、逐行回 `issues`；同名条目没带的 `env`/`headers`/`cwd` 沿用文件里的；现有文件解析失败要显式 `overwrite`） |
 | `GET /pet-xiaobai/assistant/channels` | 列出助理通道与服务能力（`loopback` / `feishu` / `webhook`），`pending` 里是配了一半的真 IM 通道（缺凭证/缺白名单，附缺什么） |
 | `POST /pet-xiaobai/assistant/webhook/{channelId}` | **IM 的 webhook 入站**：飞书事件订阅（挑战/事件体，可选加密）或通用 webhook（Bearer 密钥）；凭证在通道手里，不认进程令牌 |
 | `GET /pet-xiaobai/assistant/sessions` | 列出「外部会话 → 内部会话 / 宠物」的映射（`sessionId` 重启不变，`turns` 是已完成轮数） |

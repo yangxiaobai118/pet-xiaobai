@@ -427,6 +427,30 @@ test('MCP 权限与插件安装：界面接的是 P3/P4 的真端点', () => {
   assert.match(settingsScript, /allowedRunners/, '命令白名单在界面上说清楚');
 });
 
+test('MCP 服务清单表单：保存走新端点、密钥不回显、失败逐行标红（7.4.2 A）', () => {
+  assert.match(settingsScript, /function mcpServersCard/, '服务清单卡在脚本里渲染');
+  assert.equal(settingsScript.includes("'/agent/mcp/servers'"), true, '读写服务清单走新端点');
+  assert.match(settingsScript, /function loadMcpConfig/, '表单数据来自脱敏清单');
+  assert.match(settingsScript, /function saveMcpServers/, '保存动作独立成函数');
+  assert.match(settingsScript, /确认覆盖并保存/, '现有文件解析失败时要二次确认');
+  assert.match(settingsScript, /headerKeys/, 'headers 只回键名');
+  assert.match(settingsScript, /envKeys/, 'env 只回键名');
+
+  // 草稿只从脱敏字段生成：任何地方都不能把 server.headers 的值读进表单。
+  const draftFn = settingsScript.slice(
+    settingsScript.indexOf('function mcpDraftFrom'),
+    settingsScript.indexOf('function mcpRowHeaders'),
+  );
+  assert.doesNotMatch(draftFn, /server\.headers/, 'headers 的值不回显');
+
+  const saveFn = settingsScript.slice(
+    settingsScript.indexOf('function saveMcpServers'),
+    settingsScript.indexOf('function setMcpRow'),
+  );
+  assert.match(saveFn, /result\.issues/, '保存失败逐行标红');
+  assert.match(saveFn, /overwrite: true/, '需要覆盖时要显式带 overwrite');
+});
+
 test('启动卡：读 /app/autostart 并给开关（写系统启动项前先亮出命令）', () => {
   assert.match(settingsPage, /id="autostart-card"/);
   assert.match(settingsScript, /function renderAutostart/);

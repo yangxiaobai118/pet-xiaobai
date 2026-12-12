@@ -7,6 +7,9 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { createApprovalGate } from '../agent/approval-gate.ts';
 import type { AuditEntry } from '../agent/audit.ts';
@@ -275,5 +278,178 @@ describe('parseOrigin —— 入口来源标注', () => {
     assert.equal(parseOrigin('tool'), 'tool');
     assert.equal(parseOrigin('user'), undefined);
     assert.equal(parseOrigin(42), undefined);
+  });
+});
+
+describe('agent/mcp/servers —— 面板服务清单表单', () => {
+  /** 造一份带临时数据根与假白名单的路由依赖。 */
+  function formHarness(options: { runners?: string[]; existing?: string } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'mcp-form-'));
+    const file = join(dir, 'mcp.json');
+    if (options.existing !== undefined) writeFileSync(file, options.existing, 'utf8');
+    let reloads = 0;
+    const snapshot: McpSnapshot = { file, servers: [], tools: [] };
+    const deps = {
+      userRoot: dir,
+      plugins: { allowedRunners: () => options.runners ?? ['node', 'npx'] },
+      mcp: {
+        snapshot: (): McpSnapshot => snapshot,
+        reload: async (): Promise<McpSnapshot> => {
+          reloads += 1;
+          return snapshot;
+        },
+      },
+    } as unknown as PetRouteDeps;
+    const call = (method: string, body?: string) =>
+      handleAgentRoutes(deps, {
+        url: new URL('http://127.0.0.1/pet-xiaobai/agent/mcp/servers'),
+        rest: 'agent/mcp/servers',
+        method,
+        ...(body === undefined ? {} : { body }),
+      } as RouteInput);
+    return { dir, file, call, reloads: () => reloads };
+  }
+
+  test('GET 回脱敏视图：env / headers 只回键名，文件解析失败带 problem', async () => {
+    const existing = JSON.stringify({
+      servers: [
+        {
+          name: 'fs',
+          type: 'stdio',
+          command: 'npx',
+          args: ['-y', 'srv'],
+          env: { SECRET_TOKEN: 'must-not-leak' },
+        },
+        { name: 'remote', type: 'http', url: 'https://example.test/mcp', headers: { authorization: 'must-not-leak' } },
+      ],
+    });
+    const h = formHarness({ existing });
+    try {
+      const body = objOf(await h.call('GET'));
+      assert.equal(body.ok, true);
+      assert.equal(body.file, h.file);
+      assert.deepEqual(body.servers, [
+        { name: 'fs', type: 'stdio', command: 'npx', args: ['-y', 'srv'], envKeys: ['SECRET_TOKEN'] },
+        { name: 'remote', type: 'http', url: 'https://example.test/mcp', headerKeys: ['authorization'] },
+      ]);
+      assert.equal(JSON.stringify(body).includes('must-not-leak'), false, '密钥值绝不回显');
+
+      const broken = formHarness({ existing: '{oops' });
+      try {
+        const bad = objOf(await broken.call('GET'));
+        assert.deepEqual(bad.servers, []);
+        assert.match(String(bad.problem), /不是合法 JSON/);
+      } finally {
+        rmSync(broken.dir, { recursive: true, force: true });
+      }
+    } finally {
+      rmSync(h.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('PUT 写成功：整份替换 + 保留顶层键 + 同名条目沿用 env/headers + 自动重挂', async () => {
+    const existing = JSON.stringify({
+      note: '手写字段要保留',
+      servers: [
+        { name: 'fs', type: 'stdio', command: 'node', args: ['old.js'], env: { TOKEN: 'kept' } },
+        { name: 'remote', type: 'http', url: 'https://old.test', headers: { authorization: 'kept' } },
+      ],
+    });
+    const h = formHarness({ existing });
+    try {
+      const body = objOf(
+        await h.call(
+          'PUT',
+          JSON.stringify({
+            servers: [
+              { name: 'fs', type: 'stdio', command: 'npx', args: ['-y', 'srv'] },
+              { name: 'remote', type: 'http', url: 'https://new.test/mcp' },
+            ],
+          }),
+        ),
+      );
+      assert.equal(body.ok, true);
+      assert.equal(h.reloads(), 1, '写完必须重挂一次');
+      const written = JSON.parse(readFileSync(h.file, 'utf8')) as {
+        note: string;
+        servers: Array<Record<string, unknown>>;
+      };
+      assert.equal(written.note, '手写字段要保留');
+      assert.deepEqual(written.servers, [
+        { name: 'fs', type: 'stdio', command: 'npx', args: ['-y', 'srv'], env: { TOKEN: 'kept' } },
+        { name: 'remote', type: 'http', url: 'https://new.test/mcp', headers: { authorization: 'kept' } },
+      ]);
+    } finally {
+      rmSync(h.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('不合规整份拒绝：逐行 issues、不写盘、不重挂', async () => {
+    const h = formHarness();
+    try {
+      const body = objOf(
+        await h.call(
+          'PUT',
+          JSON.stringify({
+            servers: [
+              { name: 'Bad Name', type: 'stdio', command: 'npx' },
+              { name: 'fs', type: 'stdio', command: 'curl' },
+              { name: 'fs', type: 'http', url: 'not a url' },
+            ],
+          }),
+        ),
+      );
+      assert.equal(body.ok, false);
+      assert.equal(body.reason, 'bad-request');
+      const issues = body.issues as Array<{ index: number; message: string }>;
+      assert.deepEqual(
+        issues.map((issue) => issue.index),
+        [0, 1, 2],
+      );
+      assert.match(issues[0]!.message, /name/);
+      assert.match(issues[1]!.message, /allowedRunners/);
+      assert.match(issues[2]!.message, /url/);
+      assert.equal(existsSync(h.file), false, '校验不过不许写盘');
+      assert.equal(h.reloads(), 0, '没写盘就不重挂');
+    } finally {
+      rmSync(h.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('现有 mcp.json 解析失败：默认拒绝覆盖，显式 overwrite 才写', async () => {
+    const h = formHarness({ existing: '{oops' });
+    try {
+      const body = objOf(
+        await h.call('PUT', JSON.stringify({ servers: [{ name: 'fs', type: 'stdio', command: 'npx' }] })),
+      );
+      assert.equal(body.ok, false);
+      assert.equal(body.needOverwrite, true);
+      assert.match(String(body.message), /overwrite: true/);
+      assert.equal(readFileSync(h.file, 'utf8'), '{oops', '拒绝时必须原样不动');
+      assert.equal(h.reloads(), 0);
+
+      const covered = objOf(
+        await h.call(
+          'PUT',
+          JSON.stringify({ servers: [{ name: 'fs', type: 'stdio', command: 'npx' }], overwrite: true }),
+        ),
+      );
+      assert.equal(covered.ok, true);
+      assert.equal(h.reloads(), 1);
+      const written = JSON.parse(readFileSync(h.file, 'utf8')) as { servers: unknown[] };
+      assert.equal(written.servers.length, 1);
+    } finally {
+      rmSync(h.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('方法错 405、坏 JSON 400', async () => {
+    const h = formHarness();
+    try {
+      assert.equal(((await h.call('POST')) as { status: number }).status, 405);
+      assert.equal(((await h.call('PUT', '{oops')) as { status: number }).status, 400);
+    } finally {
+      rmSync(h.dir, { recursive: true, force: true });
+    }
   });
 });

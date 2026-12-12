@@ -736,6 +736,69 @@ paths:
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 
+  /pet-xiaobai/agent/mcp/servers:
+    get:
+      tags: [Action]
+      operationId: getMcpServerDefinitions
+      summary: 读 mcp.json 的服务清单（敏感值已脱敏）
+      description: |
+        面板「MCP → 服务清单」表单的数据源。只读文件，不重连、不改状态。
+
+        `env` / `headers` 的值**永不回显**：只给键名（`envKeys` / `headerKeys`），面板据此提示
+        「已有这些，保存时沿用」。文件不存在是空清单；文件坏了 / 清单不合规时 `servers` 为空且
+        `problem` 说明原因（保存前会要求二次确认覆盖）。
+      responses:
+        "200":
+          description: 脱敏后的清单。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpServersResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    put:
+      tags: [Action]
+      operationId: putMcpServers
+      summary: 整份替换 mcp.json 的服务清单并自动重连
+      description: |
+        面板「保存并重连」：先校验、再整份写 `<数据根>/mcp.json`、最后按新清单重挂；回执与
+        `GET /agent/mcp` 是同一份快照。
+
+        校验口径与加载期完全一致（`mcp-config.parseMcpConfig`），外加命令白名单
+        `main.mcp.allowedRunners`。**整份拒绝**：任何一行不合规都不写文件，回 `200` +
+        `{ "ok": false, "reason": "bad-request", "issues": [...] }`（`index` 与请求体下标对齐）。
+
+        表单不编辑 `env` / `headers` / `cwd`：同名条目没带这些字段时沿用文件里的旧值
+        （显式带 `{}` 才是清空），文件里其它顶层键保留。
+
+        现有 `mcp.json` 解析失败时默认拒绝覆盖（`needOverwrite: true`）；确认覆盖要在请求体里带
+        `overwrite: true`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpServersRequest"
+      responses:
+        "200":
+          description: |
+            保存并重连后的快照（与 `GET /agent/mcp` 同形）；校验失败时是 `FailureResponse`，
+            带逐行 `issues[]`，需要二次确认覆盖时另带 `needOverwrite: true`。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/McpSnapshotResponse"
+                  - $ref: "#/components/schemas/FailureResponse"
+        "400":
+          description: "请求体不是合法 JSON（`reason: invalid-json`）。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
   /pet-xiaobai/assistant/channels:
     get:
       tags: [Assistant]
@@ -5638,6 +5701,23 @@ components:
         message:
           type: string
           description: 人类可读的补充说明（可选）
+        issues:
+          type: array
+          description: |
+            逐行原因（面板表单校验失败时才有）；`index` 与请求体 `servers` 数组下标对齐，
+            面板据此标红对应行。
+          items:
+            type: object
+            required: [index, message]
+            properties:
+              index:
+                type: integer
+                minimum: 0
+              message:
+                type: string
+        needOverwrite:
+          type: boolean
+          description: 现有配置文件解析失败、需要调用方显式确认覆盖时为 `true`。
 
     AgentHistoryEntry:
       type: object
@@ -5765,6 +5845,100 @@ components:
           description: 当前已注册的 `mcp:*` 工具。
           items:
             $ref: "#/components/schemas/McpToolStatus"
+
+    McpServerDefinition:
+      type: object
+      required: [name, type]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [stdio, http]
+        command:
+          type: string
+          description: stdio 的可执行文件（已 trim）；保存时按 `main.mcp.allowedRunners` 校验。
+        args:
+          type: array
+          items:
+            type: string
+        url:
+          type: string
+          description: http 的地址。
+        envKeys:
+          type: array
+          description: stdio 的 env 键名（值永不回显；空对象不出现）。
+          items:
+            type: string
+        headerKeys:
+          type: array
+          description: http 的 headers 键名（值永不回显；空对象不出现）。
+          items:
+            type: string
+
+    McpServersResponse:
+      type: object
+      required: [ok, file, servers]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        file:
+          type: string
+          description: mcp.json 的绝对路径。
+        servers:
+          type: array
+          items:
+            $ref: "#/components/schemas/McpServerDefinition"
+        problem:
+          type: string
+          description: 非空表示文件现在读不出来（不是合法 JSON / 清单不合规）；此时 `servers` 为空。
+
+    McpServerInput:
+      type: object
+      required: [name, type]
+      properties:
+        name:
+          type: string
+          description: 只允许小写字母、数字、`_` 与 `-`（1–32 位），且不许重复。
+        type:
+          type: string
+          enum: [stdio, http]
+        command:
+          type: string
+          description: stdio 必填；须在 `main.mcp.allowedRunners` 里（裸命令名，或整条出现在名单里的路径）。
+        args:
+          type: array
+          items:
+            type: string
+        url:
+          type: string
+          description: http 必填（http/https）。
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+          description: http 可选；不带则沿用同名旧条目的 headers，带 `{}` 清空。
+        env:
+          type: object
+          additionalProperties:
+            type: string
+          description: stdio 可选；不带则沿用同名旧条目的 env，带 `{}` 清空。
+        cwd:
+          type: string
+          description: stdio 可选；不带则沿用同名旧条目的 cwd。
+
+    McpServersRequest:
+      type: object
+      required: [servers]
+      properties:
+        servers:
+          type: array
+          items:
+            $ref: "#/components/schemas/McpServerInput"
+        overwrite:
+          type: boolean
+          description: 现有 `mcp.json` 解析失败时，必须显式带 `true` 才允许整份覆盖。
 
     ErrorResponse:
       type: object
