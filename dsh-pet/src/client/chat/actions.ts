@@ -125,10 +125,18 @@ export function createSendActions(ports: ActionPorts): {
           );
           if (ports.generation.current !== myGen) return;
           if (!result.ok) {
-            ports.patch({ draft: text, pendingUser: undefined });
+            // 失败：文字与图都放回输入框（重试就是再点一次发送）
+            ports.patch({ draft: text, attachment, pendingUser: undefined });
             ports.fail(result.message);
             return;
           }
+          // 成功：这一句马上会从历史读回来，待发气泡必须撤掉——留着就会与历史里的那条重复显示
+          ports.patch({
+            pendingUser: undefined,
+            streamText: '',
+            streamTool: undefined,
+            runningRunId: undefined,
+          });
           await ports.reload(data.petId);
           return;
         }
