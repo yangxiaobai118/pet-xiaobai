@@ -22,6 +22,8 @@ const tab = process.env.SETTINGS_SHOT_TAB ?? 'config';
 const entry = process.env.SETTINGS_SHOT_ENTRY ?? '';
 /** 可选：切完分区/条目后再点一次「文字等于它」的按钮（验证弹窗这类交互态）。 */
 const click = process.env.SETTINGS_SHOT_CLICK ?? '';
+/** 第二次点击（第一步打开了确认框时用：先点「删除」，再点「确认删除」）。 */
+const click2 = process.env.SETTINGS_SHOT_CLICK2 ?? '';
 /** 每个分区最多拍几屏（再多也没人看，反而拖慢迭代）。 */
 const MAX_PAGES = Number(process.env.SETTINGS_SHOT_PAGES ?? '3');
 /** 视口高：够一屏内容，又不至于让离屏表面过大。 */
@@ -80,7 +82,16 @@ app
         if (click) {
           const target = Array.prototype.find.call(
             document.querySelectorAll('button'),
-            (node) => node.textContent === click,
+            (node) => node.textContent === click || node.getAttribute('aria-label') === click,
+          );
+          if (target) target.click();
+          await new Promise((resolve) => setTimeout(resolve, 900));
+        }
+        const click2 = ${JSON.stringify(click2)};
+        if (click2) {
+          const target = Array.prototype.find.call(
+            document.querySelectorAll('button'),
+            (node) => node.textContent === click2 || node.getAttribute('aria-label') === click2,
           );
           if (target) target.click();
           await new Promise((resolve) => setTimeout(resolve, 900));

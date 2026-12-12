@@ -17,6 +17,8 @@
  *   node scripts/dev/settings-shot.mjs --tab plugins --seed-plugin  # 装一个代码插件并启用（看运行时状态）
  *   node scripts/dev/settings-shot.mjs --tab mcp --seed-mcp  # 预置 mcp.json 两台服务（看服务清单表单）
  *   node scripts/dev/settings-shot.mjs --tab assistant --seed-assistant  # 预置通道密钥文件（看通道配置表单）
+ *   node scripts/dev/settings-shot.mjs --tab assistant --seed-assistant --click 删除 --click2 确认删除
+ *       # 两步点击：先点行内「删除」，再点确认框的「确认删除」（验证删除真的写回去了）
  *
  * 退出码：0 = 拍到图；非 0 = 起不来/拍失败（错误会打印独立模式的日志尾巴）。
  * @module pet-xiaobai/scripts/dev/settings-shot
@@ -42,6 +44,7 @@ function parseArgs(argv) {
     seedAssistant: false,
     entry: '',
     click: '',
+    click2: '',
   };
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i];
@@ -67,6 +70,9 @@ function parseArgs(argv) {
       i += 1;
     } else if (key === '--click' && value !== undefined) {
       options.click = value;
+      i += 1;
+    } else if (key === '--click2' && value !== undefined) {
+      options.click2 = value;
       i += 1;
     } else if (key === '--width' && value !== undefined) {
       options.width = Number(value);
@@ -336,6 +342,7 @@ try {
     SETTINGS_SHOT_TAB: options.tab,
     SETTINGS_SHOT_ENTRY: options.entry,
     SETTINGS_SHOT_CLICK: options.click,
+    SETTINGS_SHOT_CLICK2: options.click2,
   });
   console.log(`已拍：${options.out}（tab=${options.tab}，宽 ${String(options.width)}）`);
   console.log(summary);

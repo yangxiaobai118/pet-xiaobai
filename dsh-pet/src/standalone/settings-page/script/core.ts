@@ -86,6 +86,80 @@ function make(tag, props, kids) {
   return node;
 }
 
+/** 眼睛图标（两个 SVG 都在按钮里，靠 CSS 按 data-visible 切显示）。
+ * 用 createElementNS 画而不是字符串拼 HTML：面板脚本不允许往 DOM 里塞 HTML（settings.test.ts 钉着）。 */
+function eyeSvg(slash) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', slash ? 'eyeSlash' : 'eyeIcon');
+  const outline = document.createElementNS(NS, 'path');
+  outline.setAttribute('d', 'M1.8 12S5.6 5.2 12 5.2 22.2 12 22.2 12 18.4 18.8 12 18.8 1.8 12 1.8 12Z');
+  outline.setAttribute('fill', 'none');
+  outline.setAttribute('stroke', 'currentColor');
+  outline.setAttribute('stroke-width', '1.6');
+  const pupil = document.createElementNS(NS, 'circle');
+  pupil.setAttribute('cx', '12');
+  pupil.setAttribute('cy', '12');
+  pupil.setAttribute('r', '3.1');
+  pupil.setAttribute('fill', 'none');
+  pupil.setAttribute('stroke', 'currentColor');
+  pupil.setAttribute('stroke-width', '1.6');
+  svg.append(outline, pupil);
+  if (!slash) return svg;
+  const line = document.createElementNS(NS, 'path');
+  line.setAttribute('d', 'M4 20 20 4');
+  line.setAttribute('fill', 'none');
+  line.setAttribute('stroke', 'currentColor');
+  line.setAttribute('stroke-width', '1.6');
+  svg.append(line);
+  return svg;
+}
+
+function paintKeyEye(button) {
+  if (!button || button.firstElementChild) return;
+  button.append(eyeSvg(false), eyeSvg(true));
+}
+
+/** 让密码框可以点眼睛显示 / 隐藏（只作用于正在输入的值；已保存的密钥不回显）。 */
+function bindKeyEye(input, button) {
+  if (!input || !button) return;
+  paintKeyEye(button);
+  button.addEventListener('click', () => {
+    const show = input.type !== 'text';
+    input.type = show ? 'text' : 'password';
+    button.dataset.visible = show ? 'true' : 'false';
+    button.setAttribute('aria-pressed', show ? 'true' : 'false');
+    button.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+    if (show && typeof input.focus === 'function') input.focus();
+  });
+}
+
+/** 把 HTML 里已有的密码框与眼睛按钮接起来。 */
+function mountKeyEye(inputId, buttonId) {
+  const input = byId(inputId);
+  const button = byId(buttonId);
+  if (input && button) bindKeyEye(input, button);
+}
+
+/** 收起一个密码框（保存 / 清空之后调用，别把明文留在页面上）。 */
+function hideKeyField(inputId, buttonId) {
+  const input = byId(inputId);
+  const button = byId(buttonId);
+  if (input) input.type = 'password';
+  if (!button) return;
+  button.dataset.visible = 'false';
+  button.setAttribute('aria-pressed', 'false');
+  button.setAttribute('aria-label', '显示密码');
+}
+
+/** 输入框 + 眼睛按钮成一行（动态生成的密码框用）。 */
+function keyField(input, button) {
+  bindKeyEye(input, button);
+  return make('span', { class: 'keyField' }, [input, button]);
+}
+
 function setStatus(node, text, kind) {
   if (!node) return;
   node.textContent = text;

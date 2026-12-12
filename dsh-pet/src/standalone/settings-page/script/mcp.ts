@@ -18,6 +18,8 @@ const mcpView = {
   saving: false,
   overwrite: false,
   draft: null,
+  /** 文件里现有的 server 名（删除这些条目要立刻写回并重连，而不是只改草稿）。 */
+  savedNames: null,
   signature: '',
   dirty: false,
   issues: {},
@@ -111,7 +113,7 @@ async function loadMcpConfig() {
 }
 
 /** 保存清单（整份替换 + 自动重连）。服务端不合规时把 issues 按行标红；需要覆盖时多给一个按钮。 */
-async function saveMcpServers(overwrite) {
+async function saveMcpServers(overwrite, successNote) {
   if (mcpView.saving) return;
   const collected = mcpDraftBody();
   const localIssues = Object.keys(collected.issues);
@@ -150,13 +152,15 @@ async function saveMcpServers(overwrite) {
       mcpView.overwrite = false;
       mcpView.dirty = false;
       mcpView.at = Date.now();
-      mcpView.note = '已保存并重连。';
+      mcpView.note = successNote || '已保存并重连。';
       mcpView.noteBad = false;
       // 重新拉一次脱敏清单：草稿回到「文件里是什么」，headers 输入框清空（不回显刚保存的值）。
       const saved = await loadMcpConfig();
       if (saved) {
         mcpView.draft = mcpDraftFrom(saved);
         mcpView.signature = JSON.stringify(saved);
+        const savedServers = Array.isArray(saved.servers) ? saved.servers : [];
+        mcpView.savedNames = new Set(savedServers.map((one) => String(one.name || '')));
       }
     }
   } catch (error) {
@@ -196,12 +200,44 @@ function addMcpRow() {
   renderMcp();
 }
 
-/** 删一行。 */
-function removeMcpRow(index) {
-  if (!Array.isArray(mcpView.draft)) return;
-  mcpView.draft.splice(index, 1);
+/**
+ * 删一行。
+ *
+ * 草稿里新加的那台直接移除；**文件里已有的那台要立刻写回并重连**——只从草稿里划掉、
+ * 等用户再点保存，看起来就像「删了没删掉」。保存失败时保留「已移除」的草稿并把原因写出来。
+ */
+async function removeMcpRow(index) {
+  const rows = mcpView.draft;
+  if (!Array.isArray(rows)) return;
+  const row = rows[index];
+  if (!row) return;
+  const name = String(row.name || '');
+  const saved = name !== '' && mcpView.savedNames !== null && mcpView.savedNames.has(name);
+  if (saved) {
+    const ok = await confirmDialog({
+      title: '删除服务「' + name + '」？',
+      text: '会立即写回 mcp.json 并重连：它的工具会从注册表里摘掉，正在等审批的那一轮会按失败收尾。',
+      confirmLabel: '确认删除',
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  rows.splice(index, 1);
   mcpView.dirty = true;
   mcpView.issues = {};
+  if (saved) {
+    mcpView.note = '已删除「' + name + '」，正在保存并重连…';
+    renderMcp();
+    await saveMcpServers(false, '已删除「' + name + '」并重连。');
+    // 没写成功（网络 / 别的行不合规）：把这条放回草稿——文件里还在，界面不能显示成已删除。
+    if (mcpView.noteBad) {
+      rows.splice(index, 0, row);
+      mcpView.dirty = true;
+      renderMcp();
+    }
+    return;
+  }
+  mcpView.note = '已从草稿移除；点「保存并重连」后生效。';
   renderMcp();
 }
 
@@ -265,6 +301,8 @@ function renderMcp() {
       mcpView.signature = signature;
       mcpView.issues = {};
       mcpView.overwrite = false;
+      const savedServers = Array.isArray(config.servers) ? config.servers : [];
+      mcpView.savedNames = new Set(savedServers.map((one) => String(one.name || '')));
     }
   }
 
@@ -445,11 +483,11 @@ function mcpServersCard() {
         }
         if (hints.length > 0) fields.push(make('p', { class: 'fieldHint', text: hints.join(' ') }));
         if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
-        return make('div', { class: 'rowItem' }, [
+        return make('div', { class: 'rowItem tall' }, [
           make('span', { class: 'rowIcon', text: '✎' }),
           make('div', { class: 'rowMain' }, fields),
           make('span', { class: 'rowActions' }, [
-            make('button', { class: 'btn ghost', type: 'button', text: '删除', onclick: () => removeMcpRow(index) }),
+            make('button', { class: 'btn ghost', type: 'button', text: '删除', onclick: () => void removeMcpRow(index) }),
           ]),
         ]);
       });

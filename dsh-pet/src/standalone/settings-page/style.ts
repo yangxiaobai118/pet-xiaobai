@@ -125,6 +125,15 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 .comboToggle:disabled{opacity:.45;cursor:not-allowed}
 .keyActions{display:flex;justify-content:flex-end;margin-top:8px}
 .keyActions .btn{height:26px;padding:0 10px;font-size:12px}
+/* 密码框 + 眼睛：只做「显示/隐藏正在输入的值」，已保存的密钥仍不回显。 */
+.keyField{position:relative;display:block}
+.keyField input{padding-right:44px}
+.keyEye{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:var(--dsw-radius-xs);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer}
+.keyEye:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.keyEye svg{width:18px;height:18px}
+.keyEye .eyeSlash{display:none}
+.keyEye[data-visible=true] .eyeIcon{display:none}
+.keyEye[data-visible=true] .eyeSlash{display:block}
 .avatarRow{display:flex;align-items:center;gap:12px;margin:0 0 14px}
 .avatarImg{flex:none;width:56px;height:56px;border-radius:var(--dsw-radius-md);border:1px solid var(--dsw-alias-border-l2);object-fit:cover;background:var(--dsw-alias-bg-layer-1)}
 .avatarBox{display:flex;flex-direction:column;gap:6px;min-width:0;align-items:flex-start}
@@ -184,6 +193,9 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 .rowList{display:flex;flex-direction:column;margin-top:4px}
 .rowItem{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--dsw-alias-border-l1)}
 .rowItem:first-child{border-top:0}
+/* 一条配置里字段很多（MCP 服务 / 助理通道）时，图标与删除按钮贴顶，别飘在半中间。 */
+.rowItem.tall{align-items:flex-start}
+.rowItem.tall .rowIcon{margin-top:2px}
 .rowIcon{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:10px;background:var(--dsw-static-neutral-bluish-75);color:var(--dsw-alias-label-secondary);font-size:14px}
 .rowMain{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .rowTitle{font-size:13px;font-weight:500;color:var(--dsw-alias-label-primary)}

@@ -608,6 +608,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 | --- | --- |
 | A：MCP 服务清单（`60b2898`） | `GET\|PUT /agent/mcp/servers`：GET 回脱敏视图（`env`/`headers` 只给键名），PUT 整份替换 + 校验（复用 `parseMcpConfig` + `main.mcp.allowedRunners`，失败逐条 `issues`、文件坏了要 `overwrite:true`）后**自动重连**；MCP 分区「服务清单」卡（增删改、失败逐行标红、需要覆盖时二次确认）；`--seed-mcp` 截图；单测 9 条 |
 | B：助理通道配置 | `<数据根>/assistant-channels.json` 走受控私密文件（`host/private-file`：0600 / 仅当前 SID + 原子替换；顺手把这段从 `standalone/ai-storage` 抽出来共用）；`GET\|PUT /assistant/channels` + `POST /assistant/channels/reload`；`planChannels(env, file)` 环境变量优先、`enabled:false` 不注册也不 pending；`surface.applyChannels` 热替换（注销旧的再注册新的，回环通道不动）；助理分区「通道配置」卡（密钥留空 = 保持、被 env 覆盖的字段只读、保存失败逐行标红、文件坏了二次确认、密钥只回 `has*`）；`--seed-assistant` 截图；单测 16 条 |
+| 面板细节（密钥眼睛 + 删除即生效） | 密钥框右侧加眼睛（`keyEye`，SVG 由 `createElementNS` 画，**不用 innerHTML**）：只切换「正在输入的那串」的掩码/明文，**保存后自动收回掩码**，已保存的密钥仍然不回显；MCP 服务与助理通道里**删掉已保存的条目**改成「确认 → 立刻写回整份并重连/重装配」（新加的那条仍只改草稿并提示点保存）；长表单行改 `rowItem tall` 贴顶，删除按钮落在配置末尾而不是半中间；截图工具加 `--click2` 验两步确认流 |
 
 验证：`bash docs/audit/gate.sh` 11 项全绿；独立模式真起服务实测 22 项（无令牌 PUT 被拒 / 保存后 webhook 立刻注册 / 响应不含密钥值 / 文件确有密钥且 ACL 只剩当前用户一条 `(F)`、无继承项与 Everyone / 不合规整份拒绝且文件原样不动 / `reload` 后停用的通道真的注销）。
 
@@ -725,7 +726,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
   别把它当成 `pets[].id`——同一个 `pets[].id` 可以在不同条目里各有一只。
 - **`pet-packs/` 与 `pet-trash/` 都在数据根下**：删包、清回收目录由用户自己用文件管理器做（故意没有端点），
   这也是「导入只认这个目录」的代价与好处——路径面小到能一眼看全。
-- **设置页截图工具的三个新参数**（`--seed-pack` / `--entry` / `--click`）：`shots/` 只被 `.gitignore` 忽略，
+- **设置页截图工具的四个新参数**（`--seed-pack` / `--entry` / `--click` / `--click2`）：`shots/` 只被 `.gitignore` 忽略，
   **`prettier --check .` 仍会扫到它**（门禁真撞过一次），别往里写脚本中间产物。
 - `pnpm run test:scripts` 的 Windows `EPERM` flake 仍在（见 6.3），撞上就单跑一次。
 - **Electron 离屏截图的三个坑**（`scripts/dev/settings-shot*.mjs`，都已在代码里处理）：

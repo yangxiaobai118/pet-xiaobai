@@ -74,6 +74,8 @@ async function sendAssistantPing() {
 /** 通道配置草稿：密钥输入框永远从空开始（服务端只回 has*，值不回显）。 */
 const assistantChannelView = {
   draft: null,
+  /** 服务端文件里现有的通道 id（删除这些条目要立刻写回文件，而不是只改草稿）。 */
+  savedIds: null,
   signature: null,
   dirty: false,
   issues: {},
@@ -208,17 +210,47 @@ function addAssistantChannel(type) {
   renderAssistant();
 }
 
-/** 删一条通道。 */
-function removeAssistantChannel(index) {
+/**
+ * 删一条通道。
+ *
+ * 草稿里新加的那条直接移除即可；**文件里已有的那条要立刻写回并重新装配**——只从草稿里划掉、
+ * 等用户再点保存，看起来就像「删了没删掉」。保存失败时保留「已移除」的草稿并把原因写出来。
+ */
+async function removeAssistantChannel(index) {
   if (!Array.isArray(assistantChannelView.draft)) return;
+  const row = assistantChannelView.draft[index];
+  if (!row) return;
+  const saved = assistantChannelView.savedIds !== null && assistantChannelView.savedIds.has(row.id);
+  if (saved) {
+    const ok = await confirmDialog({
+      title: '删除通道「' + row.id + '」？',
+      text: '会立即写回 assistant-channels.json 并重新装配：这条通道马上停止接收消息（本机回环通道不受影响）。',
+      confirmLabel: '确认删除',
+      danger: true,
+    });
+    if (!ok) return;
+  }
   assistantChannelView.draft.splice(index, 1);
   assistantChannelView.dirty = true;
   assistantChannelView.issues = {};
+  if (saved) {
+    assistantChannelView.note = '已删除「' + row.id + '」，正在保存并重新装配…';
+    renderAssistant();
+    await saveAssistantChannels(false, '已删除「' + row.id + '」并重新装配。');
+    // 没写成功（网络 / 别的行不合规）：把这条放回草稿——文件里还在，界面不能显示成已删除。
+    if (assistantChannelView.noteBad) {
+      assistantChannelView.draft.splice(index, 0, row);
+      assistantChannelView.dirty = true;
+      renderAssistant();
+    }
+    return;
+  }
+  assistantChannelView.note = '已从草稿移除；点「保存通道配置」后生效。';
   renderAssistant();
 }
 
 /** 保存通道配置（整份替换 + 重新装配）。失败时逐条标红；需要覆盖时给二次确认按钮。 */
-async function saveAssistantChannels(overwrite) {
+async function saveAssistantChannels(overwrite, successNote) {
   if (assistantChannelView.saving) return;
   assistantChannelView.saving = true;
   assistantChannelView.note = '';
@@ -246,8 +278,10 @@ async function saveAssistantChannels(overwrite) {
       overview = Object.assign({}, overview || {}, { channels: result });
       assistantChannelView.dirty = false;
       assistantChannelView.overwrite = false;
-      assistantChannelView.note = '已保存并重新装配通道。';
+      assistantChannelView.note = successNote || '已保存并重新装配通道。';
       assistantChannelView.noteBad = false;
+      const savedChannels = result.config && Array.isArray(result.config.channels) ? result.config.channels : [];
+      assistantChannelView.savedIds = new Set(savedChannels.map((one) => String(one.id || '')));
     }
   } catch (error) {
     assistantChannelView.note = error && error.message ? error.message : String(error);
@@ -291,6 +325,10 @@ function assistantChannelField(row, index, overridden, field, label, options) {
     disabled: isOverridden,
     oninput: (event) => setAssistantChannelRow(index, field, event.target.value),
   });
+  // 密钥类字段给一个眼睛：只切换「正在输入」的值，服务端保存的值仍然不回显。
+  const control = flags.password
+    ? keyField(input, make('button', { class: 'keyEye', type: 'button', 'aria-label': '显示密码', 'aria-pressed': 'false' }))
+    : input;
   const hints = [];
   if (isOverridden) {
     hints.push('被环境变量 ' + assistantChannelEnvName(row.type, field) + ' 覆盖（这里只读）');
@@ -301,7 +339,7 @@ function assistantChannelField(row, index, overridden, field, label, options) {
   }
   return make('div', { class: 'field' }, [
     make('label', { for: id, text: label }),
-    input,
+    control,
     hints.length > 0 ? make('p', { class: 'fieldHint', text: hints.join(' ') }) : null,
   ]);
 }
@@ -383,7 +421,7 @@ function assistantChannelConfigCard(config) {
           }));
         }
         if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
-        return make('div', { class: 'rowItem' }, [
+        return make('div', { class: 'rowItem tall' }, [
           make('span', { class: 'rowIcon', text: '⇄' }),
           make('div', { class: 'rowMain' }, [
             make('span', {
@@ -398,7 +436,7 @@ function assistantChannelConfigCard(config) {
             }),
           ].concat(fields)),
           make('span', { class: 'rowActions' }, [
-            make('button', { class: 'btn ghost', type: 'button', text: '删除', onclick: () => removeAssistantChannel(index) }),
+            make('button', { class: 'btn ghost', type: 'button', text: '删除', onclick: () => void removeAssistantChannel(index) }),
           ]),
         ]);
       });
@@ -481,6 +519,8 @@ function renderAssistant() {
       assistantChannelView.signature = signature;
       assistantChannelView.issues = {};
       assistantChannelView.overwrite = false;
+      const savedChannels = Array.isArray(channelConfig.channels) ? channelConfig.channels : [];
+      assistantChannelView.savedIds = new Set(savedChannels.map((one) => String(one.id || '')));
     }
   }
 

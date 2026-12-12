@@ -18,6 +18,8 @@ type FakeElement = {
   hidden: boolean;
   textContent: string;
   dataset: Record<string, string>;
+  /** 密码框的掩码状态（眼睛切换的就是它）。 */
+  type: string;
   children: unknown[];
   listeners: Record<string, (event?: unknown) => Promise<void> | void>;
   addEventListener: (name: string, fn: (event?: unknown) => Promise<void> | void) => void;
@@ -93,6 +95,7 @@ async function setupPage(): Promise<Page> {
         disabled: false,
         hidden: false,
         textContent: '',
+        type: '',
         dataset: {},
         children: [],
         listeners: {},
@@ -479,6 +482,48 @@ test('助理通道配置：写受控密钥文件、密钥不回显、被 env 覆
   );
   assert.match(bodyFn, /secret === '' \? \{\} : \{ inboundSecret: secret \}/, '留空 = 保持');
   assert.match(bodyFn, /token === '' \? \{\} : \{ verificationToken: token \}/, '留空 = 保持');
+});
+
+test('密钥框眼睛：点击在掩码/明文之间切换，保存后收回掩码', async () => {
+  // 三个静态密钥框都带眼睛按钮（按钮本身无文本，图标由脚本画）。
+  for (const id of ['apiKey', 'deepseekApiKey', 'azureSpeechKey']) {
+    assert.match(settingsPage, new RegExp('id="' + id + '-eye"'), id + ' 有眼睛按钮');
+    assert.match(settingsPage, new RegExp('<span class="keyField"><input id="' + id + '"'), id + ' 包在 keyField 里');
+  }
+  assert.equal((settingsPage.match(/class="keyEye"/g) ?? []).length, 3, '正好三个眼睛');
+
+  const page = await setupPage();
+  const input = page.element('apiKey');
+  const eye = page.element('apiKey-eye');
+  eye.listeners.click();
+  assert.equal(input.type, 'text', '点一下显示明文');
+  assert.equal(eye.dataset.visible, 'true');
+  eye.listeners.click();
+  assert.equal(input.type, 'password', '再点回到掩码');
+  assert.equal(eye.dataset.visible, 'false');
+
+  // 保存后：值清空 + 掩码收回（明文不该留在页面上）
+  input.type = 'text';
+  page.element('apiKey').value = 'typed-key';
+  await page.element('settings').listeners.submit({ preventDefault() {} });
+  assert.equal(input.type, 'password', '保存后收回掩码');
+  assert.equal(input.value, '');
+});
+
+test('新增的配置条目能删掉：先确认，再立刻写回（MCP / 助理通道）', () => {
+  for (const fn of ['removeAssistantChannel', 'removeMcpRow']) {
+    const at = settingsScript.indexOf('async function ' + fn);
+    assert.ok(at >= 0, fn + ' 是异步的（要等确认框）');
+    const body = settingsScript.slice(at, at + 1600);
+    assert.match(body, /confirmDialog\(/, fn + ' 删除已保存的条目要确认');
+    assert.match(body, /saveAssistantChannels|saveMcpServers/, fn + ' 删除后立刻写回并重新装配');
+    assert.match(body, /已从草稿移除/, fn + ' 新加的那条只改草稿，提示点保存');
+  }
+  assert.match(settingsScript, /class: 'rowItem tall'/, '长表单的行贴顶：删除按钮在配置后边而不是半中间');
+  assert.match(settingsScript, /function saveAssistantChannels\(overwrite, successNote\)/);
+  assert.match(settingsScript, /function saveMcpServers\(overwrite, successNote\)/);
+  assert.match(settingsScript, /function keyField\(input, button\)/, '动态密钥框复用同一个眼睛');
+  assert.match(settingsScript, /flags\.password\s*\?\s*keyField\(/, '助理通道的密钥框也带眼睛');
 });
 
 test('启动卡：读 /app/autostart 并给开关（写系统启动项前先亮出命令）', () => {

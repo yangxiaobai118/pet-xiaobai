@@ -319,6 +319,10 @@ function wireSave(form, save, status) {
     byId('apiKey').value = '';
     byId('deepseekApiKey').value = '';
     byId('azureSpeechKey').value = '';
+    // 保存完把三个密码框收回掩码状态：明文不该留在页面上（截图 / 投屏都会带上）。
+    hideKeyField('apiKey', 'apiKey-eye');
+    hideKeyField('deepseekApiKey', 'deepseekApiKey-eye');
+    hideKeyField('azureSpeechKey', 'azureSpeechKey-eye');
     try {
       populateAi(await aiRequest('POST', input));
       setStatus(status, '已保存模型设置。', 'ok');
@@ -333,6 +337,10 @@ function wireSave(form, save, status) {
 function wireAiPanel() {
   wireModelPicker();
   const status = byId('status');
+  // 三个密钥框的眼睛：只切换正在输入的那串字符的可见性，已保存的密钥仍然不回显。
+  mountKeyEye('apiKey', 'apiKey-eye');
+  mountKeyEye('deepseekApiKey', 'deepseekApiKey-eye');
+  mountKeyEye('azureSpeechKey', 'azureSpeechKey-eye');
   wireKeyDelete(status);
   wireDeepseekKeyDelete(status);
   wireAzureKeyDelete(status);
