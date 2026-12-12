@@ -73,6 +73,8 @@ const CALLBACK_TOKEN = process.env.DSH_PET_CALLBACK_TOKEN;
 app.setName('pet-xiaobai-electron-helper');
 // Windows 任务栏分组：不设 AppUserModelID 时窗口归到 electron.exe 名下，任务栏按钮意外出现就显示
 // Electron 默认图标。必须在 ready 之前调用；独立应用与 DSH 内 helper 用不同 ID，避免被合成一组。
+// AUMID 保持 `com.dsh.pet.app`：Win11 对「没有开始菜单快捷方式、AUMID 又未注册」的通知很挑，
+// 换成可读字符串实测反而不弹了；那行标题就先按 Windows 的规矩留着。
 if (process.platform === 'win32') {
   app.setAppUserModelId(APP_MODE ? 'com.dsh.pet.app' : 'com.dsh.pet.helper');
 }

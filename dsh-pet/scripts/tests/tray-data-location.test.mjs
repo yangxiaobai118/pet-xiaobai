@@ -19,7 +19,7 @@ const { createTray } = require('../../runtime/electron-helper/main/tray.js');
 const nativeImage = {
   createFromPath: () => ({
     isEmpty: () => false,
-    resize: () => ({ setTemplateImage() {} }),
+    resize: (size) => ({ resizedTo: size, setTemplateImage() {} }),
   }),
 };
 
@@ -181,6 +181,8 @@ test('切换提示：新实例起来后弹一次气泡并删掉提示文件', as
     await h.tray.start();
     assert.equal(h.balloons.length, 1);
     assert.match(h.balloons[0].content, /程序目录/);
+    // 气泡图标走 64×64，别拿 16×16 的托盘图去放大（用户看到的就是模糊）。
+    assert.deepEqual(h.balloons[0].icon.resizedTo, { width: 64, height: 64 });
     assert.equal(existsSync(join(h.product, '.switch-notice')), false, '只提示一次');
   } finally {
     h.cleanup();

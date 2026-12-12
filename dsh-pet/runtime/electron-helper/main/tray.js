@@ -120,7 +120,9 @@ function createTray({
   function showBalloon(title, content) {
     if (!tray) return;
     try {
-      if (typeof tray.displayBalloon === 'function') tray.displayBalloon({ title, content });
+      if (typeof tray.displayBalloon !== 'function') return;
+      const icon = balloonIcon();
+      tray.displayBalloon(icon === undefined ? { title, content } : { title, content, icon });
     } catch (e) {
       console.error('[dsh-pet-desktop-helper] tray balloon failed:', String(e && e.message ? e.message : e));
     }
@@ -161,6 +163,19 @@ function createTray({
     img = img.resize({ width: 16, height: 16 });
     if (platform.templateImage) img.setTemplateImage(true);
     return img;
+  }
+
+  /**
+   * 气泡图标：单独给一张 64×64。
+   *
+   * 托盘图是 16×16（Windows 通知区就那么大），系统会把它放大到气泡里，糊成一块；
+   * 素材本身是 256×256，直接缩到 64 给通知用，清晰度才够。
+   */
+  function balloonIcon() {
+    const file = path.join(helperDir, '..', '..', 'assets', 'logo.png');
+    const img = nativeImage.createFromPath(file);
+    if (img.isEmpty()) return undefined;
+    return img.resize({ width: 64, height: 64 });
   }
 
   /**
