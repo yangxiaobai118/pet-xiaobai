@@ -605,10 +605,34 @@ export const PANEL_CSS = `
   background: var(--dsw-alias-bg-l3);
 }
 
+/* 多图：横向一排缩略图，每张右上角可移除；超过一行时换行 */
+.pet-chat-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: ${px(SIZE.gap)};
+}
+
 .pet-chat-preview {
+  position: relative;
   display: flex;
   align-items: center;
   gap: ${px(SIZE.gap)};
+}
+
+.pet-chat-preview-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
 }
 
 .pet-chat-preview-img {

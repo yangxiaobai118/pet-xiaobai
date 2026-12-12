@@ -67,7 +67,7 @@ function stateOf(overrides: Partial<ChatPanelState> = {}): ChatPanelState {
     petId: 'main',
     messages: [],
     draft: '',
-    attachment: undefined,
+    attachments: [],
     busy: false,
     loading: false,
     error: '',
@@ -414,5 +414,46 @@ describe('停止中：按钮置灰但仍显示停止图标', () => {
     assert.ok(btn !== undefined, '停止中要有独立状态类');
     assert.equal(btn?.props.disabled, true, '停止中不该再响应（连点会重复发取消请求）');
     assert.equal(btn?.props['aria-label'], '正在停止…');
+  });
+});
+
+describe('多图：缩略图列表 + 逐张移除', () => {
+  /** 一张假图。 */
+  const img = (w: number) => ({
+    mediaType: 'image/png',
+    base64: 'AAAA',
+    bytes: 4,
+    width: w,
+    height: w,
+    resized: false,
+    previewUrl: 'data:image/png;base64,AA',
+  });
+
+  test('两张图 → 两个缩略图，各带移除按钮，点第 2 个移除 index=1', () => {
+    const removed: number[] = [];
+    const node = composerNode(
+      h,
+      t,
+      stateOf({
+        attachments: [img(10), img(20)] as never,
+        removeAttachment: (index: number) => removed.push(index),
+      }),
+    );
+    const wraps: Node[] = [];
+    walk(node, (one) => {
+      if (one.props.className === 'pet-chat-preview') wraps.push(one);
+    });
+    assert.equal(wraps.length, 2, '每张图一个缩略图');
+    const removes: Node[] = [];
+    walk(node, (one) => {
+      if (one.props.className === 'pet-chat-preview-remove') removes.push(one);
+    });
+    assert.equal(removes.length, 2);
+    (removes[1]?.props.onClick as () => void)();
+    assert.deepEqual(removed, [1]);
+  });
+
+  test('没有图 → 不渲染缩略图容器', () => {
+    assert.equal(byClass(composerNode(h, t, stateOf()), 'pet-chat-previews'), undefined);
   });
 });

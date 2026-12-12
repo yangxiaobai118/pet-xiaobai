@@ -63,4 +63,5 @@ export const de: Record<Key, string> = {
   composerStop: 'Stoppen',
   queueHint: '{n} in Warteschlange · Strg/Cmd+Enter zum Senden',
   composerStopping: 'Wird gestoppt…',
+  removeImage: 'Bild entfernen',
 };

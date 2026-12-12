@@ -32,7 +32,7 @@ const INITIAL: PanelData = {
   petId: '',
   messages: [],
   draft: '',
-  attachment: undefined,
+  attachments: [],
   busy: false,
   loading: true,
   error: '',
@@ -224,7 +224,8 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
         // 没选中宠物时不发请求：空 id 会被宿主按 bad-request 拒掉
         if (data.petId !== '') void requestPlayAction(data.petId, name);
       },
-      clearAttachment: () => patch({ attachment: undefined }),
+      clearAttachment: () => patch({ attachments: [] }),
+      removeAttachment: (index: number) => patch({ attachments: data.attachments.filter((_, at) => at !== index) }),
       showImage: (previewUrl: string) => patch({ previewUrl }),
       closeImage: () => patch({ previewUrl: undefined }),
     };

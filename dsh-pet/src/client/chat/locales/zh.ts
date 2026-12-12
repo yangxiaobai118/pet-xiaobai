@@ -61,6 +61,7 @@ export const zh = {
   composerStop: '停止',
   queueHint: '{n} 条排队中 · Ctrl/Cmd+Enter 插话发送',
   composerStopping: '正在停止…',
+  removeImage: '移除这张图',
 };
 
 export type Key = keyof typeof zh;

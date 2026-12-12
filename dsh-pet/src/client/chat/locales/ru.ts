@@ -63,4 +63,5 @@ export const ru: Record<Key, string> = {
   composerStop: 'Остановить',
   queueHint: '{n} в очереди · Ctrl/Cmd+Enter — отправить',
   composerStopping: 'Останавливаем…',
+  removeImage: 'Убрать изображение',
 };

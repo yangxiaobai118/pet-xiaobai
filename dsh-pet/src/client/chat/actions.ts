@@ -9,6 +9,8 @@ import { encodeImageFile } from '../../shared/chat/encode.ts';
 import type { ChatOrigin } from '../../shared/chat/send.ts';
 import { cancelRun } from '../../shared/chat/cancel.ts';
 import { createTypewriter } from './typewriter.ts';
+import type { EncodedImage } from '../../shared/chat/encode.ts';
+import { MAX_ATTACHMENTS } from '../../shared/chat/image-pick.ts';
 import { streamChat } from '../../shared/chat/stream.ts';
 import { ROUTE_PATH } from '../../shared/constants.ts';
 import {
@@ -99,13 +101,13 @@ export function createSendActions(ports: ActionPorts): {
    * 真正发出去（send 与 inject 共用的内核）。
    *
    * @param text - 已 trim 的正文。
-   * @param attachment - 随这句一起发的图（插话不带图）。
+   * @param attachments - 随这句一起发的图（插话不带图）。
    * @param interject - 是否插话：是的话先掐掉当前这一轮。
    */
-  const startSend = (text: string, attachment: PanelData['attachment'], interject: boolean): void => {
+  const startSend = (text: string, attachments: readonly EncodedImage[], interject: boolean): void => {
     const data = ports.read();
     // 只发附件、不写字是合法的（截图提问）；两者都没有才算空消息
-    if ((text === '' && attachment === undefined) || data.petId === '') return;
+    if ((text === '' && attachments.length === 0) || data.petId === '') return;
     if (interject) {
       const running = data.runningRunId;
       if (running !== undefined) void cancelRun(running).catch(() => undefined);
@@ -121,7 +123,7 @@ export function createSendActions(ports: ActionPorts): {
       busy: true,
       error: '',
       draft: '',
-      attachment: undefined,
+      attachments: [],
       pendingUser: text,
       streamText: '',
       streamTool: undefined,
@@ -129,17 +131,18 @@ export function createSendActions(ports: ActionPorts): {
     void (async () => {
       try {
         // 带图仍走整段的 POST /chat：流式端点不支持附件（图片要先落盘再进上下文）
-        if (attachment !== undefined) {
+        if (attachments.length > 0) {
           const result = await sendMessage(
             data.petId,
             text,
-            { mediaType: attachment.mediaType, data: attachment.base64 },
+            undefined,
             origin,
+            attachments.map((one) => ({ mediaType: one.mediaType, data: one.base64 })),
           );
           if (ports.generation.current !== myGen) return;
           if (!result.ok) {
             // 失败：文字与图都放回输入框（重试就是再点一次发送）
-            ports.patch({ draft: text, attachment, pendingUser: undefined });
+            ports.patch({ draft: text, attachments, pendingUser: undefined });
             ports.fail(result.message);
             return;
           }
@@ -204,7 +207,7 @@ export function createSendActions(ports: ActionPorts): {
   return {
     send: (): void => {
       const data = ports.read();
-      startSend(data.draft.trim(), data.attachment, data.busy);
+      startSend(data.draft.trim(), data.attachments, data.busy);
     },
     stop: (): void => {
       const data = ports.read();
@@ -235,12 +238,19 @@ export function createSendActions(ports: ActionPorts): {
       const text = [...(draft === '' ? [] : [draft]), ...queued].join('\n');
       if (text === '') return;
       ports.patch({ queued: [] });
-      startSend(text, undefined, true);
+      startSend(text, [], true);
     },
     pickFile: (file: File): void => {
       void (async () => {
         try {
-          ports.patch({ attachment: await encodeImageFile(file), error: '' });
+          const encoded = await encodeImageFile(file);
+          const current = ports.read().attachments;
+          // 满 20 张就忽略多余的：不打断用户手里的活，但要说清楚为什么没进去
+          if (current.length >= MAX_ATTACHMENTS) {
+            ports.fail('一条消息最多带 ' + String(MAX_ATTACHMENTS) + ' 张图');
+            return;
+          }
+          ports.patch({ attachments: [...current, encoded], error: '' });
         } catch (error) {
           ports.fail(error);
         }

@@ -63,4 +63,5 @@ export const en: Record<Key, string> = {
   composerStop: 'Stop',
   queueHint: '{n} queued · Ctrl/Cmd+Enter to send now',
   composerStopping: 'Stopping…',
+  removeImage: 'Remove image',
 };

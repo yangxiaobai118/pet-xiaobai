@@ -15,8 +15,8 @@ export interface PanelData {
   readonly petId: string;
   readonly messages: ChatMessageView[];
   readonly draft: string;
-  /** 待发送的图；undefined = 这一条是纯文字。 */
-  readonly attachment: EncodedImage | undefined;
+  /** 待发送的图（0..20 张）；空数组 = 这一条是纯文字。 */
+  readonly attachments: readonly EncodedImage[];
   readonly busy: boolean;
   readonly loading: boolean;
   readonly error: string;
@@ -133,6 +133,8 @@ export interface ChatPanelState extends PanelData {
   readonly setDraft: (text: string) => void;
   /** 记一次「正文是粘进来的」：下一次发送会上报 `user-pasted`（硬规则 1 的来源判据）。 */
   readonly markPaste: () => void;
+  /** 移除第 index 张。 */
+  readonly removeAttachment: (index: number) => void;
   /** 停止当前这一轮生成（按钮在生成中变成「停止」）。 */
   readonly stop: () => void;
   /** 把排队中的消息一次性插话发出去（Ctrl/Cmd+Enter）。 */

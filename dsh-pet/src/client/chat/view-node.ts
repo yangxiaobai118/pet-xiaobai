@@ -191,22 +191,30 @@ export function confirmNode(rt: ChatPanelRuntime, state: ChatPanelState): unknow
 
 /** 待发送图片的预览条。 */
 function previewNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'], state: ChatPanelState): unknown {
-  if (state.attachment === undefined) return null;
+  if (state.attachments.length === 0) return null;
   return h('div', {
-    className: 'pet-chat-preview',
-    children: [
-      h('img', { className: 'pet-chat-preview-img', src: state.attachment.previewUrl, alt: t('composerImageAlt') }),
-      h('span', {
-        className: 'pet-chat-preview-meta',
-        children: state.attachment.width + '×' + state.attachment.height,
+    className: 'pet-chat-previews',
+    children: state.attachments.map((one, index) =>
+      h('div', {
+        key: 'a' + String(index),
+        className: 'pet-chat-preview',
+        children: [
+          h('img', { className: 'pet-chat-preview-img', src: one.previewUrl, alt: t('composerImageAlt') }),
+          h('span', {
+            className: 'pet-chat-preview-meta',
+            children: one.width + '×' + one.height,
+          }),
+          h('button', {
+            type: 'button',
+            className: 'pet-chat-preview-remove',
+            'aria-label': t('removeImage'),
+            title: t('removeImage'),
+            onClick: () => state.removeAttachment(index),
+            children: '×',
+          }),
+        ],
       }),
-      h('button', {
-        type: 'button',
-        className: 'pet-chat-tool',
-        onClick: () => state.clearAttachment(),
-        children: t('composerRemove'),
-      }),
-    ],
+    ),
   });
 }
 

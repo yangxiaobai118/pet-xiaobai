@@ -13,6 +13,14 @@ export type PetImageMediaType = (typeof IMAGE_TYPES)[number];
 /** `<input type=file>` 的 accept 值，与 {@link IMAGE_TYPES} 保持同一份事实。 */
 export const IMAGE_ACCEPT = IMAGE_TYPES.join(',');
 
+/**
+ * 一条消息最多带几张图：与宿主（以及 DSH 的附件服务）同口径 —— 20 张。
+ *
+ * 客户端先卡一道只是为了给用户即时反馈；真正的判定仍在宿主（`parseImageAttachments`），
+ * 否则改个前端就能绕过上限。
+ */
+export const MAX_ATTACHMENTS = 20;
+
 /** 扩展名兜底：拖拽或部分系统来源不给 `file.type`。 */
 const IMAGE_EXT: Record<string, PetImageMediaType> = {
   png: 'image/png',

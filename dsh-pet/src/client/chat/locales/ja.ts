@@ -63,4 +63,5 @@ export const ja: Record<Key, string> = {
   composerStop: '停止',
   queueHint: '{n} 件待ち · Ctrl/Cmd+Enter で即送信',
   composerStopping: '停止中…',
+  removeImage: 'この画像を削除',
 };

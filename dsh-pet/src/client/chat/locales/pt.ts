@@ -63,4 +63,5 @@ export const pt: Record<Key, string> = {
   composerStop: 'Parar',
   queueHint: '{n} na fila · Ctrl/Cmd+Enter para enviar já',
   composerStopping: 'Parando…',
+  removeImage: 'Remover imagem',
 };
