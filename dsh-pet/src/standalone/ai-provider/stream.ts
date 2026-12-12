@@ -13,6 +13,7 @@ import type { AiRuntime } from './types.ts';
 
 /** 本层自己写的固定文案：只有这些能原样透出给调用方。 */
 const OWN_MESSAGES: readonly string[] = [
+  'Standalone AI cannot read images.',
   'Standalone AI could not answer this request.',
   'Standalone AI returned no text.',
   'Standalone AI response exceeds limits.',

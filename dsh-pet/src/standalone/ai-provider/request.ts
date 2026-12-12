@@ -20,6 +20,14 @@ export function parseRequest(options: unknown, model: string): { request: AiRequ
   if (!parsed.success || parsed.data.model !== model)
     throw new Error('Invalid standalone AI model selection or input.');
   const { data } = parsed;
+  // 本轮（最后一条 user）带图要明确报错：独立模式的传输层还没有多模态消息，
+  // 静默丢掉会变成「模型看不到图却照常回答」——真机上就是这么误导用户的。
+  const lastTurn = data.messages[data.messages.length - 1];
+  const listTurnContent = Array.isArray(lastTurn?.content) ? lastTurn.content : [];
+  const lastTurnHasImage = listTurnContent.some(
+    (block) => typeof block === 'object' && block !== null && 'type' in block && block.type === 'image',
+  );
+  if (lastTurnHasImage) throw new Error('Standalone AI cannot read images.');
   const messages = data.messages
     .map((message) => ({
       role: message.role,
@@ -29,6 +37,7 @@ export function parseRequest(options: unknown, model: string): { request: AiRequ
           : message.content
               .map((block) => {
                 // 非文本块与 DSH 来源元数据不进入请求：服务商只该看到文本。
+                // 历史里的旧图忽略掉是对的（回放不该重发图），本轮带图另有判断（见下面的 sawImage）。
                 if (typeof block !== 'object' || block === null || !('type' in block) || block.type !== 'text')
                   return '';
                 const result = textBlock.safeParse(block);

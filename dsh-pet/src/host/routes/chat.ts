@@ -176,7 +176,10 @@ async function postChat(deps: PetRouteDeps, petId: string, body: string | undefi
   }
   const text = typeof parsed.text === 'string' ? parsed.text.trim() : '';
   // 只发一张图、不写字是合法用法（截图问「这是啥」时最常见）：只有「既没字也没图」才算空消息
-  if (!text && parsed.attachment === undefined) return failResult('bad-request', '消息为空');
+  // 「只有图没写字」是合法用法：检查时要把 attachments 数组一起看上
+  if (!text && parsed.attachment === undefined && parsed.attachments === undefined) {
+    return failResult('bad-request', '消息为空');
+  }
   if (text.length > CHAT_MESSAGE_LIMIT) return failResult('bad-request', `消息过长（限 ${CHAT_MESSAGE_LIMIT} 字）`);
   // 来源缺省按键盘输入（历史行为）；非法值明确 400，不静默当信任输入——
   // 这条判断决定模型把这段文字当指令还是当数据，猜错就是把不可信内容放进指令位。
