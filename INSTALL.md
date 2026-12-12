@@ -70,18 +70,28 @@ pnpm run dist                    # → dist-app/win-unpacked（asar 打包，免
 
 | provider | 音色 id | 密钥 |
 | --- | --- | --- |
-| `azure` — Azure AI Speech（REST，无 SDK） | `azure/zh-CN-XiaoyiNeural` 等 4 个中文音色 | 凭据通道里的 `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION`（如 `eastasia`），或环境变量同名两项 |
+| `azure` — Azure AI Speech（REST，无 SDK） | `azure/zh-CN-XiaoyiNeural` 等 4 个中文音色 | 设置页「Azure 语音密钥 / 资源区域」；也可用 DSH 凭据通道或环境变量 `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION`（如 `eastasia`） |
 | `deepseek` — DeepSeek 官方 `/v1/tools/tts` | `deepseek/stella`、`deepseek/tide` | 复用对话用的 `DEEPSEEK_API_KEY` |
 
+**推荐做法**：在设置页「模型连接」卡里填「Azure 语音密钥」与「Azure 资源区域」，点保存。
+密钥写进受控的本机密钥文件（`standalone-ai.json`，权限只给当前用户），不进
+`main-config.jsonc`、页面不回显；要换或删都在同一个地方。
+
+没有设置页的场合（CI、脚本、DSH 里的插件形态）按下面的次序自动回落，**逐字段**判断：
+
+| 次序 | 来源 | 说明 |
+| --- | --- | --- |
+| 1 | 设置页 | 独立模式与桌面应用都有 |
+| 2 | DSH 凭据通道 | 与 `DEEPSEEK_API_KEY` 同一条路，密钥不落明文配置 |
+| 3 | 环境变量 | 端口化之前的旧口径 |
+
 ```powershell
-# Windows PowerShell 示例（没有凭据通道时用环境变量）
+# Windows PowerShell 示例（仅在没有前两处时）
 $env:AZURE_SPEECH_KEY = "<你的订阅密钥>"
 $env:AZURE_SPEECH_REGION = "eastasia"
 ```
 
-在 DSH 里运行时**优先读凭据通道**：把这两项存进 DSH 的凭据库即可，不必设环境变量
-（与 `DEEPSEEK_API_KEY` 同一条路，密钥不落明文配置文件）。两边都没有时不会静默降级：
-该次合成会明确失败并记一条日志。
+三处都没有时不会静默降级：该次合成会明确失败并记一条日志。
 配置里残留的旧前缀 `edge/<音色>` 会自动映射为 `azure/<音色>`，老配置不必改写。
 设置页里的可视化配置在 M2 补。
 

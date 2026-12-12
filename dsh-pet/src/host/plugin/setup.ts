@@ -74,6 +74,8 @@ export interface HostSetup {
   readonly standaloneAiBalance: (provider?: string) => StandaloneBalanceAuth | undefined;
   /** 独立模式单独保存的 DeepSeek 语音密钥；DSH 模式下为 undefined。 */
   readonly standaloneDeepseekKey: () => string | undefined;
+  /** 独立模式设置页里保存的 Azure 语音配置；DSH 模式或未设置时为 undefined。 */
+  readonly standaloneAzureSpeech: () => { key: string; region: string } | undefined;
   /** 凭据端口：按引用名解析密钥（DSH 侧走宿主凭据库，独立模式恒为空）。 */
   readonly credentials: HostCredentialPort;
   /** 消息端口：消息工厂与流拼装（DSH 侧走 dsh-llm，独立模式走内核替身）。 */
@@ -160,6 +162,15 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
     const service = optionalService('standaloneAi') as
       { balanceAuth?: (provider?: string) => StandaloneBalanceAuth } | undefined;
     return service?.balanceAuth?.(provider);
+  };
+
+  /** 独立模式设置页里保存的 Azure 语音配置（可选能力）：DSH 宿主里没有这个服务，
+   *  宿主于是回落到凭据通道与环境变量（见 voice/azure.ts 的解析次序）。 */
+  const standaloneAzureSpeech = (): { key: string; region: string } | undefined => {
+    const service = optionalService('standaloneAi') as
+      { azureSpeech?: () => { key: string; region: string } } | undefined;
+    const config = service?.azureSpeech?.();
+    return config && (config.key !== '' || config.region !== '') ? config : undefined;
   };
 
   /** 独立模式单独保存的 DeepSeek 语音密钥：对话与语音可以用不同服务商。 */
@@ -284,6 +295,7 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
     standaloneAiPolicy,
     standaloneAiBalance,
     standaloneDeepseekKey,
+    standaloneAzureSpeech,
     credentials: ports.credentials,
     messages: ports.messages,
     state,

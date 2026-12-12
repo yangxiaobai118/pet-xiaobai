@@ -145,20 +145,51 @@ describe('azure —— 环境变量配置', () => {
   });
 });
 
-describe('azure —— 凭据通道配置（T1）', () => {
+describe('azure —— 配置来源优先级（T1/T3）', () => {
   afterEach(() => {
     delete process.env.AZURE_SPEECH_KEY;
     delete process.env.AZURE_SPEECH_REGION;
   });
 
-  test('凭据通道优先于环境变量：DSH 用户不必设环境变量', async () => {
+  test('设置页最优先：填齐两项时连凭据通道都不必问', async () => {
+    process.env.AZURE_SPEECH_KEY = 'from-env';
+    process.env.AZURE_SPEECH_REGION = 'from-env-region';
+    let asked = 0;
+    const resolve = createAzureConfigResolver({
+      credentials: {
+        async resolveByName() {
+          asked += 1;
+          return 'from-channel';
+        },
+      },
+      local: () => ({ key: 'from-settings', region: 'chinaeast2' }),
+    });
+    assert.deepEqual(await resolve(), { key: 'from-settings', region: 'chinaeast2' });
+    assert.equal(asked, 0, '两项齐备时不该发起跨插件调用');
+  });
+
+  test('逐字段回落：设置页只填了密钥，区域仍从通道取', async () => {
+    const resolve = createAzureConfigResolver({
+      credentials: {
+        async resolveByName(name: string) {
+          return name === AZURE_SPEECH_KEY_REF ? 'from-channel' : 'japaneast';
+        },
+      },
+      local: () => ({ key: 'from-settings', region: '' }),
+    });
+    assert.deepEqual(await resolve(), { key: 'from-settings', region: 'japaneast' });
+  });
+
+  test('设置页未配置时凭据通道优先于环境变量（DSH 用户不必设环境变量）', async () => {
     process.env.AZURE_SPEECH_KEY = 'from-env';
     process.env.AZURE_SPEECH_REGION = 'from-env-region';
     const asked: string[] = [];
     const resolve = createAzureConfigResolver({
-      async resolveByName(name: string) {
-        asked.push(name);
-        return name === AZURE_SPEECH_KEY_REF ? 'from-channel' : 'chinaeast2';
+      credentials: {
+        async resolveByName(name: string) {
+          asked.push(name);
+          return name === AZURE_SPEECH_KEY_REF ? 'from-channel' : 'chinaeast2';
+        },
       },
     });
     assert.deepEqual(await resolve(), { key: 'from-channel', region: 'chinaeast2' });
@@ -169,26 +200,33 @@ describe('azure —— 凭据通道配置（T1）', () => {
     process.env.AZURE_SPEECH_KEY = 'from-env';
     process.env.AZURE_SPEECH_REGION = 'eastasia';
     const resolve = createAzureConfigResolver({
-      async resolveByName() {
-        return undefined;
+      credentials: {
+        async resolveByName() {
+          return undefined;
+        },
       },
     });
     assert.deepEqual(await resolve(), { key: 'from-env', region: 'eastasia' });
   });
 
-  test('两边都缺 → undefined（实现仍注册，调用时才明确失败）', async () => {
+  test('三处都缺 → undefined（实现仍注册，调用时才明确失败）', async () => {
     const resolve = createAzureConfigResolver({
-      async resolveByName() {
-        return undefined;
+      credentials: {
+        async resolveByName() {
+          return undefined;
+        },
       },
+      local: () => ({ key: '', region: '' }),
     });
     assert.equal(await resolve(), undefined);
   });
 
   test('通道给空白值按未设置处理，不拿空串去请求上游', async () => {
     const resolve = createAzureConfigResolver({
-      async resolveByName() {
-        return '   ';
+      credentials: {
+        async resolveByName() {
+          return '   ';
+        },
       },
     });
     assert.equal(await resolve(), undefined);

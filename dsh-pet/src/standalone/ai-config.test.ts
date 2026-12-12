@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createAiConfig, validateSettings, DEFAULT_AI_SETTINGS, migrateLegacySettings } from './ai-config.ts';
+import {
+  createAiConfig,
+  DEFAULT_AI_SETTINGS,
+  migrateLegacySettings,
+  persistedSettings,
+  validateSettings,
+} from './ai-config.ts';
 
 /** 一份「自定义服务商」的完整配置，用作各用例的基线。 */
 const configured = {
@@ -181,6 +187,65 @@ test('语音密钥独立于对话密钥：单独保存、单独清空、互不�
   }
 });
 
+test('Azure 配置：密钥不回显、区域回显、可单独清空，重载后仍在', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'pet-ai-azure-'));
+  try {
+    const store = createAiConfig(home);
+    assert.equal(store.publicSettings().hasAzureSpeechKey, false, '默认没有 Azure 密钥');
+    assert.equal(store.publicSettings().azureSpeechRegion, '', '默认没有区域');
+
+    const saved = await store.save({ ...configured, azureSpeechKey: 'azure-secret', azureSpeechRegion: 'eastasia' });
+    assert.equal(saved.hasAzureSpeechKey, true);
+    assert.equal('azureSpeechKey' in saved, false, '密钥不回显');
+    assert.equal(saved.azureSpeechRegion, 'eastasia', '区域不是秘密，随设置回显');
+
+    // 只改区域：密钥不被空串覆盖
+    const regionOnly = await store.save({ azureSpeechRegion: 'chinaeast2' });
+    assert.equal(regionOnly.azureSpeechRegion, 'chinaeast2');
+    assert.equal(store.current().azureSpeechKey, 'azure-secret');
+
+    // 只改密钥：区域同样保留
+    await store.save({ azureSpeechKey: 'azure-secret-2' });
+    assert.equal(store.current().azureSpeechRegion, 'chinaeast2');
+    assert.equal(store.current().azureSpeechKey, 'azure-secret-2');
+
+    // 重载（新进程视角）后两项都还在
+    const reloaded = createAiConfig(home);
+    assert.equal(reloaded.current().azureSpeechKey, 'azure-secret-2');
+    assert.equal(reloaded.publicSettings().azureSpeechRegion, 'chinaeast2');
+
+    // 清密钥不动区域与对话密钥
+    await store.save({ keys: { CUSTOM_API_KEY: 'talk-secret' } });
+    const cleared = await store.save({ clearAzureSpeechKey: true });
+    assert.equal(cleared.hasAzureSpeechKey, false);
+    assert.equal(cleared.azureSpeechRegion, 'chinaeast2');
+    assert.equal(store.current().apiKey, 'talk-secret');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('Azure 区域名非法时拒绝保存（避免拿它拼出畸形端点）', () => {
+  for (const region of ['EastAsia', 'east asia', 'east/asia', '1asia', '-asia']) {
+    assert.throws(
+      () => validateSettings({ azureSpeechRegion: region }, DEFAULT_AI_SETTINGS),
+      /Invalid standalone AI settings/,
+      `region=${region} 应该被拒绝`,
+    );
+  }
+});
+
+test('旧配置文件没有 Azure 字段时按未设置加载（strict 校验不能整个拒掉）', () => {
+  const legacy = {
+    ...persistedSettings(DEFAULT_AI_SETTINGS),
+  } as Record<string, unknown>;
+  delete legacy.azureSpeechKey;
+  delete legacy.azureSpeechRegion;
+  const loaded = validateSettings(legacy, DEFAULT_AI_SETTINGS);
+  assert.equal(loaded.azureSpeechKey, '');
+  assert.equal(loaded.azureSpeechRegion, '');
+});
+
 test('清空与写入同时出现时拒绝，意图不明', () => {
   assert.throws(
     () => validateSettings({ clearKey: true, keys: { CUSTOM_API_KEY: 'x' } }, DEFAULT_AI_SETTINGS),
@@ -188,6 +253,10 @@ test('清空与写入同时出现时拒绝，意图不明', () => {
   );
   assert.throws(
     () => validateSettings({ clearDeepseekKey: true, deepseekApiKey: 'x' }, DEFAULT_AI_SETTINGS),
+    /Invalid standalone AI settings/,
+  );
+  assert.throws(
+    () => validateSettings({ clearAzureSpeechKey: true, azureSpeechKey: 'x' }, DEFAULT_AI_SETTINGS),
     /Invalid standalone AI settings/,
   );
 });

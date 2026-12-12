@@ -67,6 +67,11 @@ const settingsSchema = z
     /** 仅语音用；与对话密钥同一套长度上限，取值细节交给 ai-config.ts 的持久化校验。 */
     deepseekApiKey: z.string().max(4096).optional(),
     clearDeepseekKey: z.boolean().optional(),
+    /** 仅 Azure AI Speech 用；同样只做长度上限，取值细节交给 ai-config.ts。 */
+    azureSpeechKey: z.string().max(4096).optional(),
+    /** Azure 资源区域（如 eastasia）；空串 = 未设置。 */
+    azureSpeechRegion: z.string().max(64).optional(),
+    clearAzureSpeechKey: z.boolean().optional(),
     automaticWhispers: z.boolean().optional(),
     whisperIntervalSec: z.number().int().min(60).max(86400).optional(),
     maxTokens: z.number().int().min(128).max(4096).optional(),
@@ -96,6 +101,8 @@ const publicNames = [
   'timeoutMs',
   'hasKey',
   'hasDeepseekKey',
+  'hasAzureSpeechKey',
+  'azureSpeechRegion',
 ] as const;
 /** 过滤出可公开的设置字段。 */
 export function publicSettings(input: unknown): Record<string, unknown> {

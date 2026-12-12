@@ -136,29 +136,48 @@ export function resolveAzureConfigFromEnv(): AzureSpeechConfig | undefined {
   return key !== undefined && region !== undefined ? { key, region } : undefined;
 }
 
+/** 设置页保存的 Azure 配置（独立/应用模式）；未设置时两项都是空串。 */
+export interface AzureLocalSettings {
+  /** 设置页填的订阅密钥。 */
+  key: string;
+  /** 设置页填的资源区域。 */
+  region: string;
+}
+
+/** 解析 Azure 配置的依赖。 */
+export interface AzureConfigSources {
+  /** 凭据端口（DSH 侧是真凭据库，独立模式恒为空）。 */
+  readonly credentials: HostCredentialPort;
+  /** 设置页保存的本地配置；DSH 宿主里没有这项。 */
+  readonly local?: () => AzureLocalSettings | undefined;
+}
+
 /**
- * 造「从凭据通道解析 Azure 配置」的解析器。
+ * 造 Azure 配置的解析器，三处来源按「越具体越优先」叠加：
  *
- * 为什么走凭据通道：把密钥写进 `main-config.jsonc` 是明文存储，而普通用户又没法配环境变量。
- * 凭据通道是 DSH 里唯一「用户能配、插件读得到、不落明文」的路径，DeepSeek 的
- * `DEEPSEEK_API_KEY` 走的也是它；这里只是多解析一个区域名。
+ * 1. **设置页**（独立 / 应用模式）：用户刚填的那份，落在受控密钥文件里（0600 / icacls）；
+ * 2. **凭据通道**（DSH）：与 `DEEPSEEK_API_KEY` 同一条路，不给用户看明文；
+ * 3. **环境变量**：端口化之前的旧口径，也是 CI / 排障的兜底。
  *
- * 通道返回 undefined 时回落到环境变量（独立模式没有凭据库，行为与端口化之前完全一致）。
- * 每次合成现解析，改凭据不必重装实现。
+ * 逐字段回落（不是整份二选一）：只填了密钥、区域还在环境变量里的用户不该被判「未配置」。
+ * 每次合成现解析，改设置或换凭据都不必重装实现。
  *
- * @param credentials - 凭据端口（DSH 侧是真凭据库，独立模式恒为空）。
+ * @param sources - 凭据端口与（可选的）本地设置读取口。
  * @returns 惰性解析器；返回 undefined 表示未配置。
  */
-export function createAzureConfigResolver(
-  credentials: HostCredentialPort,
-): () => Promise<AzureSpeechConfig | undefined> {
+export function createAzureConfigResolver(sources: AzureConfigSources): () => Promise<AzureSpeechConfig | undefined> {
   return async () => {
+    const local = sources.local?.() ?? { key: '', region: '' };
+    const localKey = local.key.trim();
+    const localRegion = local.region.trim();
+    // 两边都填齐时不必去问宿主的凭据库（DSH 里那是一次跨插件的服务调用）。
+    if (localKey !== '' && localRegion !== '') return { key: localKey, region: localRegion };
     const [channelKey, channelRegion] = await Promise.all([
-      credentials.resolveByName(AZURE_SPEECH_KEY_REF),
-      credentials.resolveByName(AZURE_SPEECH_REGION_REF),
+      sources.credentials.resolveByName(AZURE_SPEECH_KEY_REF),
+      sources.credentials.resolveByName(AZURE_SPEECH_REGION_REF),
     ]);
-    const key = channelKey?.trim() || envValue(AZURE_SPEECH_KEY_REF);
-    const region = channelRegion?.trim() || envValue(AZURE_SPEECH_REGION_REF);
+    const key = localKey || channelKey?.trim() || envValue(AZURE_SPEECH_KEY_REF);
+    const region = localRegion || channelRegion?.trim() || envValue(AZURE_SPEECH_REGION_REF);
     return key !== undefined && key !== '' && region !== undefined && region !== '' ? { key, region } : undefined;
   };
 }

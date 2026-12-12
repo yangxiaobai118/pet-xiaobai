@@ -29,6 +29,14 @@ export interface StandaloneModelService {
    * 这个字段让「对话走别家、语音仍用 DeepSeek」成立。
    */
   deepseekKey(): string;
+  /**
+   * 设置页里保存的 Azure AI Speech 配置；未设置时两项都是空串。
+   *
+   * 与 deepseekKey 同一个理由：语音的密钥不该复用对话服务商那一栏——对话走别家时
+   * 用户仍可能想用 Azure 的音色。可选：老实现不认识这个能力时，宿主回落到
+   * 凭据通道与环境变量（见 host/voice/azure.ts 的解析次序）。
+   */
+  azureSpeech?(): { key: string; region: string };
   dispose(): void;
 }
 

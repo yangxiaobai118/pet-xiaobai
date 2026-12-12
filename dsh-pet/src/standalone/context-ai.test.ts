@@ -48,6 +48,21 @@ test('configured standalone context delegates model contracts without changing s
   assert.deepEqual(ai.calls, ['dispose']);
 });
 
+test('设置页保存的 Azure 语音配置经伪 ctx 交给宿主；老实现缺这个方法时按未设置处理', () => {
+  const configured = {
+    ...modelService(),
+    azureSpeech: () => ({ key: 'azure-secret', region: 'eastasia' }),
+  };
+  const withAzure = createStandaloneContext({ port: 31380, logger, ai: configured });
+  const service = withAzure.ctx.standaloneAi as { azureSpeech(): { key: string; region: string } };
+  assert.deepEqual(service.azureSpeech(), { key: 'azure-secret', region: 'eastasia' });
+
+  // 老实现只声明了 deepseekKey 一类能力：宿主拿到的必须是「未设置」，而不是抛错。
+  const legacy = createStandaloneContext({ port: 31380, logger, ai: modelService() });
+  const legacyService = legacy.ctx.standaloneAi as { azureSpeech(): { key: string; region: string } };
+  assert.deepEqual(legacyService.azureSpeech(), { key: '', region: '' });
+});
+
 test('trusted settings URL and automatic-whisper policy remain private context capabilities', () => {
   const ai = modelService();
   const context = createStandaloneContext({

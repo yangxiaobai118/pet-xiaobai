@@ -166,9 +166,14 @@ export function apply(raw: HostContext | Record<string, unknown>): void {
 
   // 内置语音实现与第三方走同一条注册路径：先登记，两个服务才解析得到各自的实现。
   // 识别那侧惰性依赖宿主服务，没装语音输入插件也能登记——调用时才回 unsupported。
-  // Azure 的密钥与区域从凭据通道现取：与 DEEPSEEK_API_KEY 同一条路（见 createAzureConfigResolver）。
-  // 独立模式没有凭据库，端口恒回 undefined，于是回落到环境变量并明确报「未配置」。
-  ensureAzureProvider({ resolveConfig: createAzureConfigResolver(ports.credentials) });
+  // Azure 的密钥与区域现取，优先级见 createAzureConfigResolver：设置页 > 凭据通道 > 环境变量。
+  // 独立模式有设置页那份（落受控密钥文件），DSH 模式没有 → 回落凭据通道，再不行回落环境变量。
+  ensureAzureProvider({
+    resolveConfig: createAzureConfigResolver({
+      credentials: ports.credentials,
+      local: setup.standaloneAzureSpeech,
+    }),
+  });
   ensureDshSpeechProvider({ speechToText: () => setup.optionalService('speechToText') });
   // DeepSeek 官方语音：鉴权复用 DSH 的 DEEPSEEK_API_KEY，与余额那条路一致；
   // 独立模式依次借「语音专用 key」和「余额选 DeepSeek 时的那把」，最后才回落凭据通道

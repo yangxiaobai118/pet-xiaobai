@@ -385,6 +385,28 @@ test('redirects are disabled and unexpected SDK endpoints are rejected; custom A
   );
 });
 
+test('设置页保存的 Azure 语音配置经服务交给宿主：保存即可读到，清空后回空串', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'pet-ai-azure-'));
+  const ai = createStandaloneAi(home, silent, {
+    fetch: async () => {
+      throw new Error('must not call');
+    },
+  });
+  try {
+    assert.deepEqual(ai.azureSpeech(), { key: '', region: '' }, '默认未设置');
+    await ai.saveSettings({ azureSpeechKey: 'azure-secret', azureSpeechRegion: 'eastasia' });
+    assert.deepEqual(ai.azureSpeech(), { key: 'azure-secret', region: 'eastasia' });
+    // 脱敏视图里只有状态与区域
+    const view = ai.getSettings() as { hasAzureSpeechKey: boolean; azureSpeechRegion: string };
+    assert.equal(view.hasAzureSpeechKey, true);
+    assert.equal(view.azureSpeechRegion, 'eastasia');
+    await ai.saveSettings({ clearAzureSpeechKey: true });
+    assert.deepEqual(ai.azureSpeech(), { key: '', region: 'eastasia' }, '清密钥不动区域');
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('testConnection checks parameters and reports success or friendly error', async () => {
   await fixture(
     async (ai) => {

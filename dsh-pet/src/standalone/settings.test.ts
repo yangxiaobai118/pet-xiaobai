@@ -273,6 +273,12 @@ test('settings validation accepts per-service keys and profiles, rejects unknown
   };
   assert.deepEqual(validateSettings(input), input);
   assert.deepEqual(validateSettings({ clearKey: true }), { clearKey: true });
+  // Azure 的可视化配置：密钥与区域都是可选字段，清空用独立开关
+  assert.deepEqual(validateSettings({ azureSpeechKey: 'k', azureSpeechRegion: 'eastasia' }), {
+    azureSpeechKey: 'k',
+    azureSpeechRegion: 'eastasia',
+  });
+  assert.deepEqual(validateSettings({ clearAzureSpeechKey: true }), { clearAzureSpeechKey: true });
   for (const input of [
     null,
     [],
@@ -282,6 +288,8 @@ test('settings validation accepts per-service keys and profiles, rejects unknown
     { whisperIntervalSec: 1.5 },
     { maxTokens: 99999 },
     { apiKey: 123 },
+    { azureSpeechKey: 123 },
+    { clearAzureSpeechKey: 'yes' },
     { hasKey: true },
     { enabled: true },
     { baseUrl: 'file:///a' },
@@ -307,6 +315,10 @@ test('public settings are an allowlist even if backend accidentally includes cre
     hasKey: true,
     model: 'x',
     enabled: false,
+    // Azure：状态与区域可公开，密钥本身不可以
+    hasAzureSpeechKey: true,
+    azureSpeechRegion: 'eastasia',
+    azureSpeechKey: 'never expose either',
   });
   assert.deepEqual(actual, {
     protocol: 'anthropic',
@@ -315,8 +327,11 @@ test('public settings are an allowlist even if backend accidentally includes cre
     services: [{ id: 'custom', label: '自定义' }],
     hasKey: true,
     model: 'x',
+    hasAzureSpeechKey: true,
+    azureSpeechRegion: 'eastasia',
   });
   assert.equal(JSON.stringify(actual).includes('never expose'), false);
+  assert.equal(JSON.stringify(actual).includes('never expose either'), false);
 });
 
 test('settings shell is accessible, self contained, and never saves browser secrets', () => {

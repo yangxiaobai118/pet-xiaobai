@@ -98,6 +98,8 @@ export interface StandaloneAiService {
   balanceAuth(provider?: string): { provider: string; apiKey: string };
   /** 单独保存的 DeepSeek 语音密钥；空串表示没单独配。 */
   deepseekKey(): string;
+  /** 设置页里保存的 Azure AI Speech 配置；未设置时两项都是空串。 */
+  azureSpeech(): { key: string; region: string };
   /** 是否满足发起请求的全部条件。 */
   isReady(): boolean;
   /** 终止在途请求并释放服务。 */
