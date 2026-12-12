@@ -9,8 +9,7 @@
  * 不实现界面：本文件只维护「待确认队列 + 一次性回执」，HTTP/UI 在 M3-4 接上。
  * @module pet-xiaobai/src/host/agent/approval-gate
  */
-import type { ApprovalGate, RiskLevel, ToolRef } from './contracts.ts';
-import { RISK_LABELS } from './tool-executor.ts';
+import { RISK_LABELS, type ApprovalGate, type RiskLevel, type ToolRef } from './contracts.ts';
 
 /** 30 秒无响应视为超时（6.7）。 */
 export const APPROVAL_TIMEOUT_MS = 30_000;

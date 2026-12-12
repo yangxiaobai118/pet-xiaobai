@@ -168,6 +168,14 @@ export function toolOriginOf(ref: ToolRef): ToolOrigin | undefined {
   return prefix === 'builtin' || prefix === 'mcp' || prefix === 'plugin' ? prefix : undefined;
 }
 
+/** 风险等级的中文标签：日志、审计与审批卡片共用同一份，避免三处各写一遍。 */
+export const RISK_LABELS: Readonly<Record<RiskLevel, string>> = Object.freeze({
+  0: 'L0 只读',
+  1: 'L1 低风险',
+  2: 'L2 需确认',
+  3: 'L3 高风险',
+});
+
 /** 一个工具的清单信息（方案 6.4 的 ToolInfo）。 */
 export interface ToolInfo {
   /** 全局唯一引用，含来源前缀。 */

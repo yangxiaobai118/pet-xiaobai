@@ -18,13 +18,14 @@ import {
   type AgentErrorCode,
   type ApprovalGate,
   type Origin,
-  type RiskLevel,
   type ToolContext,
   type ToolRef,
   type ToolResult,
 } from './contracts.ts';
 import { classifyModelFailure } from '../llm-failure.ts';
+import { summarizeArgs } from './approval-gate.ts';
 import type { RegisteredTool, ToolRegistry } from './tool-registry.ts';
+import type { AuditSink } from './audit.ts';
 
 /** 工具实现：拿到参数与上下文，返回正文（或抛错）。 */
 export type ToolHandler = (args: unknown, ctx: ToolContext) => Promise<string> | string;
@@ -65,6 +66,11 @@ export interface ToolExecutorDeps {
   readonly budgets?: AgentBudgets;
   /** 注入时钟（测试用）。 */
   readonly now?: () => number;
+  /**
+   * 审计落点（8.5 硬规则 6）：每次执行写一条「谁 / 做了什么 / 依据什么 / 结果」。
+   * 参数只写摘要（脱敏），正文与密钥永不入审计。
+   */
+  readonly audit?: AuditSink;
 }
 
 /** 并发闸门：只读与写各一条队列。 */
@@ -155,11 +161,26 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
    */
   async function execute(input: ExecuteInput): Promise<ToolResult> {
     const startedAt = now();
-    const done = (patch: Partial<ToolResult> & Pick<ToolResult, 'ok' | 'content'>): ToolResult => ({
-      truncated: false,
-      durationMs: now() - startedAt,
-      ...patch,
-    });
+    /** 审批结果（要过审批时记录，审计里要能看出「依据什么授权」）。 */
+    let approvalVerdict: 'approved' | 'denied' | 'timeout' | undefined;
+    const done = (patch: Partial<ToolResult> & Pick<ToolResult, 'ok' | 'content'>): ToolResult => {
+      const result: ToolResult = { truncated: false, durationMs: now() - startedAt, ...patch };
+      deps.audit?.write({
+        ts: startedAt,
+        sessionId: input.sessionId,
+        runId: input.runId,
+        action: 'tool',
+        tool: input.ref,
+        // 只写摘要：密钥与长文本按 summarizeArgs 的规则脱敏/截断
+        argsSummary: summarizeArgs(input.args),
+        inputOrigin: input.inputOrigin,
+        ...(approvalVerdict === undefined ? {} : { approval: approvalVerdict }),
+        ok: result.ok,
+        ...(result.errorCode === undefined ? {} : { reason: result.errorCode }),
+        durationMs: result.durationMs,
+      });
+      return result;
+    };
 
     const info: RegisteredTool | undefined = deps.registry.resolve(input.ref);
     if (info === undefined) {
@@ -174,6 +195,8 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
     if (!mayRunWithoutApproval(info.riskLevel, input.inputOrigin)) {
       const gate = input.approval;
       if (gate === undefined) {
+        // 无人可确认 = 拒绝（fail closed）：审计里也要能看出是「没有审批通道」而不是「用户拒绝」。
+        approvalVerdict = 'denied';
         return done({ ok: false, content: '', errorCode: 'APPROVAL_REJECTED' as AgentErrorCode });
       }
       const verdict = await gate.request({
@@ -182,6 +205,7 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
         args: input.args,
         reason: '该操作风险等级为 L' + String(info.riskLevel) + '，且不是用户直接输入发起的',
       });
+      approvalVerdict = verdict;
       if (verdict !== 'approved') {
         return done({ ok: false, content: '', errorCode: 'APPROVAL_REJECTED' as AgentErrorCode });
       }
@@ -259,11 +283,3 @@ function toolErrorCodeOf(error: unknown, aborted: boolean): AgentErrorCode {
   if (code === 'rate-limit') return 'RATE_LIMIT';
   return 'TOOL_FAILED';
 }
-
-/** 风险等级的中文标签（日志与审批卡片共用）。 */
-export const RISK_LABELS: Readonly<Record<RiskLevel, string>> = Object.freeze({
-  0: 'L0 只读',
-  1: 'L1 低风险',
-  2: 'L2 需确认',
-  3: 'L3 高风险',
-});
