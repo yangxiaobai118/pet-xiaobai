@@ -134,3 +134,51 @@ describe('createApprovalGate —— 裁决与超时', () => {
     assert.deepEqual(await Promise.all([a, b]), ['approved', 'denied']);
   });
 });
+
+describe('审批与取消 —— 取消 promptly 摘掉待办（M4）', () => {
+  test('run 被取消 → 请求立刻结算为 cancelled，队列里不再有它', async () => {
+    const gate = createApprovalGate({ timeoutMs: 30_000 });
+    const controller = new AbortController();
+    const pending = gate.gate.request({
+      riskLevel: 2,
+      tool: 'builtin:file.write',
+      args: { path: 'a.txt' },
+      reason: 'L2',
+      signal: controller.signal,
+    });
+    assert.equal(gate.list().length, 1, '先挂起一条');
+    controller.abort();
+    assert.equal(await pending, 'cancelled', '取消后立刻结算，不用等 30 秒');
+    assert.equal(gate.list().length, 0, '卡片要立刻消失');
+  });
+
+  test('已经取消过的信号 → 不会再进队列', async () => {
+    const gate = createApprovalGate({ timeoutMs: 30_000 });
+    const controller = new AbortController();
+    controller.abort();
+    const verdict = await gate.gate.request({
+      riskLevel: 3,
+      tool: 'builtin:file.write',
+      args: {},
+      reason: 'L3',
+      signal: controller.signal,
+    });
+    assert.equal(verdict, 'cancelled');
+    assert.equal(gate.list().length, 0);
+  });
+
+  test('取消之后再来回应：不会二次结算，也不抛', async () => {
+    const gate = createApprovalGate({ timeoutMs: 5000, newId: () => 'fixed' });
+    const controller = new AbortController();
+    const pending = gate.gate.request({
+      riskLevel: 2,
+      tool: 'builtin:file.write',
+      args: {},
+      reason: 'x',
+      signal: controller.signal,
+    });
+    controller.abort();
+    assert.equal(await pending, 'cancelled');
+    assert.equal(gate.respond('fixed', 'approved'), false, '已作废的请求不能再被回应');
+  });
+});

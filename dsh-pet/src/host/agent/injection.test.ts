@@ -264,3 +264,46 @@ describe('审计落盘 —— 正文不入审计（硬规则 6）', () => {
     assert.equal(summary.includes('sk-live-1'), false, '密钥不能进审计');
   });
 });
+
+describe('执行器 —— 取消要能打断等待中的审批（M4）', () => {
+  test('挂在审批上的调用被取消 → 返回 ABORTED，且不执行工具', async () => {
+    const audit = createMemoryAuditSink();
+    const registry = new ToolRegistry();
+    registry.register({ ref: 'builtin:file.write', name: 'write', suggestedRisk: 2 });
+    let ran = 0;
+    const executor = createToolExecutor({
+      registry,
+      implementations: new Map([
+        [
+          'builtin:file.write',
+          {
+            run: () => {
+              ran += 1;
+              return 'ok';
+            },
+          },
+        ],
+      ]),
+      audit,
+    });
+    const gate = createApprovalGate({ timeoutMs: 30_000 });
+    const controller = new AbortController();
+    const running = executor.execute({
+      ref: 'builtin:file.write',
+      args: { path: 'a.txt', content: 'x' },
+      sessionId: 's',
+      runId: 'r',
+      callId: 'c',
+      inputOrigin: 'user-pasted',
+      signal: controller.signal,
+      approval: gate.gate,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    controller.abort();
+    const result = await running;
+    assert.equal(result.ok, false);
+    assert.equal(result.errorCode, 'ABORTED', '取消按 ABORTED 收尾，而不是 APPROVAL_REJECTED');
+    assert.equal(ran, 0, '工具一次都不该执行');
+    assert.equal(gate.list().length, 0, '待办要清掉');
+  });
+});

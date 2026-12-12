@@ -233,6 +233,16 @@
     **端到端实测**：假模型收到的 user 正文里含 `builtin:file.read/write` 清单与
     「独占一行 … JSON 对象」的协议说明（tail 截图为证）。用例 3 条：`chat-tools-prompt.test.ts`。
 
+24. **M4 第八片：取消要能打断「等待审批」（修一个真实的僵尸窗口）**：此前 run 被取消时，
+    `executor` 还挂在 `gate.request` 上，要等满 30 秒超时——界面上的卡片也跟着挂 30 秒，
+    用户明明已经取消了这一轮，却还能看到「要不要批准」。
+    - `ApprovalGate.request` 接受可选 `signal`；中止时立刻 `settle('cancelled')` 并把这条从队列里摘掉；
+    - `ApprovalVerdict` 增加 `'cancelled'`（与 `denied` 分开：审计里要看得出是「用户取消」而不是「用户拒绝」）；
+    - 执行器把 `input.signal` 传进网关，收到 `cancelled` 时按 `ABORTED` 收尾，工具一次都不执行。
+    **端到端实测**：L2 写入挂起 → `GET /agent/approvals` 有一条 → `POST /agent/run/<id>/cancel`
+    → **待办立刻为空**（不再等 30s）、流尾 `tool-result{ok:false,"ABORTED"}` + `error{code:"ABORTED"}`。
+    用例 4 条：`approval-gate.test.ts`(3) + `injection.test.ts`(1)。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -302,7 +312,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3593 条单测
+pnpm test                           # 3597 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

@@ -225,7 +225,13 @@ export interface ApprovalGate {
     readonly tool: ToolRef;
     readonly args: unknown;
     readonly reason: string;
-  }): Promise<'approved' | 'denied' | 'timeout'>;
+    /**
+     * 取消信号（本轮 run 的）：中止时这条请求立刻作废，返回 `cancelled`。
+     *
+     * 不传就等于「没人会取消」——调用方要么自己有别的收尾路径，要么接受最长 30 秒的等待。
+     */
+    readonly signal?: AbortSignal;
+  }): Promise<'approved' | 'denied' | 'timeout' | 'cancelled'>;
 }
 
 /** 一次工具执行的结果（方案 6.4 的 ToolResult）。 */

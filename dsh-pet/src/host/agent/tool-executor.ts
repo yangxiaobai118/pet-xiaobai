@@ -162,7 +162,7 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
   async function execute(input: ExecuteInput): Promise<ToolResult> {
     const startedAt = now();
     /** 审批结果（要过审批时记录，审计里要能看出「依据什么授权」）。 */
-    let approvalVerdict: 'approved' | 'denied' | 'timeout' | undefined;
+    let approvalVerdict: 'approved' | 'denied' | 'timeout' | 'cancelled' | undefined;
     const done = (patch: Partial<ToolResult> & Pick<ToolResult, 'ok' | 'content'>): ToolResult => {
       const result: ToolResult = { truncated: false, durationMs: now() - startedAt, ...patch };
       deps.audit?.write({
@@ -204,8 +204,13 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
         tool: input.ref,
         args: input.args,
         reason: '该操作风险等级为 L' + String(info.riskLevel) + '，且不是用户直接输入发起的',
+        signal: input.signal,
       });
       approvalVerdict = verdict;
+      // 取消不是「用户拒绝」：审计里要能分开看，调用方也该按 ABORTED 处理
+      if (verdict === 'cancelled') {
+        return done({ ok: false, content: '', errorCode: 'ABORTED' as AgentErrorCode });
+      }
       if (verdict !== 'approved') {
         return done({ ok: false, content: '', errorCode: 'APPROVAL_REJECTED' as AgentErrorCode });
       }

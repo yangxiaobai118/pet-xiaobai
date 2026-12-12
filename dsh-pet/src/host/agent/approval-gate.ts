@@ -38,7 +38,7 @@ export interface ApprovalRequest {
 }
 
 /** 最终裁决。 */
-export type ApprovalVerdict = 'approved' | 'denied' | 'timeout';
+export type ApprovalVerdict = 'approved' | 'denied' | 'timeout' | 'cancelled';
 
 /** 一条挂起中的请求（内部）。 */
 interface Pending {
@@ -132,7 +132,7 @@ export function createApprovalGate(options: { timeoutMs?: number; newId?: () => 
   };
 
   const gate: ApprovalGate = {
-    request({ riskLevel, tool, args, reason }): Promise<ApprovalVerdict> {
+    request({ riskLevel, tool, args, reason, signal }): Promise<ApprovalVerdict> {
       const id = newId();
       const requestedAt = Date.now();
       const request: ApprovalRequest = {
@@ -147,16 +147,24 @@ export function createApprovalGate(options: { timeoutMs?: number; newId?: () => 
       };
       return new Promise<ApprovalVerdict>((resolve) => {
         const settle = (verdict: ApprovalVerdict): void => {
-          // 一次性：第二个裁决（回应与超时打架时）直接丢弃。
+          // 一次性：第二个裁决（回应、超时、取消打架时）直接丢弃。
           if (!pending.has(id)) return;
           drop(id);
+          signal?.removeEventListener('abort', onCancel);
           resolve(verdict);
         };
+        // 取消要能**立刻**把这条请求摘掉：否则界面上的卡片会挂到 30 秒超时，
+        // 用户明明已经取消了这一轮，却还要再看一眼「要不要批准」。
+        const onCancel = (): void => settle('cancelled');
         pending.set(id, { request, settle });
         timers.set(
           id,
           setTimeout(() => settle('timeout'), timeoutMs),
         );
+        if (signal !== undefined) {
+          if (signal.aborted) settle('cancelled');
+          else signal.addEventListener('abort', onCancel, { once: true });
+        }
       });
     },
   };
