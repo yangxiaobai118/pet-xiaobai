@@ -120,6 +120,28 @@ export function createChatEffects(rt: ChatPanelRuntime): (input: ChatEffectsInpu
       // eslint-disable-next-line react-hooks/exhaustive-deps -- 依赖见上一行
     }, [data.petId]);
 
+    // 别处发起的对话（桌面小窗 / 命令行 / 另一台面板）也要能看见：
+    // 面板原来只跟着宿主 `/state` 的 say.counter 刷新，而**独立模式设置页没有人在轮询 /state**，
+    // 于是那边聊完这里纹丝不动，直到自己在浏览器里发一条才同步。这里直接盯着历史文件拍一拍。
+    useEffect(() => {
+      const petId = data.petId;
+      if (petId === '') return;
+      let stopped = false;
+      const timer = setInterval(() => {
+        // 自己在生成中就别拍：这一轮结束时本来就会 reload
+        if (document.hidden === true) return;
+        if (data.busy) return;
+        if (stopped) return;
+        void reload(petId);
+      }, 2000);
+      return () => {
+        stopped = true;
+        clearInterval(timer);
+      };
+      // 只在换宠物时重订阅；reload 每次渲染重建，不该进依赖
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- 依赖见上一行
+    }, [data.petId]);
+
     // 桌宠在自己那边说完话也会写 pets.<id>.say：跟着这一拍刷新历史，
     // 否则面板开着时看不到新对话。只认 counter 变化，避免每拍都重读文件。
     useEffect(() => {
