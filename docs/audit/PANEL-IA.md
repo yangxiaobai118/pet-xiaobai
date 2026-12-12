@@ -1,15 +1,17 @@
 # 控制面板信息架构（PANEL-IA）
 
-> **实施状态：P1 / P2 / P3 / P4 已完成**（P1 `d35d507`，P2–P4 `afac661`）。九个分区全部有真数据，
-> 没有占位页了。新增后端：`GET /agent/stats`、`GET /memory/overview`（P1）；`GET /agent/history`、
-> `GET /agent/mcp`、`POST /agent/mcp/reload`（P2）；`GET|POST /app/autostart`（P3）；
-> `/plugins`、`/plugins/install`、`/plugins/{id}/{enable|disable|uninstall}`（P4）。
+> **实施状态：P1 / P2 / P3 / P4 已完成，P3 的 Pet Pack 补做**（P1 `d35d507`，P2–P4 `afac661`，
+> 宠物包 `8199317`）。九个分区全部有真数据，没有占位页了。新增后端：`GET /agent/stats`、
+> `GET /memory/overview`（P1）；`GET /agent/history`、`GET /agent/mcp`、`POST /agent/mcp/reload`（P2）；
+> `GET|POST /app/autostart`（P3）；`/plugins`、`/plugins/install`、`/plugins/{id}/{enable|disable|uninstall}`（P4）；
+> `GET /pet-packs`、`POST /pet-packs/export`、`POST /pet-packs/import`（宠物包）。
 > 配置新增 `main.mcp.permissions`（风险覆盖 + 免审白名单，只对 L0/L1 生效）与 `main.mcp.allowedRunners`。
 >
 > **与计划的偏差 / 未做**：
 > ① `fileBytes` 是记忆文件的**总大小**（不是每宠物字节数）；`workStatus` 计的是**写入次数**（不去抖）。
-> ② **Pet Pack 导入导出没做**：现有 `pet/` 文件宠物层已经能手工放包（`pet/<名字>-config.json` + 素材目录），
->   做成界面只是复制目录，价值低、写盘面大，挪到 P5 与「代码插件」一起评估。
+> ② **Pet Pack 已补做，但形态比原计划收窄**：只搬 `pet/` 里这只宠物自己的东西（配置 + `-memes/` +
+>   `-animation/` + `-character.<扩展名>`），且**导入只认 `<数据根>/pet-packs/` 下的包**（不做上传压缩包、
+>   不写任意路径）。理由与三条硬约定见 `src/host/pet-pack.ts` 模块头；覆盖前旧那套进 `pet-trash/`。
 > ③ P5（进程内代码插件）未开始——按 P4 的定案，只有「第三方要注册语音/记忆/余额 provider 或加界面分区」
 >   这类需求出现时才做。
 >
@@ -31,7 +33,7 @@
 | 4 | **模型** | Provider 切换、API Key、模型（拉取/手填）、测试连接、余额 | `/standalone-ai/settings|test|models|balance`、`GET /voice/voices` | 无后端；从「集成」拆出来单独成区 |
 | 5 | **MCP** | 服务连接状态、工具清单与风险等级、权限（风险覆盖 / 免审白名单）、重载 | `mcp.json`（stdio/http）+ 挂载 + `ToolRegistry`（ref / risk / readOnly） | **完全没有 HTTP 出口**→ `GET /agent/mcp`、`POST /agent/mcp/reload`、权限写配置 |
 | 6 | **插件** | 已装清单、安装、启用、禁用、卸载 | 无（本仓库自身是 DSH 插件，没有第三方插件宿主） | 全缺。建议先做「配置式工具包」，代码插件另立（见第四节） |
-| 7 | **宠物** | 角色、人设、显示、动作权重、外观字体、Pet Pack | 桌宠区现有全部 + `/thumb`、`/pic/memes`、`/pet-avatar` | 仅改名；Pet Pack 导入导出放 P3 |
+| 7 | **宠物** | 角色、人设、显示、动作权重、外观字体、Pet Pack | 桌宠区现有全部 + `/thumb`、`/pic/memes`、`/pet-avatar` + `/pet-packs*` | 无（Pet Pack 已在 P3 补做） |
 | 8 | **记忆** | 会话记忆（按宠物、逐轮删除）、长期记忆（provider 与配置） | `GET /chat?pet=&rounds=`、`DELETE /chat?pet=&ts=`、`GET /chat/memory`、`GET /memory/providers` | 每宠物记忆概览（轮数 / 字节 / 最后时间）→ `GET /memory/overview` |
 | 9 | **设置** | 外观、启动、通知、安全（凭据 / 审批策略 / 免审白名单） | 全局字段走 `PUT /config`；桌面 helper 自启在 `runtime/electron-helper/main/autostart.js` | 独立模式**开机自启没有实现**；安全项要落成配置（与 MCP 权限同一份） |
 
@@ -73,7 +75,8 @@
 
 - **MCP / 设置（安全）**：风险覆盖与免审白名单落成配置（`main.mcp.permissions` / `main.security.approvalAllow`），走与 `PUT /config` 同一套白名单重建；与 HANDOFF 7.4 第 3 项「审批自动批准白名单」是同一件事，一次做完。
 - **设置（启动）**：独立模式开机自启（平台副作用，先拍板）。
-- **宠物**：Pet Pack 导入/导出（`pet/` 目录已有文件宠物层）。
+- **宠物**：Pet Pack 导入/导出（`pet/` 目录已有文件宠物层）。**已完成**（`8199317`）：
+  `<数据根>/pet-packs/<根>-<时间>/` ↔ `pet/`，覆盖前旧那套进 `pet-trash/`；设置页「宠物 → 宠物包」卡。
 - 验收：配置读写往返、免审白名单的审批语义单测（L0 免审、L2 必审）、自启开关幂等。
 
 ### P4 插件（新子系统，形态已定：**配置式工具包**）

@@ -415,7 +415,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3871 条单测（1 条既有 skip）
+pnpm test                           # 3893 条单测（3 条 skip：1 条既有 + 2 条 win32 符号链接）
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自测（假模型 + 临时数据根）
@@ -506,7 +506,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 
 # 七、续接轮交接（MCP / 原生 tool_calls / 多图 收口）
 
-> 最新 HEAD：`afac661`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3871**）。
+> 最新 HEAD：`8199317`（分支 `independent-main`，工作树干净，11 门禁全绿，unit **3893**）。
 > 本节前半是「三件技术债收口」（MCP / 原生 tool_calls / 多图），后半是**助理 P0**（回环通道 +
 > 会话映射 + 审批转发）。**新开对话先读本节，再回看 6.3 的环境坑**；助理的决策与不变量另见
 > `docs/audit/ASSISTANT-P0.md`（代码里只留摘要，别在注释里抄第二份）。
@@ -570,6 +570,11 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 | --- | --- |
 | `afac661` | P2：`GET /agent/history`（进程内 200 条，工具与审批同源审计）+ 聊天分区的「执行记录」视图；`GET /agent/mcp` + `POST /agent/mcp/reload`（先关旧传输再摘工具再重连，逐台隔离）。P3：`main.mcp.permissions` 风险覆盖与免审白名单（**只对 L0/L1 生效**）+ MCP 分区逐工具编辑器；`GET\|POST /app/autostart`（Windows Run / Linux XDG / macOS LaunchAgent，默认关闭）。P4：配置式工具包 `plugin-host/manifest` + `plugin-host/store` + `/plugins*`（默认禁用、卸载进回收目录、命令须在 `main.mcp.allowedRunners` 或包内 exe），插件分区有安装/启停/卸载。 |
 
+**宠物包（Pet Pack）导出 / 导入**（`8199317`，PANEL-IA 里原本推到 P5 的那一项）
+| 提交 | 内容 |
+| --- | --- |
+| `8199317` | `host/pet-pack`：一套文件宠物（`pet/<根>-config.json(c)` + `<根>-memes/` + `<根>-animation/` + `<根>-character.<ext>`）导出成 `<数据根>/pet-packs/<根>-<时间>/`（含 `pet-pack.json` 清单），再导回 `pet/`。三条硬约定：只认数据根内的路径（导入只收 `pet-packs/` 下的包，不做上传压缩包）；覆盖前旧那套移到 `pet-trash/`（可恢复）；清单不可信（路径须在包目录内、须是普通文件、只能带这只宠物自己的文件，200 文件 / 64 MB 上限，配置最后复制所以中途失败不留半只宠物）。路由 `GET /pet-packs`、`POST /pet-packs/export`、`POST /pet-packs/import`（冲突回 `needOverwrite`）；设置页「宠物 → 宠物包」卡（导出当前条目、逐包导入、覆盖前弹确认、包目录亮出来）。截图工具加 `--seed-pack` / `--entry` / `--click`，用来拍这张卡与覆盖确认弹窗（已拍图确认）。openapi 78 路径 / 92 操作，顺带删掉 API.md 第四节四行重复。新增 22 条单测 |
+
 ## 7.2 没做的 / 待验证
 
 1. **助理 P1（真 IM 适配器）**：P0 的四层已通（见 7.1），`assistant/channel.ts` 的契约就是 P1 的落点——
@@ -579,8 +584,9 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 2. **真实服务商的原生 function calling**：本机只验证了假流；需要支持 function calling 的模型 + 真机。
 3. **真实 MCP server（飞书/TG）**：需要用户填 `mcp.json` 后实测。
 4. **DSH 宿主侧**：仍未真机验证（插件装在 DSH 里的一切行为，与 6.4 同）。
-   控制面板 P5 未开始（进程内代码插件；触发条件见 `PANEL-IA.md` 的 P4 末段），
-   Pet Pack 导入导出也留到 P5（现有 `pet/` 目录已能手工放包）。
+   控制面板 P5 未开始（进程内代码插件；触发条件见 `PANEL-IA.md` 的 P4 末段）；
+   Pet Pack 导入导出已在本轮补做（见 7.1），形态收窄为「只搬 `pet/` 里这只宠物自己的东西、只从
+   `pet-packs/` 导回」。
    设置页视觉已于本轮验证，见 7.1。
 
 ## 7.3 新增的环境/实现注意点
@@ -601,6 +607,12 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 - **`GET /assistant/*` 在独立模式下要令牌**（与 `/chat`、`/whisper` 同档）：出站队列里是回给别人的话。
 - **助理 e2e 用临时 `APPDATA` / `DSH_HOME` 隔离**：`DSH_PET_DATA_DIR` 会被独立模式入口重新算并覆盖，
   外部设它没用（想在无头环境跑自测就看 `scripts/dev/assistant-e2e.mjs`）。
+- **宠物包的「素材根」就是条目 key**（`pet/` 里文件名前缀）：导出按它找配置与素材，导入按它判冲突。
+  别把它当成 `pets[].id`——同一个 `pets[].id` 可以在不同条目里各有一只。
+- **`pet-packs/` 与 `pet-trash/` 都在数据根下**：删包、清回收目录由用户自己用文件管理器做（故意没有端点），
+  这也是「导入只认这个目录」的代价与好处——路径面小到能一眼看全。
+- **设置页截图工具的三个新参数**（`--seed-pack` / `--entry` / `--click`）：`shots/` 只被 `.gitignore` 忽略，
+  **`prettier --check .` 仍会扫到它**（门禁真撞过一次），别往里写脚本中间产物。
 - `pnpm run test:scripts` 的 Windows `EPERM` flake 仍在（见 6.3），撞上就单跑一次。
 - **Electron 离屏截图的三个坑**（`scripts/dev/settings-shot*.mjs`，都已在代码里处理）：
   ① `ELECTRON_RUN_AS_NODE` 会从 DSH 继承，带着它主进程 `require('electron')` 直接 MODULE_NOT_FOUND；
@@ -614,8 +626,8 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 
 ## 7.4 建议的下一步
 
-0. **控制面板按 `docs/audit/PANEL-IA.md` 分期实施**：P1 九格骨架 + 首页/模型/助理/宠物/记忆/设置；
-   P2 聊天记录与 MCP 只读；P3 权限白名单与独立模式自启；P4 插件（先定形态）。三处待拍板见该文件第五节。
+0. **控制面板**：P1–P4 与宠物包都已落地（见 7.1）。剩下的只有 P5（进程内代码插件），
+   触发条件写在 `PANEL-IA.md` 的 P4 末段——别为了「补齐」提前做。
 
 
 1. **助理 P1（按用户选的 IM 做适配器）**——P0 的通道契约就是接口，见 7.2 第 1 条与
