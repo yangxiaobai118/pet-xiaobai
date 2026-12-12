@@ -62,4 +62,5 @@ export const ja: Record<Key, string> = {
   toolRunning: '{tool} を実行中',
   composerStop: '停止',
   queueHint: '{n} 件待ち · Ctrl/Cmd+Enter で即送信',
+  composerStopping: '停止中…',
 };

@@ -72,6 +72,7 @@ function stateOf(overrides: Partial<ChatPanelState> = {}): ChatPanelState {
     loading: false,
     error: '',
     runningRunId: undefined,
+    stopping: false,
     queued: [],
     pendingUser: undefined,
     streamText: '',
@@ -142,7 +143,7 @@ describe('composerNode —— 生成中的灰化与转圈', () => {
     // 生成中不再是纯转圈（那是旧行为：用户只能干等），而是可以随时掐断的停止键
     const stop = byClass(node, 'pet-chat-send is-stop');
     assert.ok(stop !== undefined, '生成中应是停止键');
-    assert.equal(stop?.props.disabled, undefined, '停止键必须可点');
+    assert.notEqual(stop?.props.disabled, true, '停止键必须可点');
     assert.equal(byClass(node, 'pet-chat-send-spinner'), undefined, '不再渲染转圈');
   });
 
@@ -283,10 +284,11 @@ describe('刚发出的一句（M4：点发送即显示，不等生成）', () =>
 describe('发送按钮：生成中变成「停止」（参考 DSH 的交互）', () => {
   test('生成中：按钮可点、文案是停止、点击走 stop', () => {
     let stopped = 0;
-    const node = composerNode(h, t, stateOf({ busy: true, stop: () => (stopped += 1) }));
+    const node = composerNode(h, t, stateOf({ busy: true, stopping: false, stop: () => (stopped += 1) }));
     const btn = byClass(node, 'pet-chat-send is-stop');
     assert.ok(btn !== undefined, '生成中要变成停止按钮');
-    assert.equal(btn?.props.disabled, undefined, '停止按钮必须可点（这正是它与纯转圈的区别）');
+    // 未进入「停止中」时必须是可点的：disabled 只在 stopping 时为 true
+    assert.notEqual(btn?.props.disabled, true, '停止按钮必须可点（这正是它与纯转圈的区别）');
     assert.equal(btn?.props['aria-label'], '停止');
     (btn?.props.onClick as () => void)();
     assert.equal(stopped, 1);
@@ -402,5 +404,15 @@ describe('点开看大图（独立模式没有平台原语时的自绘遮罩）'
     const { buildPanel } = await import('./view.ts');
     const rt = { h, t, ui: undefined } as unknown as ChatPanelRuntime;
     assert.equal(byClass(buildPanel(rt, stateOf()), 'pet-chat-lightbox'), undefined);
+  });
+});
+
+describe('停止中：按钮置灰但仍显示停止图标', () => {
+  test('stopping=true → 可判断为停止中、且不可再点', () => {
+    const node = composerNode(h, t, stateOf({ busy: true, stopping: true }));
+    const btn = byClass(node, 'pet-chat-send is-stop is-stopping');
+    assert.ok(btn !== undefined, '停止中要有独立状态类');
+    assert.equal(btn?.props.disabled, true, '停止中不该再响应（连点会重复发取消请求）');
+    assert.equal(btn?.props['aria-label'], '正在停止…');
   });
 });

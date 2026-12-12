@@ -62,4 +62,5 @@ export const es: Record<Key, string> = {
   toolRunning: 'Ejecutando {tool}',
   composerStop: 'Detener',
   queueHint: '{n} en cola · Ctrl/Cmd+Enter para enviar ya',
+  composerStopping: 'Deteniendo…',
 };

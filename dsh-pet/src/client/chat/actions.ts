@@ -49,6 +49,8 @@ export interface ActionPorts {
    * 界面立刻停，服务端那条继续尽力而为。
    */
   readonly activeAbort: { current: AbortController | undefined };
+  /** 已请求停止（runId 还没到时先记下，`start` 一到立即取消）。 */
+  readonly stopFlag: { current: boolean };
 }
 
 /** 记忆动作：按轮删除与清空整只。 */
@@ -161,9 +163,10 @@ export function createSendActions(ports: ActionPorts): {
               typer.push(event.delta);
               return;
             }
-            // run 身份一到就记下来：这一刻起「停止」按钮才有事可做
+            // run 身份一到就记下来；如果用户已经点过停止（那时 runId 还没到），这里立刻补上取消
             if (event.type === 'start') {
               ports.patch({ runningRunId: event.runId });
+              if (ports.stopFlag.current) void cancelRun(event.runId).catch(() => undefined);
               return;
             }
             if (event.type === 'tool-call') ports.patch({ streamTool: event.tool });
@@ -205,15 +208,17 @@ export function createSendActions(ports: ActionPorts): {
     },
     stop: (): void => {
       const data = ports.read();
-      // 两条腿一起走：本地 abort 让界面当场停下；服务端取消尽力而为（runId 可能还没到）。
-      // 只靠服务端那条的话，runId 未到 / 带图那条没有流时，按钮就是一个死键。
-      ports.activeAbort.current?.abort();
+      // 已经在停：连点不该再发一次请求
+      if (data.stopping) return;
+      // 先让服务端停 —— 这一步才是真正的「停止」，它会中止模型请求
+      ports.stopFlag.current = true;
+      ports.patch({ stopping: true });
       const runId = data.runningRunId;
-      if (runId !== undefined) {
-        void cancelRun(runId).catch(() => {
-          // 取消失败不打扰用户：本地已经停了，服务端最迟在超时后自己结束
-        });
-      }
+      if (runId !== undefined) void cancelRun(runId).catch(() => undefined);
+      // 兜底：3 秒内没等到收尾（取消请求丢了 / 服务端没回），就本地掐断，界面不能永远转圈
+      setTimeout(() => {
+        if (ports.read().stopping) ports.activeAbort.current?.abort();
+      }, 3000);
     },
     queue: (): void => {
       const data = ports.read();

@@ -22,6 +22,8 @@ export interface PanelData {
   readonly error: string;
   /** 生成中排队等着的消息（按先后）：空闲后由 Ctrl/Cmd+Enter 插话发出去。 */
   readonly queued: string[];
+  /** 正在停止这一轮：点了停止、等服务端确认中（按钮此时置灰，避免连点）。 */
+  readonly stopping: boolean;
   /** 正在生成的 run 身份（`start` 事件给的）；undefined = 没有在生成。 */
   readonly runningRunId: string | undefined;
   /**

@@ -62,4 +62,5 @@ export const ru: Record<Key, string> = {
   toolRunning: 'Выполняется {tool}',
   composerStop: 'Остановить',
   queueHint: '{n} в очереди · Ctrl/Cmd+Enter — отправить',
+  composerStopping: 'Останавливаем…',
 };

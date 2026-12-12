@@ -62,4 +62,5 @@ export const pt: Record<Key, string> = {
   toolRunning: 'Executando {tool}',
   composerStop: 'Parar',
   queueHint: '{n} na fila · Ctrl/Cmd+Enter para enviar já',
+  composerStopping: 'Parando…',
 };

@@ -490,6 +490,12 @@ export const PANEL_CSS = `
   cursor: pointer;
 }
 
+/* 停止中：置灰但仍是停止图标——用户能看出「正在停」而不是「点了没反应」 */
+.pet-chat-send.is-stopping {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 /* 点开看大图：独立模式没有平台原语时自绘的遮罩（桌面端仍用宿主的 ImageLightbox） */
 .pet-chat-lightbox {
   position: fixed;

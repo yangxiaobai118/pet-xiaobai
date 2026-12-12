@@ -60,6 +60,7 @@ export const zh = {
   toolRunning: '正在使用 {tool}',
   composerStop: '停止',
   queueHint: '{n} 条排队中 · Ctrl/Cmd+Enter 插话发送',
+  composerStopping: '正在停止…',
 };
 
 export type Key = keyof typeof zh;

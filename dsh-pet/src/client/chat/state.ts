@@ -37,6 +37,7 @@ const INITIAL: PanelData = {
   loading: true,
   error: '',
   queued: [],
+  stopping: false,
   runningRunId: undefined,
   pendingUser: undefined,
   streamText: '',
@@ -95,6 +96,8 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
 
     const generation = useRef({ current: 0 });
     const activeAbort = useRef<AbortController | undefined>(undefined);
+    /** 点过停止但 runId 还没到：`start` 一到就立刻取消（不然这一轮会一直跑下去）。 */
+    const stopFlag = useRef(false);
     const ports = {
       read: () => data,
       patch,
@@ -103,6 +106,7 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
       takeOrigin: () => pasteRef.current.takeOrigin(),
       generation: generation.current,
       activeAbort: activeAbort,
+      stopFlag: stopFlag,
     };
     const history = createHistoryActions(ports);
     const shell = createShellActions({ ports, history, listRef, pageRounds: PAGE_ROUNDS });

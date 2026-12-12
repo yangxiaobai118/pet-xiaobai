@@ -393,9 +393,11 @@ export function composerNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'],
           // 与「发送」共用一个位置，但**永远可点**——这正是它与纯转圈的全部差别。
           h('button', {
             type: 'button',
-            className: 'pet-chat-send' + (state.busy ? ' is-stop' : ''),
-            'aria-label': state.busy ? t('composerStop') : t('composerSend'),
-            title: state.busy ? t('composerStop') : undefined,
+            className: 'pet-chat-send' + (state.busy ? ' is-stop' : '') + (state.stopping ? ' is-stopping' : ''),
+            'aria-label': state.stopping ? t('composerStopping') : state.busy ? t('composerStop') : t('composerSend'),
+            title: state.stopping ? t('composerStopping') : state.busy ? t('composerStop') : undefined,
+            // 停止中不再响应：连点会重复发取消请求，用户也看不出区别
+            disabled: state.stopping,
             onClick: () => (state.busy ? state.stop() : state.send()),
             children: state.busy ? stopIcon(h) : sendIcon(h),
           }),
