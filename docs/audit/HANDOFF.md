@@ -503,7 +503,7 @@ pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自
 
 # 七、续接轮交接（MCP / 原生 tool_calls / 多图 收口）
 
-> 最新 HEAD：`1a90778`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3763**）。
+> 最新 HEAD：`4d7ced7`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3763**）。
 > 本节前半是「三件技术债收口」（MCP / 原生 tool_calls / 多图），后半是**助理 P0**（回环通道 +
 > 会话映射 + 审批转发）。**新开对话先读本节，再回看 6.3 的环境坑**；助理的决策与不变量另见
 > `docs/audit/ASSISTANT-P0.md`（代码里只留摘要，别在注释里抄第二份）。
@@ -537,10 +537,10 @@ pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自
 | `175bb78` | 传输层：`tools` 进请求（`tool_choice:'auto'`）、`delta.tool_calls` 作为 chunk 透出、`generateWith` 折叠进结果 |
 | `9376e53` | 循环优先原生、标记兜底；未知函数名回模型一句；**只有 tool_calls 没有正文的一轮不再算失败**（以前会误判成"模型未返回文本"并重试两次） |
 
-**助理 P0（远程通道）**（`1a90778`，决策与不变量见 `docs/audit/ASSISTANT-P0.md`）
+**助理 P0（远程通道）**（`4d7ced7`，决策与不变量见 `docs/audit/ASSISTANT-P0.md`）
 | 提交 | 内容 |
 | --- | --- |
-| `1a90778` | 四层落地：通道契约 + 回环通道（`assistant/channel.ts`、`loopback.ts`）、会话映射（`sessions.ts`，落盘 `<数据根>/assistant-sessions.json`）、执行核复用（`bridge.ts` → 既有 `chatWithPet`）、审批转发（`approvals.ts`）。网关新增 `subscribe()`、请求带 `runId`/`sessionId`；来源新增 `channel` 档（不可信）；HTTP 面 5 个端点 + openapi/API.md 同步。**端到端自测 21 项全绿**：`pnpm run bundle && node scripts/dev/assistant-e2e.mjs`（本机假模型 + 临时数据根，不碰用户数据） |
+| `4d7ced7` | 四层落地：通道契约 + 回环通道（`assistant/channel.ts`、`loopback.ts`）、会话映射（`sessions.ts`，落盘 `<数据根>/assistant-sessions.json`）、执行核复用（`bridge.ts` → 既有 `chatWithPet`）、审批转发（`approvals.ts`）。网关新增 `subscribe()`、请求带 `runId`/`sessionId`；来源新增 `channel` 档（不可信）；HTTP 面 5 个端点 + openapi/API.md 同步。**端到端自测 25 项全绿**：`pnpm run bundle && node scripts/dev/assistant-e2e.mjs`（本机假模型 + 临时数据根，不碰用户数据） |
 
 ## 7.2 没做的 / 待验证
 
@@ -575,7 +575,7 @@ pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自
 ## 7.4 建议的下一步
 
 1. **助理 P1（按用户选的 IM 做适配器）**——P0 的通道契约就是接口，见 7.2 第 1 条与
-   `ASSISTANT-P0.md` 第四节「P1 要做的」；
+   `ASSISTANT-P0.md` 第四节第 2 条；
 2. **助理的鉴权与白名单**：P0 只靠本机回环 + 独立模式令牌，谁调得动 `/assistant/inbound` 就能让桌宠干活；
 3. **审批自动批准白名单**（让只读 MCP 工具免人工确认，写操作仍人工）——可直接复用网关新加的
    `subscribe` 接缝（`approval-gate.ts`），不必再动 MCP 那侧。

@@ -58,6 +58,6 @@ node scripts/dev/assistant-e2e.mjs
 ```
 
 脚本会起一个本机假模型（OpenAI 兼容，按脚本回工具标记）+ 独立模式（临时 `APPDATA` / `DSH_HOME`，
-宠物 `display: web` 不弹窗），然后断言 21 项：入站 → 会话映射 → 审批卡片（L2 写操作）→
+宠物 `display: web` 不弹窗），然后断言 25 项：入站 → 会话映射 → 审批卡片（L2 写操作）→
 批准后文件真的落盘、回帖回到同一条会话 → 拒绝那条不落盘 → run 账本与审计（`inputOrigin: channel`、
 `approval: approved`）。全程不读也不写用户真实数据。
