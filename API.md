@@ -96,9 +96,9 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `GET /pet-xiaobai/memory/overview` | 每宠物记忆概览（轮数/条数/最后时间 + 残留桶 + 文件字节；不含正文） |
 | `GET /pet-xiaobai/app/autostart` | 读独立模式开机自启状态（会先把要执行的命令原文亮出来） |
 | `POST /pet-xiaobai/app/autostart` | 打开/关闭开机自启（写本用户启动项，幂等） |
-| `GET /pet-xiaobai/plugins` | 列出已装插件包（配置式工具包：清单 + 启用状态 + 建议权限） |
+| `GET /pet-xiaobai/plugins` | 列出已装插件包（工具包 + 代码插件）：清单、启用状态、建议权限与运行时状态（`runtime`：子进程状态 / 已注册能力） |
 | `POST /pet-xiaobai/plugins/install` | 安装插件包（复制目录、默认禁用、装完重挂 MCP） |
-| `POST /pet-xiaobai/plugins/{id}/{action}` | 启用 / 禁用 / 卸载插件（`enable` / `disable` / `uninstall`，卸载进回收目录） |
+| `POST /pet-xiaobai/plugins/{id}/{action}` | 启用 / 禁用 / 卸载 / 重启插件（`enable` / `disable` / `uninstall` 进回收目录 / `restart` 重启代码插件子进程） |
 
 ## 五、改配置与重载
 

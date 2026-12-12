@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import { createAutostart } from '../autostart.ts';
+import { createPluginSupervisor } from '../plugin-host/supervisor.ts';
 import { createPluginStore } from '../plugin-host/store.ts';
 import { handleAppRoutes } from './app.ts';
 import { handlePluginRoutes } from './plugins.ts';
@@ -78,8 +79,18 @@ function deps(reloads: { count: number }) {
     execPath: '/usr/bin/node',
     entry: '/opt/pet/lib/standalone.js',
   });
+  // 运行时编排：用真 supervisor + 空注册表（这些用例的插件都没有 runtime 段，refresh 不会起子进程）。
+  const noop = (): (() => void) => () => undefined;
+  const pluginRuntime = createPluginSupervisor({
+    store: plugins,
+    registrar: {
+      registerVoiceProvider: noop,
+      registerChatMemoryProvider: noop,
+      registerBalanceProvider: noop,
+    },
+  });
   return {
-    deps: { autostart, plugins, mcp: { reload: async () => void (reloads.count += 1) } },
+    deps: { autostart, plugins, pluginRuntime, mcp: { reload: async () => void (reloads.count += 1) } },
     plugins,
   };
 }

@@ -45,15 +45,27 @@ async function runPluginAction(deps: PetRouteDeps, action: () => Record<string, 
   } catch (error) {
     return failResult('bad-request', error instanceof Error ? error.message : String(error));
   }
-  // 插件动了就要重挂 MCP：启用/禁用/卸载改的是「谁贡献 server」，不重挂等于改了配置没生效。
-  // 重挂失败不影响本次动作的结论（包的启用状态已经落盘），只把错误带回去让人看见。
+  // 插件动了先对齐运行时（P5 的代码插件：启用的起子进程、禁用的停掉并注销能力），
+  // 再重挂 MCP：启用/禁用/卸载改的是「谁贡献 server / 谁占能力」，不对齐等于改了配置没生效。
+  // 两步失败都不影响本次动作的结论（包的启用状态已经落盘），只把错误带回去让人看见。
+  let runtimeError: string | undefined;
+  try {
+    await deps.pluginRuntime.refresh();
+  } catch (error) {
+    runtimeError = error instanceof Error ? error.message : String(error);
+  }
   let mcpError: string | undefined;
   try {
     await deps.mcp.reload();
   } catch (error) {
     mcpError = error instanceof Error ? error.message : String(error);
   }
-  return okResult({ ok: true, ...payload, ...(mcpError === undefined ? {} : { mcpError }) });
+  return okResult({
+    ok: true,
+    ...payload,
+    ...(mcpError === undefined ? {} : { mcpError }),
+    ...(runtimeError === undefined ? {} : { runtimeError }),
+  });
 }
 
 /** 插件领域：未命中返回 undefined，命中返回应答。 */
@@ -63,7 +75,15 @@ export async function handlePluginRoutes(deps: PetRouteDeps, input: RouteInput):
   // 清单：已装插件 + 是否启用 + 建议权限（不含 env/headers 这类敏感项）。
   if (rest === 'plugins') {
     if (method !== 'GET') return methodNotAllowed();
-    return okResult({ ok: true, dir: deps.plugins.dir, plugins: deps.plugins.list() });
+    const runtime = deps.pluginRuntime.describe();
+    return okResult({
+      ok: true,
+      dir: deps.plugins.dir,
+      plugins: deps.plugins.list().map((plugin) => ({
+        ...plugin,
+        runtime: runtime[plugin.id] ?? { state: 'none', capabilities: [], registered: [], missing: [] },
+      })),
+    });
   }
 
   // 安装：body = { sourceDir }（本机目录，里面有 plugin.json）。
@@ -88,10 +108,26 @@ export async function handlePluginRoutes(deps: PetRouteDeps, input: RouteInput):
     if (action === 'disable')
       return await runPluginAction(deps, () => ({ plugin: deps.plugins.setEnabled(id, false) }));
     if (action === 'uninstall') {
+      // 先停子进程再挪目录：Windows 上子进程的 cwd 在包目录里，不停就 EPERM（e2e 实测撞过）。
+      try {
+        await deps.pluginRuntime.stop(id);
+      } catch {
+        /* 停不下来不影响卸载：refresh 之后会再对齐一次 */
+      }
       return await runPluginAction(deps, () => {
         deps.plugins.uninstall(id);
         return {};
       });
+    }
+    // 重启运行时（P5）：崩溃/改过代码之后由人点一次，不自动重启（避免崩溃循环）。
+    if (action === 'restart') {
+      if (method !== 'POST') return methodNotAllowed();
+      try {
+        await deps.pluginRuntime.restart(id);
+      } catch (error) {
+        return failResult('bad-request', error instanceof Error ? error.message : String(error));
+      }
+      return okResult({ ok: true, runtime: deps.pluginRuntime.describe()[id] ?? { state: 'none' } });
     }
     return failResult('bad-request', '未知的插件动作：' + action);
   }

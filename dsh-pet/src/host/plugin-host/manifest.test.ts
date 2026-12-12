@@ -77,7 +77,7 @@ describe('parsePluginManifest —— servers', () => {
     });
     assert.match(reasonOf(twice), /重复/);
     assert.match(reasonOf(base({ servers: [{ name: 'A B', type: 'stdio', command: 'node' }] })), /server\.name/);
-    assert.match(reasonOf(base({ servers: [] })), /至少要有一个/);
+    assert.match(reasonOf(base({ servers: [] })), /至少要有一个，或给 runtime/);
   });
 
   test('env / headers 只收字符串字典', () => {
@@ -110,5 +110,47 @@ describe('parsePluginManifest —— 建议权限', () => {
 describe('serverNameOf —— 装到宿主后的名字', () => {
   test('包之间不撞名的约定：<插件id>-<server 名>', () => {
     assert.equal(serverNameOf('weather-pack', 'weather'), 'weather-pack-weather');
+  });
+});
+
+describe('parsePluginManifest —— runtime（P5 代码插件）', () => {
+  test('只给 runtime 不给 servers 也合法：能力插件不贡献工具', () => {
+    const parsed = parsePluginManifest(base({ servers: [], runtime: { entry: 'index.js', capabilities: ['voice'] } }));
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) return;
+    assert.deepEqual(parsed.manifest.servers, []);
+    assert.deepEqual(parsed.manifest.runtime, { entry: 'index.js', capabilities: ['voice'] });
+  });
+
+  test('能力去重、timeoutMs 带上', () => {
+    const parsed = parsePluginManifest(
+      base({ runtime: { entry: 'sub/x.cjs', capabilities: ['voice', 'voice', 'balance'], timeoutMs: 5000 } }),
+    );
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) return;
+    assert.deepEqual(parsed.manifest.runtime?.capabilities, ['voice', 'balance']);
+    assert.equal(parsed.manifest.runtime?.timeoutMs, 5000);
+  });
+
+  test('入口必须包内相对路径、只认 JS 三种扩展名', () => {
+    assert.match(reasonOf(base({ runtime: { entry: '/etc/passwd', capabilities: ['voice'] } })), /必须是包内相对路径/);
+    assert.match(reasonOf(base({ runtime: { entry: 'C:/x.js', capabilities: ['voice'] } })), /必须是包内相对路径/);
+    assert.match(reasonOf(base({ runtime: { entry: '../evil.js', capabilities: ['voice'] } })), /不能指到包目录之外/);
+    assert.match(
+      reasonOf(base({ runtime: { entry: 'a/b/../../../x.js', capabilities: ['voice'] } })),
+      /不能指到包目录之外/,
+    );
+    assert.match(reasonOf(base({ runtime: { entry: 'server.py', capabilities: ['voice'] } })), /只支持 .js/);
+  });
+
+  test('能力名与 timeoutMs 的范围都要校验', () => {
+    assert.match(reasonOf(base({ runtime: { entry: 'i.js', capabilities: [] } })), /至少要声明一种能力/);
+    assert.match(reasonOf(base({ runtime: { entry: 'i.js', capabilities: ['tools'] } })), /只支持 voice/);
+    assert.match(reasonOf(base({ runtime: { entry: 'i.js', capabilities: ['voice'], timeoutMs: 10 } })), /100–120000/);
+    assert.match(
+      reasonOf(base({ runtime: { entry: 'i.js', capabilities: ['voice'], timeoutMs: 999999 } })),
+      /100–120000/,
+    );
+    assert.match(reasonOf(base({ runtime: 'index.js' })), /runtime 必须是对象/);
   });
 });

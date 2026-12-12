@@ -1243,10 +1243,17 @@ paths:
     post:
       tags: [Action]
       operationId: controlPlugin
-      summary: 启用 / 禁用 / 卸载插件
+      summary: 启用 / 禁用 / 卸载 / 重启插件
       description: |
-        `action` 三种：`enable`（启用并重挂 MCP）、`disable`（摘掉它贡献的 server）、`uninstall`
-        （移到 `<数据根>/plugins-trash/<id>-<时间>`，可恢复）。全部幂等：重复操作是安全的。
+        `action` 四种：
+
+        - `enable`：启用（工具包挂它声明的 MCP server；代码插件起子进程并注册能力），然后重挂 MCP；
+        - `disable`：禁用（摘掉 server；停掉子进程并注销能力）；
+        - `uninstall`：移到 `<数据根>/plugins-trash/<id>-<时间>`（可恢复）；**先停子进程再挪目录**
+          ——Windows 上子进程的 cwd 在包目录里，不停会 `EBUSY`；
+        - `restart`：重启代码插件的子进程（崩溃或改过代码之后由人点一次，宿主不自动重启）。
+
+        全部幂等：重复操作是安全的。
       parameters:
         - name: id
           in: path
@@ -1259,7 +1266,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [enable, disable, uninstall]
+            enum: [enable, disable, uninstall, restart]
       responses:
         "200":
           description: 操作结果（启用/禁用回插件本身；卸载回空对象），或失败实体。
@@ -1274,8 +1281,14 @@ paths:
                         const: true
                       plugin:
                         $ref: "#/components/schemas/PluginInfo"
+                      runtime:
+                        $ref: "#/components/schemas/PluginRuntimeInfo"
                       mcpError:
                         type: string
+                        description: 重挂 MCP 失败时的一句话（包的状态已落盘）。
+                      runtimeError:
+                        type: string
+                        description: 对齐插件运行时失败时的一句话（包的状态已落盘）。
                   - $ref: "#/components/schemas/FailureResponse"
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
@@ -5436,9 +5449,41 @@ components:
           type: string
           description: 覆盖导入时，旧那套文件被移到的回收目录（`pet-trash/` 下）。
 
+    PluginRuntimeInfo:
+      type: object
+      description: |
+        代码插件（清单带 `runtime` 段）的运行时状态；纯工具包是 `state: none`。
+
+        `registered` 是**真的注册进宿主注册表**的能力（声明了但插件握手没提供的会落在 `missing` 里）。
+      required: [state, capabilities, registered, missing]
+      properties:
+        state:
+          type: string
+          enum: [none, stopped, starting, ready, failed]
+          description: 进程状态；宿主不会自动重启失败的插件。
+        capabilities:
+          type: array
+          items:
+            type: string
+            enum: [voice, memory, balance]
+          description: 清单声明的能力。
+        registered:
+          type: array
+          items:
+            type: string
+          description: 实际注册进注册表的能力。
+        missing:
+          type: array
+          items:
+            type: string
+          description: 声明了但握手时没提供的能力（面板会说明）。
+        error:
+          type: string
+          description: 失败原因（一句话，不含密钥）。
+
     PluginInfo:
       type: object
-      description: 一个已装插件包（配置式工具包）。`env` / `headers` 等敏感项不回显。
+      description: 一个已装插件包（配置式工具包或代码插件）。`env` / `headers` 等敏感项不回显。
       required: [id, name, version, description, enabled, dir, servers, tools]
       properties:
         id:

@@ -7,6 +7,7 @@
  * @module pet-xiaobai/src/host/plugin-host/manifest
  */
 import { TOOL_REF_PATTERN, type RiskLevel } from '../agent/contracts.ts';
+import { RUNTIME_CAPABILITIES, isRuntimeCapability, type RuntimeCapability } from './runtime-protocol.ts';
 
 /** 清单允许的 id / server 名字符集。 */
 const PLUGIN_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -40,6 +41,16 @@ export interface ManifestToolPermission {
   readonly allow?: boolean;
 }
 
+/** 清单里的运行时声明（P5）：插件自己的入口 + 要占哪几种宿主能力。 */
+export interface ManifestRuntime {
+  /** 入口文件（相对包目录，只能 `.js` / `.cjs` / `.mjs`）。 */
+  readonly entry: string;
+  /** 声明的能力（决定宿主把哪些方法放给它）。 */
+  readonly capabilities: readonly RuntimeCapability[];
+  /** 单次调用超时（ms）；缺省由运行时给。 */
+  readonly timeoutMs?: number;
+}
+
 /** 一份通过校验的清单。 */
 export interface PluginManifest {
   readonly id: string;
@@ -53,6 +64,8 @@ export interface PluginManifest {
   readonly note?: string;
   readonly servers: readonly ManifestServer[];
   readonly tools: readonly ManifestToolPermission[];
+  /** 有这一项才是「代码插件」（P5）：在子进程里跑，占能力而不是占工具。 */
+  readonly runtime?: ManifestRuntime;
 }
 
 /** 解析结论。 */
@@ -112,6 +125,47 @@ function parseServer(value: unknown): ManifestServer | string {
   return 'server.type 只支持 stdio / http';
 }
 
+/**
+ * 解析运行时段。
+ *
+ * 入口必须是包内相对路径（绝对路径与 `..` 一律拒）：宿主要 fork 它，不能让它指到包外；
+ * 扩展名只认 JS 的三种——别的一律按清单写错处理，不去猜解释器。
+ */
+function parseRuntime(value: unknown): ManifestRuntime | string {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return 'runtime 必须是对象';
+  const record = value as Record<string, unknown>;
+  const entry = record.entry;
+  if (!filled(entry)) return 'runtime.entry 必填（相对包目录的入口文件）';
+  if (entry.startsWith('/') || entry.startsWith(String.fromCharCode(92)) || /^[A-Za-z]:/.test(entry)) {
+    return 'runtime.entry 必须是包内相对路径';
+  }
+  if (entry.split(/[\\/]/).includes('..')) return 'runtime.entry 不能指到包目录之外';
+  if (!/\.(js|cjs|mjs)$/.test(entry)) return 'runtime.entry 只支持 .js / .cjs / .mjs';
+  const capabilitiesRaw = record.capabilities;
+  if (!Array.isArray(capabilitiesRaw) || capabilitiesRaw.length === 0) {
+    return 'runtime.capabilities 至少要声明一种能力（' + RUNTIME_CAPABILITIES.join(' / ') + '）';
+  }
+  const capabilities: RuntimeCapability[] = [];
+  for (const one of capabilitiesRaw) {
+    if (typeof one !== 'string' || !isRuntimeCapability(one)) {
+      return 'runtime.capabilities 只支持 ' + RUNTIME_CAPABILITIES.join(' / ');
+    }
+    if (!capabilities.includes(one)) capabilities.push(one);
+  }
+  const timeoutMs = record.timeoutMs;
+  if (
+    timeoutMs !== undefined &&
+    (!Number.isFinite(Number(timeoutMs)) || Number(timeoutMs) < 100 || Number(timeoutMs) > 120_000)
+  ) {
+    return 'runtime.timeoutMs 必须是 100–120000 的毫秒数';
+  }
+  return {
+    entry: entry.trim(),
+    capabilities,
+    ...(timeoutMs === undefined ? {} : { timeoutMs: Number(timeoutMs) }),
+  };
+}
+
 /** 解析一个建议权限；形状不对返回说明字符串。 */
 function parseToolPermission(value: unknown): ManifestToolPermission | string {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return 'tools[] 必须是对象';
@@ -152,12 +206,24 @@ export function parsePluginManifest(raw: unknown): ManifestResult {
   const description = record.description;
   if (!filled(description)) return { ok: false, message: '缺少 description（一句话说清这个包做什么）' };
 
+  // runtime 是 P5 的「代码插件」：只占能力、不贡献工具，所以 servers 可以为空。
+  const runtimeRaw = record.runtime;
+  let runtime: ManifestRuntime | undefined;
+  if (runtimeRaw !== undefined) {
+    const parsed = parseRuntime(runtimeRaw);
+    if (typeof parsed === 'string') return { ok: false, message: parsed };
+    runtime = parsed;
+  }
   const serversRaw = record.servers;
-  if (!Array.isArray(serversRaw) || serversRaw.length === 0) return { ok: false, message: 'servers 至少要有一个' };
-  if (serversRaw.length > 16) return { ok: false, message: 'servers 最多 16 个' };
+  if (serversRaw !== undefined && !Array.isArray(serversRaw)) return { ok: false, message: 'servers 必须是数组' };
+  const serverList = Array.isArray(serversRaw) ? serversRaw : [];
+  if (serverList.length === 0 && runtime === undefined) {
+    return { ok: false, message: 'servers 至少要有一个，或给 runtime（能力插件）' };
+  }
+  if (serverList.length > 16) return { ok: false, message: 'servers 最多 16 个' };
   const servers: ManifestServer[] = [];
   const seen = new Set<string>();
-  for (const one of serversRaw) {
+  for (const one of serverList) {
     const parsed = parseServer(one);
     if (typeof parsed === 'string') return { ok: false, message: parsed };
     if (seen.has(parsed.name)) return { ok: false, message: 'server.name 在包内重复：' + parsed.name };
@@ -193,6 +259,7 @@ export function parsePluginManifest(raw: unknown): ManifestResult {
       ...(note === undefined ? {} : { note }),
       servers,
       tools,
+      ...(runtime === undefined ? {} : { runtime }),
     },
   };
 }

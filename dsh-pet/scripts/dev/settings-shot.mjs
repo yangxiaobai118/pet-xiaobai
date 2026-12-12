@@ -14,6 +14,7 @@
  *   node scripts/dev/settings-shot.mjs --tab pets --seed-pack   # 预置一套文件宠物并导出一个宠物包
  *   node scripts/dev/settings-shot.mjs --tab pets --seed-pack --entry weather-pack  # 切到那只的条目页
  *   node scripts/dev/settings-shot.mjs --tab pets --seed-pack --entry weather-pack --click 导入  # 连点一次再拍
+ *   node scripts/dev/settings-shot.mjs --tab plugins --seed-plugin  # 装一个代码插件并启用（看运行时状态）
  *
  * 退出码：0 = 拍到图；非 0 = 起不来/拍失败（错误会打印独立模式的日志尾巴）。
  * @module pet-xiaobai/scripts/dev/settings-shot
@@ -34,6 +35,7 @@ function parseArgs(argv) {
     width: 1680,
     seed: false,
     seedPack: false,
+    seedPlugin: false,
     entry: '',
     click: '',
   };
@@ -50,6 +52,8 @@ function parseArgs(argv) {
       options.seed = true;
     } else if (key === '--seed-pack') {
       options.seedPack = true;
+    } else if (key === '--seed-plugin') {
+      options.seedPlugin = true;
     } else if (key === '--entry' && value !== undefined) {
       options.entry = value;
       i += 1;
@@ -197,6 +201,57 @@ try {
     const body = await exported.json().catch(() => null);
     if (!body || body.ok !== true) throw new Error('预置宠物包失败：' + JSON.stringify(body));
     await sleep(300);
+  }
+
+  if (options.seedPlugin) {
+    // 造一个「代码插件」（runtime 段 + 子进程入口），走真接口装进来再启用：
+    // 截图里那张卡才有运行时状态与「重启」按钮可看，整条 P5 链路也顺带验过。
+    const packDir = join(tempRoot, 'demo-voice-pack');
+    mkdirSync(packDir, { recursive: true });
+    writeFileSync(
+      join(packDir, 'plugin.json'),
+      JSON.stringify(
+        {
+          id: 'demo-voice',
+          name: '演示语音插件',
+          version: '1.0.0',
+          description: '在子进程里跑，只占语音能力',
+          runtime: { entry: 'index.js', capabilities: ['voice'], timeoutMs: 5000 },
+          servers: [],
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    );
+    const wav = Buffer.alloc(44);
+    wav.write('RIFF', 0, 'ascii');
+    wav.write('WAVE', 8, 'ascii');
+    writeFileSync(
+      join(packDir, 'index.js'),
+      `process.on('message', (message) => {
+  if (message.type === 'init') {
+    process.send({ type: 'ready', apiVersion: 1, provides: { voice: { name: '演示语音', voices: [{ id: 'v1', name: '音色一' }], format: 'wav' } } });
+    return;
+  }
+  if (message.type === 'call' && message.method === 'voice.synthesize') {
+    process.send({ type: 'result', id: message.id, ok: true, value: { audioBase64: '${wav.toString('base64')}' } });
+  }
+});
+`,
+      'utf8',
+    );
+    const headers = { 'content-type': 'application/json', 'x-pet-xiaobai-token': runtime.token };
+    const installed = await fetch(baseUrl + '/pet-xiaobai/plugins/install', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ sourceDir: packDir }),
+    });
+    if (installed.ok !== true) throw new Error('预置插件安装失败：' + String(installed.status));
+    const enabled = await fetch(baseUrl + '/pet-xiaobai/plugins/demo-voice/enable', { method: 'POST', headers });
+    const body = await enabled.json().catch(() => null);
+    if (!body || body.ok !== true) throw new Error('预置插件启用失败：' + JSON.stringify(body));
+    await sleep(500);
   }
 
   mkdirSync(resolve(options.out, '..'), { recursive: true });

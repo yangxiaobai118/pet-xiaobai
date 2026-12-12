@@ -121,6 +121,8 @@ export interface PetRouteDeps {
   readonly plugins: import('../plugin-host/store.ts').PluginStore;
   /** 宠物包存储：`/pet-packs*`（导出/导入文件宠物的配置与素材）。 */
   readonly petPacks: import('../pet-pack.ts').PetPackStore;
+  /** 插件运行时（P5）：`/plugins` 回运行时状态，`plugins/<id>/restart` 重启子进程。 */
+  readonly pluginRuntime: import('../plugin-host/supervisor.ts').PluginSupervisor;
   /** 待办清单（单个 JSON 文件，读改写串行）。 */
   readonly todos: TodoStore;
   /** 笔记清单（单个 JSON 文件，读改写串行）。 */

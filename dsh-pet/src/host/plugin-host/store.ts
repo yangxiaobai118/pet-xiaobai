@@ -27,6 +27,7 @@ import type { McpServerConfig } from '../agent/mcp-config.ts';
 import {
   parsePluginManifest,
   serverNameOf,
+  type ManifestRuntime,
   type ManifestServer,
   type ManifestToolPermission,
   type PluginManifest,
@@ -52,6 +53,8 @@ export interface InstalledPlugin {
   readonly servers: readonly { readonly name: string; readonly type: string; readonly target: string }[];
   /** 包建议的默认权限。 */
   readonly tools: readonly ManifestToolPermission[];
+  /** 有这一项才是代码插件（P5）：在子进程里跑、占能力而不是占工具。 */
+  readonly runtime?: ManifestRuntime;
   /** 读不懂或不能加载的原因（有值时这个包不会被挂载）。 */
   readonly problem?: string;
 }
@@ -199,6 +202,7 @@ export function createPluginStore(options: PluginStoreOptions): PluginStore {
       dir: pluginDir,
       servers,
       tools: manifest.tools,
+      ...(manifest.runtime === undefined ? {} : { runtime: manifest.runtime }),
       ...(badServer === undefined || badReason === undefined
         ? {}
         : {

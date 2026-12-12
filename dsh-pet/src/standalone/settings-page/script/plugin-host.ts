@@ -1,9 +1,8 @@
 /**
- * 「插件」分区（P4）：配置式工具包的清单、安装、启用/禁用、卸载。
- *
- * 插件的实质是「声明若干 MCP server」——代码在外部进程里跑，宿主不执行包里的 JS。
- * 安装把目录复制进 `<数据根>/plugins/<id>/` 并**默认禁用**；启用后它声明的 server 才参与挂载。
- * 命令白名单（`main.mcp.allowedRunners`）在宿主侧校验，界面只如实显示 problem。
+ * 「插件」分区（P4 + P5）：两种插件共用一张清单——**配置式工具包**（声明 MCP server）与
+ * **代码插件**（`runtime` 段：在子进程里跑，占语音/记忆/余额能力）。
+ * 安装把目录复制进 `<数据根>/plugins/<id>/` 并**默认禁用**；启用后前者挂 server、后者起子进程。
+ * 命令白名单（`main.mcp.allowedRunners`）与能力白名单都在宿主侧校验，界面只如实显示状态。
  * @module pet-xiaobai/src/standalone/settings-page/script/plugin-host
  */
 
@@ -77,6 +76,20 @@ async function uninstallPlugin(id, name) {
   void pluginAction(id, () => callApi('POST', '/plugins/' + encodeURIComponent(id) + '/uninstall'));
 }
 
+/** 运行时状态的文案（P5 代码插件）。 */
+function runtimeStateLabel(state) {
+  if (state === 'ready') return '子进程运行中';
+  if (state === 'starting') return '正在启动';
+  if (state === 'failed') return '启动失败';
+  if (state === 'stopped') return '未运行';
+  return '无运行时';
+}
+
+/** 重启运行时（崩溃/改过代码之后由人点一次）。 */
+function restartPlugin(id) {
+  void pluginAction(id, () => callApi('POST', '/plugins/' + encodeURIComponent(id) + '/restart'));
+}
+
 /** 画插件分区。 */
 function renderPlugins() {
   const host = byId('plugin-cards');
@@ -91,7 +104,20 @@ function renderPlugins() {
     : pluginView.plugins.map((plugin) => {
         const id = String(plugin.id || '');
         const enabled = plugin.enabled === true;
+        const runtime = plugin.runtime && typeof plugin.runtime === 'object' ? plugin.runtime : null;
+        const hasRuntime = runtime !== null && runtime.state !== 'none';
         const actions = make('span', { class: 'rowActions' }, [
+          ...(hasRuntime
+            ? [
+                make('button', {
+                  class: 'btn ghost',
+                  type: 'button',
+                  text: '重启',
+                  disabled: pluginView.busy !== '',
+                  onclick: () => restartPlugin(id),
+                }),
+              ]
+            : []),
           make('button', {
             class: enabled ? 'btn ghost' : 'btn',
             type: 'button',
@@ -119,10 +145,18 @@ function renderPlugins() {
                   ' · ' +
                   String((plugin.servers || []).length) +
                   ' 个 MCP server' +
+                  (hasRuntime
+                    ? ' · ' +
+                      runtimeStateLabel(runtime.state) +
+                      (Array.isArray(runtime.capabilities) && runtime.capabilities.length > 0
+                        ? ' · 能力 ' + runtime.capabilities.join('/')
+                        : '') +
+                      (typeof runtime.error === 'string' && runtime.error !== '' ? ' · ' + runtime.error : '')
+                    : '') +
                   (plugin.note ? ' · ' + String(plugin.note) : ''),
             }),
           ]),
-          enabled ? badge('ok', '已启用') : badge('off', '未启用'),
+          hasRuntime && runtime.state === 'failed' ? badge('warn', '运行时失败') : enabled ? badge('ok', '已启用') : badge('off', '未启用'),
           actions,
         ]);
       });
@@ -141,6 +175,16 @@ function renderPlugins() {
             text: pluginView.error === '' ? (pluginView.at ? '已更新 · ' + sinceText(pluginView.at) : '') : pluginView.error,
           }),
         ]),
+      ],
+    ),
+    cardWith(
+      '代码插件（只在子进程里跑）',
+      '清单带 runtime 段的插件只占能力（语音 / 记忆 / 余额），不贡献工具；它跑在独立子进程里，崩了不影响桌宠。启用后能力会出现在「设置 → 语音」与「模型 → 余额」的下拉里。',
+      [
+        make('p', {
+          class: 'cardHint',
+          text: '清单写法：runtime: { entry: "index.js", capabilities: ["voice"] }；插件用 process.on("message") 接 init/call，回 ready/result。',
+        }),
       ],
     ),
     cardWith('安装插件包', '选一个含 plugin.json 的本机目录；装进来先禁用，确认无误再启用。', [

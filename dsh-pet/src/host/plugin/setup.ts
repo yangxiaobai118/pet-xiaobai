@@ -25,6 +25,7 @@ import { createApprovalGate } from '../agent/approval-gate.ts';
 import { createToolPermissions } from '../agent/tool-permissions.ts';
 import { createAutostart, type AutostartService } from '../autostart.ts';
 import { createPetPackStore, type PetPackStore } from '../pet-pack.ts';
+import { createPluginSupervisor, type PluginSupervisor } from '../plugin-host/supervisor.ts';
 import { createPluginStore, type PluginStore } from '../plugin-host/store.ts';
 import { createAgentHistory, type AgentHistory } from '../agent/history.ts';
 import { createMcpManager, type McpManager } from '../agent/mcp-manager.ts';
@@ -130,6 +131,8 @@ export interface HostSetup {
   readonly plugins: PluginStore;
   /** 宠物包存储：`/pet-packs*` 导出/导入文件宠物的配置与素材（`pet-packs/` 与 `pet-trash/` 在数据根下）。 */
   readonly petPacks: PetPackStore;
+  /** 插件运行时（P5）：启用中的代码插件在子进程里跑，能力注册进语音/记忆/余额三张表。 */
+  readonly pluginRuntime: PluginSupervisor;
   /** MCP 管理器（P2 控制面板）：`GET /agent/mcp` 读快照，`POST /agent/mcp/reload` 重挂。 */
   readonly mcp: McpManager;
   /**
@@ -393,6 +396,18 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
   // 只碰数据根下的 pet/、pet-packs/、pet-trash/，不接受任意外部路径。
   const petPacks = createPetPackStore({ root: userRoot, petDir: petConfigDir, log });
 
+  // 代码插件（P5）：启用中的插件在**子进程**里跑，只占能力、不占工具（工具走 MCP）。
+  // 起不来就停在 failed（面板看得到原因），不自动重启——否则一个写坏的插件会变成崩溃循环。
+  const pluginRuntime = createPluginSupervisor({
+    store: plugins,
+    registrar: { registerVoiceProvider, registerChatMemoryProvider, registerBalanceProvider },
+    log,
+  });
+  void pluginRuntime.refresh().catch((error: unknown) => {
+    log.warn('[pet-xiaobai] 插件运行时装配异常：' + (error instanceof Error ? error.message : String(error)));
+  });
+  ctx.effect(() => () => pluginRuntime.dispose(), 'dsh-pet: plugin runtime');
+
   const mcp = createMcpManager({
     runtime: tools,
     file: join(userRoot, 'mcp.json'),
@@ -448,6 +463,7 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
     autostart: createAutostart(),
     plugins,
     petPacks,
+    pluginRuntime,
     mcp,
     workStatus,
     EXTERNAL_WORK_SESSION,
