@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 启动门禁：一条命令跑完全部门禁项（对齐 .agents/skills/dsh-pet-dev 第 5 步）。
+# 启动门禁：一条命令跑完全部门禁项（对齐 .agents/skills/dsh-pet-dev 第 5 步 + M2 的 i18n 项）。
 #
 # 用法（在仓库根或任意目录均可）：
-#   bash docs/audit/gate.sh           # 全量 8 项
+#   bash docs/audit/gate.sh           # 全量 9 项
 #   bash docs/audit/gate.sh quick     # 只跑 typecheck + lint + bundle
 #   bash docs/audit/gate.sh strict    # 全量 8 项，已知失败也判失败
 #
@@ -55,6 +55,8 @@ step format:check  pnpm run format:check  || exit $FAILED
 step check:cycles  pnpm run check:cycles  || exit $FAILED
 step check:runtime pnpm run check:runtime || exit $FAILED
 step check:openapi pnpm run check:openapi || exit $FAILED
+# 语言字典：8 种语言的键集 / 占位符 / 完整性（M2 门禁「8 语言无缺 key」）
+step check:i18n    pnpm run check:i18n    || exit $FAILED
 if [ "$MODE" != "quick" ]; then
   step unit-tests   pnpm test               || exit $FAILED
   step script-tests pnpm run test:scripts   || exit $FAILED

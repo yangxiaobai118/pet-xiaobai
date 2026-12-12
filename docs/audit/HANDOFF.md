@@ -8,7 +8,7 @@
 | 工作分支 | `independent-main`（上游 `main` 保存在 remote `upstream`） |
 | 上游基线 | `PC2005-cloud/dsh-pet` @ `7446334`，tag `baseline-v0.4.13` |
 | 包目录 | `dsh-pet/`（**目录名仍是 dsh-pet，是有意保留**，见「不要做的事」） |
-| 当前进度 | M1 收口完成；M2 已开工：**T1（凭据端口化）、T2（动画 fps 埋点）、T3-Azure 设置页、T3 路由前缀迁移、R-21 均已闭环**，交接单上的任务清空 |
+| 当前进度 | M1 收口完成；M2 已开工：T1 / T2 / T3（Azure 设置页、路由前缀迁移）/ R-21 / **密钥加密（safeStorage）** / **8 语言字典门禁** 均已闭环；交接单任务清空，下一步按 M2 剩余门禁排（流式首字、错误码） |
 
 ## 一、这个仓库现在是什么
 
@@ -17,13 +17,18 @@
 1. **M0 审计**：`docs/audit/` 九份报告（运行时基线、耦合面、迁移映射、风险登记等）。
 2. **改名**：应用名/包名/appId/产品名/文案/桌面项 → `pet-xiaobai`；用户数据切 `%APPDATA%\independent-ai-pet`（带一次性迁移）。
 3. **许可合规**：移除 GPL-3.0 的 `@andresaya/edge-tts`，改为自研 Azure AI Speech REST 实现（产物级验证 `app.asar` 内 0 命中）。
-4. **可验证性**：8 项门禁（`docs/audit/gate.sh`，密钥扫描在第一位）、M1 指标实测（`M1-GATE.md`）。
+4. **可验证性**：9 项门禁（`docs/audit/gate.sh`，密钥扫描在第一位；新增 `check:i18n` 覆盖 8 语言字典）、M1 指标实测（`M1-GATE.md`）。
 5. **安全**：提交前密钥扫描（含历史模式）、本机路径脱敏（工作区 + 全历史已改写）。
 6. **文档**：README / INSTALL 重写为独立产品口径。
 7. **M2 密钥加密（safeStorage）**：桌面应用用 Electron `safeStorage`（Windows DPAPI）加密整个密钥文件（信封 `pet-xiaobai-secret`），旧明文文件加载时自动改写；纯 Node 的独立 CLI 无系统密钥 → 明文 + 文件权限，并在启动日志里明说；CLI 读到密文文件时明确失败（`needs-cipher`）且不覆盖。启动日志新增一行「密钥存储：系统加密 … / 文件权限保护 …」。
 8. **T3-Azure 可视化配置（`ec61953`）**：设置页保存 Azure 语音密钥/区域到受控密钥文件；宿主按「设置页 → 凭据通道 → 环境变量」逐字段回落。密钥不进 `main-config.jsonc`、不回显。
 9. **T2 动画 fps 埋点**：渲染端 rAF 计数 → `pet:fps` → Helper 主进程 → `POST /dsh-pet-7340/fps`，`GET /fps` 读聚合。**实测均值 164.4 fps**（min 159 / max 165，约 58s），M1 唯一未测指标补上（`M1-GATE.md` 第八节）。窗口不可见时不上报（rAF 被节流得到的 0 不是「动画卡」）。
 10. **T1 凭据端口化（M2 第一件）**：`credentials` / `paths` / `llm.messages` 三件事从「host 直接 import 宿主包」改为 `core/host-api` 契约 + `adapters/dsh` 注入；Azure TTS 密钥/区域改为凭据通道优先、环境变量兜底。**结果**：`dsh-pet/src` 里 `from '@deepseek-ai` 只剩 `adapters/dsh/` 内；产物侧 `lib/standalone.js`、`lib/app.js` 的 `@deepseek-ai` 引用数均为 **0**，`lib/index.js` 恰好 3 个外部引用（就是这三个端口）。
+
+11. **M2 8 语言字典门禁**：新增 `pnpm run check:i18n`（`scripts/check-i18n.mjs`），自动发现
+    `src/**/locales/index.ts`，逐模块检查「8 个语种齐且顺序固定 / 键集与 zh 一致 / 占位符与中文一一对应 /
+    文案非空白 / 拉丁与西里尔语言不残留中文」。检查器自己有 9 条自测（`scripts/tests/check-i18n.test.mjs`），
+    已作为第 9 项门禁接入 `gate.sh` 与 `prepack`。
 
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
@@ -92,7 +97,8 @@
 ```bash
 cd dsh-pet
 pnpm install --frozen-lockfile
-bash ../docs/audit/gate.sh          # 8 项门禁（含密钥扫描）
+bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
+pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
 pnpm test                           # 3287 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked

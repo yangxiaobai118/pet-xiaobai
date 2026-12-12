@@ -81,7 +81,7 @@ dsh-pet/
 
 ## 开发与门禁
 
-仓库自带 8 项门禁，一条命令跑完：
+仓库自带 9 项门禁（含 8 语言字典检查），一条命令跑完：
 
 ```bash
 bash docs/audit/gate.sh            # secret-scan → typecheck → lint → format → cycles → runtime-lint → openapi → bundle
