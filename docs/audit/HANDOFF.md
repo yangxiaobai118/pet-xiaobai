@@ -20,9 +20,10 @@
 4. **可验证性**：8 项门禁（`docs/audit/gate.sh`，密钥扫描在第一位）、M1 指标实测（`M1-GATE.md`）。
 5. **安全**：提交前密钥扫描（含历史模式）、本机路径脱敏（工作区 + 全历史已改写）。
 6. **文档**：README / INSTALL 重写为独立产品口径。
-7. **T3-Azure 可视化配置（`ec61953`）**：设置页保存 Azure 语音密钥/区域到受控密钥文件；宿主按「设置页 → 凭据通道 → 环境变量」逐字段回落。密钥不进 `main-config.jsonc`、不回显。
-8. **T2 动画 fps 埋点**：渲染端 rAF 计数 → `pet:fps` → Helper 主进程 → `POST /dsh-pet-7340/fps`，`GET /fps` 读聚合。**实测均值 164.4 fps**（min 159 / max 165，约 58s），M1 唯一未测指标补上（`M1-GATE.md` 第八节）。窗口不可见时不上报（rAF 被节流得到的 0 不是「动画卡」）。
-9. **T1 凭据端口化（M2 第一件）**：`credentials` / `paths` / `llm.messages` 三件事从「host 直接 import 宿主包」改为 `core/host-api` 契约 + `adapters/dsh` 注入；Azure TTS 密钥/区域改为凭据通道优先、环境变量兜底。**结果**：`dsh-pet/src` 里 `from '@deepseek-ai` 只剩 `adapters/dsh/` 内；产物侧 `lib/standalone.js`、`lib/app.js` 的 `@deepseek-ai` 引用数均为 **0**，`lib/index.js` 恰好 3 个外部引用（就是这三个端口）。
+7. **M2 密钥加密（safeStorage）**：桌面应用用 Electron `safeStorage`（Windows DPAPI）加密整个密钥文件（信封 `pet-xiaobai-secret`），旧明文文件加载时自动改写；纯 Node 的独立 CLI 无系统密钥 → 明文 + 文件权限，并在启动日志里明说；CLI 读到密文文件时明确失败（`needs-cipher`）且不覆盖。启动日志新增一行「密钥存储：系统加密 … / 文件权限保护 …」。
+8. **T3-Azure 可视化配置（`ec61953`）**：设置页保存 Azure 语音密钥/区域到受控密钥文件；宿主按「设置页 → 凭据通道 → 环境变量」逐字段回落。密钥不进 `main-config.jsonc`、不回显。
+9. **T2 动画 fps 埋点**：渲染端 rAF 计数 → `pet:fps` → Helper 主进程 → `POST /dsh-pet-7340/fps`，`GET /fps` 读聚合。**实测均值 164.4 fps**（min 159 / max 165，约 58s），M1 唯一未测指标补上（`M1-GATE.md` 第八节）。窗口不可见时不上报（rAF 被节流得到的 0 不是「动画卡」）。
+10. **T1 凭据端口化（M2 第一件）**：`credentials` / `paths` / `llm.messages` 三件事从「host 直接 import 宿主包」改为 `core/host-api` 契约 + `adapters/dsh` 注入；Azure TTS 密钥/区域改为凭据通道优先、环境变量兜底。**结果**：`dsh-pet/src` 里 `from '@deepseek-ai` 只剩 `adapters/dsh/` 内；产物侧 `lib/standalone.js`、`lib/app.js` 的 `@deepseek-ai` 引用数均为 **0**，`lib/index.js` 恰好 3 个外部引用（就是这三个端口）。
 
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
@@ -74,6 +75,9 @@
   按命中的段切 `rest`；`request-security` 的免令牌判定也按段常量判，不再用 `dsh-pet-<n>` 正则）。
   **`docs/audit/*` 里的旧前缀是历史事实，保持不动**；旧段仍可用，所以按旧路径复测照样成立。
 - 发版前把 `release-app.yml` 改成只构建 Windows（省分钟）——**已完成**（`8ecfcf2`，`build-linux` / `build-macos` 各加 `if: false`）。
+- **Electron 45 起 `safeStorage` 的同步 API 已废弃**（`decryptString` / `encryptString`），当前仍在用：
+  每次读取加密配置会打一条 deprecation 警告。要彻底消掉得把 `ai-storage` / `ai-config` 改成异步，
+  属独立改动（会牵动 `createStandaloneAi` 的构造时机），别顺手改。
 - ~~`powercontext.test.ts` 的负载敏感用例（R-21）~~ —— **已闭环**（`ef6905c`）：根因是本机 CRUD 超时 1s 在全量并发时被拖过，recall 提前收尾、根本没发检索请求。四项超时已可注入（生产默认值不动），单测注入宽松预算。同类若再出现，照这个思路「先分清是断言时机还是预算」再动手。
 
 ## 四、不要做的事

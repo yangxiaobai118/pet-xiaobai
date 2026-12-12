@@ -6,6 +6,7 @@
  * @module pet-xiaobai/src/standalone/ai-provider/types
  */
 import { type createAiConfig, type StandaloneAiPublicSettings } from '../ai-config.ts';
+import { type SecretCipher } from '../ai-storage.ts';
 import { type AiFetch } from '../ai-transport.ts';
 import { type StandaloneLogger } from '../../core/host-api/context.ts';
 import { type BalanceResult } from '../../host/balance/index.ts';
@@ -106,8 +107,10 @@ export interface StandaloneAiService {
   dispose(): void;
 }
 
-/** 可注入的传输，仅供测试替换；生产使用官方 SDK。 */
+/** 可注入的传输与存储接缝，仅供测试替换；生产使用官方 SDK 与 Electron safeStorage。 */
 export interface StandaloneAiDependencies {
   /** 替换 fetch 以隔离网络。 */
   fetch?: AiFetch;
+  /** 密钥文件的加密实现；Electron 应用传 safeStorage，独立 CLI 不传（明文 + 文件权限）。 */
+  cipher?: SecretCipher;
 }

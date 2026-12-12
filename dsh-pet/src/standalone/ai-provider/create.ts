@@ -7,6 +7,7 @@
  */
 import { type StandaloneLogger } from '../../core/host-api/context.ts';
 import { createAiConfig, type StandaloneAiSettings, type StandaloneAiPublicSettings } from '../ai-config.ts';
+import { SecretStorageError } from '../ai-storage.ts';
 import { BUILTIN_SERVICES, CUSTOM_SERVICE, builtinService, sameEndpoint, serviceKeyName } from '../services.ts';
 import type {
   AiRuntime,
@@ -89,11 +90,13 @@ export function createStandaloneAi(
 ): StandaloneAiService {
   let store: AiStore;
   try {
-    store = createAiConfig(home);
-  } catch {
-    logger.error('Cannot securely load standalone AI settings.');
-    // 持久化损坏或权限不安全时不能顺势启用环境里的旧凭据，宁可整体失败。
-    throw new Error('Cannot securely load standalone AI settings.');
+    store = createAiConfig(home, dependencies.cipher);
+  } catch (error) {
+    // 只把「失败类型」写进日志与异常：文件内容、密钥、密文都不许出现。
+    const kind = error instanceof SecretStorageError ? ' (' + error.failure + ')' : '';
+    logger.error('Cannot securely load standalone AI settings' + kind + '.');
+    // 持久化损坏、权限不安全，或密文文件在当前形态下解不开时不能顺势启用环境里的旧凭据，宁可整体失败。
+    throw new Error('Cannot securely load standalone AI settings' + kind + '.', { cause: error });
   }
   const runtime: AiRuntime = {
     store,

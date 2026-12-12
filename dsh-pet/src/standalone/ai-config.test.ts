@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { SecretStorageError, writeAiSettings, type SecretCipher } from './ai-storage.ts';
 import {
   createAiConfig,
   DEFAULT_AI_SETTINGS,
@@ -285,7 +286,50 @@ test('persists only in isolated home, redacts keys, supports keep and clear, rel
     assert.equal((await store.save({ clearKey: true })).hasKey, false);
     assert.equal(createAiConfig(home).publicSettings().hasKey, false);
     writeFileSync(join(home, 'dsh-pet', 'standalone-ai.json'), '{broken');
-    assert.throws(() => createAiConfig(home), /^Error: Cannot securely load standalone AI settings\.$/);
+    // 坏内容现在是分好类的失败：调用方据此给可操作提示，且提示里不含文件内容。
+    assert.throws(
+      () => createAiConfig(home),
+      (error: unknown) => error instanceof SecretStorageError && error.failure === 'invalid-content',
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+/** 测试用「加密」：只看行为契约，真实实现是 Electron safeStorage。 */
+const testCipher: SecretCipher = {
+  id: 'test-cipher-v1',
+  encrypt: (plain) => Buffer.from('enc:' + plain, 'utf8').toString('base64'),
+  decrypt: (payload) => {
+    const text = Buffer.from(payload, 'base64').toString('utf8');
+    if (!text.startsWith('enc:')) throw new Error('bad payload');
+    return text.slice(4);
+  },
+};
+
+test('有 cipher 时落盘为密文；旧的明文文件在加载时自动改写为密文且内容不变', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'pet-ai-cipher-'));
+  try {
+    const path = join(home, 'dsh-pet', 'standalone-ai.json');
+    // 升级前的形态：明文文件（CLI 写的，或有 cipher 之前的版本写的）
+    writeAiSettings(home, { ...persistedSettings(DEFAULT_AI_SETTINGS), deepseekApiKey: 'plain-speech' });
+    assert.match(readFileSync(path, 'utf8'), /plain-speech/, '前置：这份文件此刻确实是明文');
+
+    const store = createAiConfig(home, testCipher);
+    assert.equal(store.publicSettings().hasDeepseekKey, true, '迁移不能丢配置');
+    const migrated = readFileSync(path, 'utf8');
+    assert.equal(migrated.includes('plain-speech'), false, '加载即改写为密文');
+    assert.equal((JSON.parse(migrated) as { format?: unknown }).format, 'pet-xiaobai-secret');
+
+    await store.save({ azureSpeechKey: 'azure-secret' });
+    assert.equal(readFileSync(path, 'utf8').includes('azure-secret'), false, '保存同样写密文');
+    assert.equal(createAiConfig(home, testCipher).current().azureSpeechKey, 'azure-secret', '重载能解回');
+
+    // 同一份密文文件在没有 cipher 的形态（独立 CLI）下必须明确失败，而不是当成空配置
+    assert.throws(
+      () => createAiConfig(home),
+      (error: unknown) => error instanceof SecretStorageError && error.failure === 'needs-cipher',
+    );
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

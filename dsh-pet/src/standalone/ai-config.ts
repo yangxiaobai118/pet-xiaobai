@@ -8,7 +8,7 @@
  * @module pet-xiaobai/src/standalone/ai-config
  */
 import { z } from 'zod';
-import { readAiSettings, writeAiSettings } from './ai-storage.ts';
+import { readAiSettings, SecretStorageError, writeAiSettings, type SecretCipher } from './ai-storage.ts';
 import {
   BUILTIN_SERVICES,
   CUSTOM_SERVICE,
@@ -392,17 +392,19 @@ export interface AiConfigStore {
 
 /**
  * 从本机配置创建设置存储。
+ *
  * @param home - DSH_HOME。
+ * @param cipher - 可选的加密实现（Electron 应用传 safeStorage）；给了就按密文读写。
  * @returns 设置存储。
- * @throws 配置文件不安全或无法读取时抛出。
+ * @throws {SecretStorageError} 文件加密、权限或内容无法确认时。
  */
-export function createAiConfig(home: string): AiConfigStore {
+export function createAiConfig(home: string, cipher?: SecretCipher): AiConfigStore {
   let settings: Readonly<StandaloneAiSettings> = DEFAULT_AI_SETTINGS;
   try {
-    const loaded = readAiSettings(home);
+    const loaded = readAiSettings(home, cipher);
     // 旧配置文件没有后加的字段，先迁移旧形状、再铺默认值；否则升级后 strict 校验会拒绝整个文件。
     if (loaded !== undefined) {
-      const migrated = migrateLegacySettings(loaded);
+      const migrated = migrateLegacySettings(loaded.value);
       settings = Object.freeze(
         validateSettings(
           persistedSchema.parse({
@@ -414,10 +416,20 @@ export function createAiConfig(home: string): AiConfigStore {
           DEFAULT_AI_SETTINGS,
         ),
       );
+      // 升级迁移：读到的还是明文、而本形态具备加密能力 → 立即改写为密文。
+      // 失败不影响这次启动（下次保存还会再写一次），但绝不因此把明文删掉或重置配置。
+      if (!loaded.encrypted && cipher !== undefined) {
+        try {
+          writeAiSettings(home, persistedSettings(settings), cipher);
+        } catch {
+          /* 迁移失败留待下次保存 */
+        }
+      }
     }
-  } catch {
-    // 读取失败说明无法确认文件权限，宁可整体失败。
-    throw new Error('Cannot securely load standalone AI settings.');
+  } catch (error) {
+    // 已经分好类的失败原样透出（上层据此给出可操作提示且不泄内容）；其余统一按「无法安全加载」。
+    if (error instanceof SecretStorageError) throw error;
+    throw new Error('Cannot securely load standalone AI settings.', { cause: error });
   }
   return {
     current: () => settings,
@@ -425,7 +437,7 @@ export function createAiConfig(home: string): AiConfigStore {
     async save(input) {
       const next = validateSettings(input, settings);
       try {
-        writeAiSettings(home, persistedSettings(next));
+        writeAiSettings(home, persistedSettings(next), cipher);
       } catch {
         throw new Error('Cannot securely save standalone AI settings.');
       }

@@ -23,6 +23,8 @@ import {
 } from '../host/pet-data-location.ts';
 import { createFileLogger, setDefaultLogger } from '../host/log-file.ts';
 import { createStandaloneAi } from '../standalone/ai-provider.ts';
+import { createSafeStorageCipher, type SafeStorageLike } from './safe-storage-cipher.ts';
+import { createDeferredAi, type AiSlot } from './deferred-ai.ts';
 import { packageVersion } from '../standalone/check.ts';
 import { createStandaloneContext, type RegisteredRoute } from '../core/host-api/context.ts';
 import { configPathsFor } from '../standalone/options.ts';
@@ -60,9 +62,11 @@ interface ElectronApp {
   on(event: 'second-instance', listener: () => void): void;
   on(event: 'will-quit', listener: () => void): void;
 }
-const { app, session } = createRequire(import.meta.url)('electron') as {
+const { app, session, safeStorage } = createRequire(import.meta.url)('electron') as {
   app: ElectronApp;
   session: { defaultSession: DesktopSession };
+  /** 系统密钥加密（Windows DPAPI 等）：密钥文件的加密接缝，见 ./safe-storage-cipher。 */
+  safeStorage?: SafeStorageLike;
 };
 
 /** 包根目录：与 helper-process.ts 的 packageRoot 同一口径（模块所在目录的上一级） */
@@ -159,7 +163,10 @@ async function boot(): Promise<void> {
 
   // 与 CLI 同一套安全模型：令牌只经「配置页地址的 #token=」递给浏览器，不进日志
   const security = createRequestSecurity();
-  const ai = createStandaloneAi(dshHomeDir(), logger);
+  // AI 服务先给转发壳：真实现要等 app ready 之后才装（safeStorage 只在 ready 后可用的原因，
+  // 以及这样做的装配顺序原因，见 ./deferred-ai 的文件头）。
+  const aiSlot: AiSlot = {};
+  const ai = createDeferredAi(aiSlot);
   const context = createStandaloneContext({
     port: () => port,
     logger,
@@ -215,6 +222,26 @@ async function boot(): Promise<void> {
   } finally {
     delete process.env.DSH_PET_APP_TOKEN;
   }
+
+  // Helper 的启动开关（autoplay-policy / DPI 线性化 / GPU 沙箱）都必须在 ready 之前生效，
+  // 到此为止已经全部 require 完成。真实现的装配放在 ready 之后、且**走回调而不是 await**：
+  // Electron 的 ready 只在本文件加载完成后才触发，模块顶层 `await app.whenReady()` 会互相等死。
+  void app
+    .whenReady()
+    .then(async () => {
+      // safeStorage 只在 ready 之后可用（ready 前 isEncryptionAvailable() 恒为 false）。
+      const cipher = await createSafeStorageCipher(safeStorage);
+      // 明确告知运行形态：用户与排障脚本据此判断密钥是「系统加密」还是「仅文件权限」。
+      // 只写模式，不写任何密钥/路径内容。
+      log('密钥存储：' + (cipher === undefined ? '文件权限保护（系统加密不可用）' : '系统加密 ' + cipher.id));
+      aiSlot.current = createStandaloneAi(dshHomeDir(), logger, cipher === undefined ? {} : { cipher });
+    })
+    .catch((error: unknown) => {
+      // 装配失败（密钥文件损坏 / 解不开 / 权限不安全）按「不启动」处理，与之前的 fail-closed 一致；
+      // 只记失败原因，不记文件内容。
+      log('独立 AI 服务装配失败：' + (error instanceof Error ? error.message : String(error)));
+      app.exit(1);
+    });
 
   app.on('second-instance', () => log('已有一个实例在运行，忽略本次启动'));
   app.on('will-quit', () => {

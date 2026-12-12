@@ -97,6 +97,18 @@ $env:AZURE_SPEECH_REGION = "eastasia"
 
 ---
 
+## 密钥存储
+
+| 运行形态 | 存储方式 | 说明 |
+| --- | --- | --- |
+| 桌面应用（Electron） | **系统密钥加密**：Windows DPAPI / macOS Keychain / Linux libsecret（kwallet） | 密文写进 `standalone-ai.json`（信封 `pet-xiaobai-secret`），磁盘上搜不到明文；升级前的明文文件在首次启动时自动改写为密文 |
+| 独立 CLI（纯 Node，无 Electron） | 明文 + 文件权限（0600 / Windows 上仅当前用户 SID） | 没有系统密钥可用时**绝不假装加密**；启动日志会写明当前用的是哪一种 |
+
+两种形态共用同一个文件：CLI 读到应用写的密文时会**明确报错**（`Cannot securely load standalone AI settings
+(needs-cipher)`）而不是当成空配置覆盖掉——重新用桌面应用打开即可继续使用，或在应用里重新保存。
+
+---
+
 ## 数据位置
 
 | 平台 | 数据根 |

@@ -51,6 +51,9 @@ pnpm run dist                       # → dist-app/win-unpacked（asar + 免安�
 | `azure`（Azure AI Speech REST，无 SDK 依赖） | `azure/zh-CN-XiaoyiNeural` | 设置页「Azure 语音密钥 / 资源区域」；也可用 DSH 凭据通道或环境变量 `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION` |
 | `deepseek`（官方 `/v1/tools/tts`） | `deepseek/stella` | 复用对话用的 `DEEPSEEK_API_KEY` |
 
+密钥存在哪：桌面应用（Electron）里用**系统密钥加密**（Windows 走 DPAPI，macOS 走 Keychain，
+Linux 走 libsecret/kwallet）后写入 `standalone-ai.json`，磁盘上搜不到明文；不支持的机器与纯 Node 的
+独立 CLI 退回「明文 + 文件权限」（0600 / 仅当前用户），并会在启动日志里明说用了哪一种。
 配置里残留的旧前缀 `edge/<音色>` 会在启动时自动映射到 `azure/<音色>`，老配置不必改写。Azure 的密钥按「设置页 → DSH 凭据通道 → 环境变量」逐字段回落，密钥落在受控的本机密钥文件里（`standalone-ai.json`，仅当前用户可读），不进 `main-config.jsonc`、不回显。
 
 ## HTTP 前缀
