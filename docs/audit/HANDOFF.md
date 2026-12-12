@@ -616,6 +616,28 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
    `pet-packs/` 导回」。
    设置页视觉已于本轮验证，见 7.1。
 
+### 7.4.1 待做：独立模式宠物页 `/pet/`（本轮两次子代理都没做成，方案已收敛）
+
+**为什么**：独立应用只提供 `/`（状态 JSON）与 `/standalone-ai/`（设置页），没有任何页面渲染宠物；
+`display` 的 `web` 档因此形同虚设（文案已在 `d2ba9f9` 说清，但功能仍缺）。
+
+**做法（已排除两轮的弯路）**：**不要**去复用 `src/app/router.ts` 的静态资源链路（两次都卡在该链路的
+`sendAsset` 未接完）。就在 `src/standalone/server/listener.ts` 里给三个**自包含**静态路径：
+
+| 路径 | 内容 | 放行 |
+| --- | --- | --- |
+| `GET /pet/` | `text/html`（`src/standalone/pet-page.ts` 导出字符串） | `request-security` 的 `publicRead` 只读放行 |
+| `GET /pet/pet.css` | `text/css` | 同上 |
+| `GET /pet/pet.js` | `text/javascript`（2s 轮询 `/pet-xiaobai/state`，渲染名字/立绘/气泡；点击发一次 interaction） | 同上 |
+
+**硬约束**：页面不写内联 `<script>`/`<style>`（CSP `default-src 'none'`）；素材用现成端点
+`/pet-xiaobai/thumb`、`/pet-avatar`（GET 已在 `publicRead` 里放行）；写动作（interaction）需要能力令牌——
+页面从 `location.hash` 的 `#token=` 取，拿不到就提示「从桌宠右键菜单打开宠物页」；只监听回环，不开放局域网。
+
+**验收**：`listener` 单测（三路径 200 + content-type；非 GET 拒绝；`/petx` 之类前缀不误命中）+
+`request-security` 单测（`/pet/` 免令牌只读）+ 一条 e2e（临时数据根起 `lib/standalone.js`，`GET /pet/` 200 且含
+宠物容器、`GET /pet-xiaobai/state` 200）+ `bash docs/audit/gate.sh` 11 项全绿。
+
 ## 7.3 新增的环境/实现注意点
 
 - **请求体上限按路径取**：`src/standalone/request-body.ts` 的 `limitForPath()`（settings 16 KiB /
