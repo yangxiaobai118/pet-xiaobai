@@ -7,7 +7,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { LEGACY_ROUTE_SEGMENTS, ROUTE_SEGMENT, ROUTE_SEGMENTS } from '../../shared/constants.ts';
-import { readBody, sendFile, sendJson, sendText, type RouteResult } from '../http.ts';
+import { readBody, sendFile, sendJson, sendStream, sendText, type RouteResult } from '../http.ts';
 import { failureBody } from '../routes/result.ts';
 import { createPetRouter } from '../routes/index.ts';
 import type { PetRouteDeps } from '../routes/types.ts';
@@ -104,6 +104,7 @@ export function registerHttpRoute(ctx: HostContext, handlePetRoute: HttpRouteHan
       res.off('close', onClose);
       if (result.kind === 'json') sendJson(res, result.status, result.obj, result.headers);
       else if (result.kind === 'text') sendText(res, result.status, result.body);
+      else if (result.kind === 'stream') await sendStream(res, result, abort.signal);
       else if (result.kind === 'none') {
         /* 调用方已断开：不再写（写了会抛） */
       } else sendFile(req, res, result.file, result.contentType); // 非 async：流在 open 后自己 pipe，错误内部收口

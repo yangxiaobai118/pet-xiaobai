@@ -214,13 +214,85 @@ export function sendText(res: ServerResponse, status: number, body: string): voi
   res.end(body);
 }
 
+/**
+ * 流式应答：按序写出若干文本块（SSE 帧由路由层拼好，这里只负责按序落盘）。
+ *
+ * 为什么不复用 `text`：`text` 要一次给出完整正文并声明 `content-length`，而增量生成的正文
+ * 只能边产边写（见 `/chat/stream`）。`chunks` 是惰性的——生成只在消费方开始迭代时才启动，
+ * 因此「路由返回了结果」不等于「已经开始花钱调模型」。
+ */
+export interface StreamResult {
+  readonly kind: 'stream';
+  readonly status: number;
+  /** 响应头；SSE 必带 `content-type: text/event-stream`。 */
+  readonly headers: Record<string, string>;
+  /** 依次写出的文本块。 */
+  readonly chunks: AsyncIterable<string>;
+}
+
 /** 单次业务路由的应答（WebServer 注册与桌面 Helper 管道共用的同一契约；消费方各自落盘） */
 export type RouteResult =
   | { kind: 'json'; status: number; obj: unknown; headers?: Record<string, string> }
   | { kind: 'text'; status: number; body: string }
   | { kind: 'file'; file: string; contentType: string }
+  | StreamResult
   /** 无需应答：调用方在挂起等待期间已断开（见 /playback 的等待分支）——消费方直接收尾，不写 */
   | { kind: 'none' };
+
+/**
+ * 把一次流式应答写到 HTTP 响应上。
+ *
+ * 断连即停：调用方 `close` 时（`abortSignal` 被触发）不再继续迭代生成器——否则模型请求会
+ * 一直跑到超时，而对面早就没人接。写失败同样按断连收尾，不让异常冒到路由分发层。
+ *
+ * @param res - 响应对象。
+ * @param result - 流式应答（状态、头与块序列）。
+ * @param abortSignal - 连接中止信号（缺省不断连）。
+ */
+export async function sendStream(res: ServerResponse, result: StreamResult, abortSignal?: AbortSignal): Promise<void> {
+  if (res.destroyed || res.writableEnded) return;
+  res.writeHead(result.status, {
+    // SSE 必须逐块下发：任何中间层缓冲都会让「增量」变成「最后一次性到齐」
+    'cache-control': 'no-store',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no',
+    ...result.headers,
+  });
+  const iterator = result.chunks[Symbol.asyncIterator]();
+  // 用函数读而不是就地比较：await 前后各判一次，就地写会被类型收窄成「两次比较同一个已定值」。
+  const gone = (): boolean => abortSignal?.aborted === true || res.destroyed;
+  try {
+    for (;;) {
+      if (gone()) return;
+      const next = await iterator.next();
+      if (next.done === true) break;
+      // 取块的途中对面可能已经断了：这一块就不要了（写进一个没人读的连接没有意义）
+      if (gone()) return;
+      res.write(next.value);
+    }
+    if (!res.writableEnded) res.end();
+  } catch (error) {
+    // 生成中途抛错：能写就补一帧说明，写不出去（对面已断）就静默收尾。
+    if (!res.destroyed && !res.writableEnded) {
+      try {
+        const frame = JSON.stringify({
+          type: 'error',
+          code: 'PROVIDER_ERROR',
+          message: 'stream failed',
+          retryable: true,
+        });
+        res.write('data: ' + frame + '\n\n');
+        res.end();
+      } catch {
+        /* 对面已断 */
+      }
+    }
+    throw error;
+  } finally {
+    // 迭代器提前收尾时要让生成器有机会清理（停模型请求、落 run 账本）
+    await iterator.return?.(undefined);
+  }
+}
 
 /** 请求体上限（字节）：写端点只收 JSON 配置与指令，1MiB 足够，超限直接 413。 */
 export const MAX_BODY_BYTES = 10 * 1024 * 1024;

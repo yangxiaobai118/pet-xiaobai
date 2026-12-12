@@ -12,6 +12,7 @@ import {
   type ChatGenerateInput,
   type ChatGenerateResult,
   type ChatMemoryMessage,
+  type ChatStreamHooks,
 } from '../chat.ts';
 import { chatActionNames } from '../chat-action.ts';
 import { currentEnvironment, type EnvironmentFacts } from '../environment.ts';
@@ -466,7 +467,11 @@ export function createChatMemory(deps: ChatMemoryInput) {
    * @param input - 与内置生成同形的输入。
    * @returns 回复文本与可选的配图名 / 动作名；失败时是结构化原因。
    */
-  const generateReply = async (provider: ChatMemoryProvider, input: ChatGenerateInput): Promise<ChatGenerateResult> => {
+  const generateReply = async (
+    provider: ChatMemoryProvider,
+    input: ChatGenerateInput,
+    hooks?: ChatStreamHooks,
+  ): Promise<ChatGenerateResult> => {
     // 一次对话生成 = 一轮 run（M3）：状态与取消都能从 `/agent/run/:id` 看到，
     // 取消信号一路传进 generateChat → 模型请求真的会停。
     const selection = ctx.agentDefaultModel.currentSelection();
@@ -474,6 +479,8 @@ export function createChatMemory(deps: ChatMemoryInput) {
       sessionId: selection.model === '' ? 'pet-chat' : selection.model,
       model: selection.model,
     });
+    // 先把 run 身份递出去：流式调用方要先能取消，才谈得上「中途停下来」
+    hooks?.onRun?.({ runId: run.runId, model: selection.model });
     const settle = (result: ChatGenerateResult): ChatGenerateResult => {
       if (result.ok) run.finish('stop');
       else run.fail(agentErrorCodeOf(result.code ?? 'unknown'));
@@ -485,7 +492,14 @@ export function createChatMemory(deps: ChatMemoryInput) {
     if (!generate) {
       // 内置生成：把 run 的信号传进去，取消能真正停掉模型请求。
       return settle(
-        await generateChat({ ...input, signal: run.signal }, { messages, onFirstToken: onFirstToken('chat') }),
+        await generateChat(
+          { ...input, signal: run.signal },
+          {
+            messages,
+            onFirstToken: onFirstToken('chat'),
+            ...(hooks?.onDelta === undefined ? {} : { onDelta: hooks.onDelta }),
+          },
+        ),
       );
     }
     const signal = AbortSignal.timeout(CHAT_TIMEOUT_MS);
@@ -517,6 +531,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     text: string,
     image?: PetImageRef,
     origin?: Origin,
+    hooks?: ChatStreamHooks,
   ): Promise<
     | { ok: true; text: string; image?: string }
     | {
@@ -577,17 +592,21 @@ export function createChatMemory(deps: ChatMemoryInput) {
         },
       })) ?? prepared;
     // 模型：条目配置的 chatModel 优先（留空 = 不指定）；生成侧失败会回落到当前对话的模型重试一次
-    const generated = await generateReply(provider, {
-      ctx,
-      system: body.system,
-      history: body.history,
-      userText: body.userText,
-      pool,
-      actions,
-      preferred: configuredModel(found.conf, 'chatModel'),
-      image,
-      ...(origin === undefined ? {} : { origin }),
-    });
+    const generated = await generateReply(
+      provider,
+      {
+        ctx,
+        system: body.system,
+        history: body.history,
+        userText: body.userText,
+        pool,
+        actions,
+        preferred: configuredModel(found.conf, 'chatModel'),
+        image,
+        ...(origin === undefined ? {} : { origin }),
+      },
+      hooks,
+    );
     if (!generated.ok) return generated;
     const now = Date.now();
     // 写回再读一次拿最新内容，占一次短锁；生成期间历史被删过（代数变了）就整轮丢弃。

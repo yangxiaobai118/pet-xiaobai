@@ -8,6 +8,7 @@
 import { CHAT_MESSAGE_LIMIT } from '../../shared/chat/length.ts';
 import { readAllConfig, sliceMemoryRounds } from '../config.ts';
 import { parseImageAttachment, type PetImageRef, type PetImageSink } from '../image-attachment.ts';
+import { chatStreamResult } from './chat-stream.ts';
 import { parseOrigin } from './origin.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 import type { RouteResult } from '../http.ts';
@@ -29,6 +30,20 @@ export async function handleChatRoutes(deps: PetRouteDeps, input: RouteInput): P
     try {
       if (method === 'DELETE') return okResult(await deps.deleteOrphans());
       return okResult({ ok: true, orphans: await deps.orphanHistory() });
+    } catch (e) {
+      return failResult('generate-error', e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  // 流式对话：与 POST /chat 同一条业务链路，只把结果改成 ChatEvent（SSE）逐帧下发。
+  // 单独一段路径而不是给 /chat 加 `?stream=`：两边的响应形态（JSON / 事件流）完全不同，
+  // 混在一个端点里会让调用方靠参数猜该怎么解析响应。
+  if (rest === 'chat/stream') {
+    if (method !== 'POST') return methodNotAllowed();
+    try {
+      const who = requirePet(url.searchParams, () => readAllConfig(configPaths), { surface: true });
+      if (!who.ok) return who.res;
+      return await postChatStream(deps, who.petId, body);
     } catch (e) {
       return failResult('generate-error', e instanceof Error ? e.message : String(e));
     }
@@ -108,6 +123,35 @@ function parseTsList(raws: readonly string[]): number[] | null {
     out.push(n);
   }
   return [...new Set(out)];
+}
+
+/**
+ * POST /chat/stream：校验文本与来源，交给对话层生成，并把结果包成事件流。
+ *
+ * 带图一律拒：图片要先落盘再进上下文（`/chat` 的既有路径），流式响应在落盘那段等待里
+ * 发不出任何有意义的事件，调用方会以为「请求没到」。要带图就用 `POST /chat`。
+ *
+ * @param deps - 路由依赖。
+ * @param petId - 已校验存在的宠物 id。
+ * @param body - 请求体原文；不是合法 JSON 时回 400。
+ * @returns 流式应答，或参数错误时的 JSON 失败应答。
+ */
+async function postChatStream(deps: PetRouteDeps, petId: string, body: string | undefined): Promise<RouteResult> {
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = (JSON.parse(body ?? 'null') as Record<string, unknown> | null) ?? {};
+  } catch {
+    return invalidJson();
+  }
+  const text = typeof parsed.text === 'string' ? parsed.text.trim() : '';
+  if (!text) return failResult('bad-request', '消息为空');
+  if (text.length > CHAT_MESSAGE_LIMIT) return failResult('bad-request', `消息过长（限 ${CHAT_MESSAGE_LIMIT} 字）`);
+  if (parsed.attachment !== undefined) {
+    return failResult('bad-request', '流式对话不支持图片，请改用 POST /chat');
+  }
+  const origin = parseOrigin(parsed.origin);
+  if (origin === undefined) return failResult('bad-request', 'origin 非法');
+  return chatStreamResult(deps, petId, text, origin);
 }
 
 /**

@@ -2298,6 +2298,95 @@ paths:
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 
+  /pet-xiaobai/chat/stream:
+    post:
+      tags: [Action]
+      operationId: streamChat
+      summary: 对指定宠物说一句话，按事件流（SSE）拿回复
+      description: |
+        与 `POST /chat` 是**同一条业务链路**：配置校验、记忆写回、气泡与动作的产生完全一致。
+        差别只在交付方式——那边等生成完回整段文本，这边边生成边发事件。
+
+        **事件序列**（方案 6.2 的 `ChatEvent`，当前用到 4 类）：
+
+        | 事件 | 何时发 | 载荷 |
+        | --- | --- | --- |
+        | `start` | run 建立后立刻发（**第一帧**） | `runId`（用于 `POST /agent/run/:id/cancel`）、`model` |
+        | `text-delta` | 每拿到一段正文 | `delta` |
+        | `done` | 正常结束 | `finishReason`（恒为 `stop`） |
+        | `error` | 失败或被取消 | `code`（6.2 错误码）、`message`、`retryable` |
+
+        连接格式：每帧 `data: {json}` + 一个空行；事件类型由 JSON 里的 `type` 判别，不另发 `event:` 行。
+
+        - **取消**：从 `start` 拿到 `runId` 后调 `POST /agent/run/{runId}/cancel`，流会在下一拍收到
+          `error`（`code: "ABORTED"`）后结束——模型请求真的会停，不是只关掉客户端。
+        - **不发 `usage`**：本仓库的生成侧不逐条回报 token 用量，编一个 0 出来只会让人误解。
+        - **不支持带图**：请求体带 `attachment` 一律 `bad-request`（图片要先落盘再进上下文，
+          那段等待里发不出有意义的事件）。要带图请用 `POST /chat`。
+        - 参数校验失败（空文本 / 超长 / 非法 `origin`）**在开流之前**返回普通 JSON 失败体（HTTP 200 + `ok:false`），
+          不会先给 200 再在流里报错。
+      parameters:
+        - $ref: "#/components/parameters/PetIdQuery"
+        - $ref: "#/components/parameters/SurfaceQuery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  maxLength: 2000
+                  description: 用户消息正文（会 `trim()`；空或超长 → `bad-request`）
+                origin:
+                  type: string
+                  enum: [user-typed, user-pasted, attachment, tool, memory, plugin]
+                  description: |
+                    本轮文本的来源（同 `POST /chat`）。**缺省 = `user-typed`**；非信任来源会被包成
+                    数据块再进模型上下文（8.5 硬规则 1）。非法值 → `bad-request`。
+            examples:
+              hello:
+                summary: 打个招呼
+                value:
+                  text: 今天过得怎么样？
+              pasted:
+                summary: 粘贴来的内容（会被当数据处理）
+                value:
+                  text: 这是我从网页上复制的一段话……
+                  origin: user-pasted
+      responses:
+        "200":
+          description: |
+            两种 200：
+
+            1. **成功**：`text/event-stream`，帧见上表（第一帧恒为 `start`，最后一帧恒为
+               `done` 或 `error`）；
+            2. **参数错误**：`application/json` + `{ ok: false, reason: "bad-request" }`
+               （不产生任何事件）。
+
+            HTTP 405 见下；流建立后的失败一律以 `error` 事件表达，不改状态码。
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: "SSE 帧序列，每帧一条 `data: {ChatEvent}`。"
+              example: |
+                data: {"type":"start","runId":"run_1","model":"deepseek-chat"}
+
+                data: {"type":"text-delta","delta":"喵"}
+
+                data: {"type":"text-delta","delta":"～"}
+
+                data: {"type":"done","finishReason":"stop"}
+
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
   /pet-xiaobai/chat/memory:
     get:
       tags: [Action]

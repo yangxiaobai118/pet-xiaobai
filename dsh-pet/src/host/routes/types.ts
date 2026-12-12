@@ -6,7 +6,7 @@
  * 不负责生命周期：store 的创建与销毁归 `apply`，路由只调用。
  * @module pet-xiaobai/src/host/routes/types
  */
-import type { ChatMemoryMessage } from '../chat.ts';
+import type { ChatMemoryMessage, ChatStreamHooks } from '../chat.ts';
 import type { BalanceCatalog } from '../balance/types.ts';
 import type { MemoryCatalog } from '../chat-memory-provider.ts';
 import type { ConfigPaths } from '../config.ts';
@@ -171,9 +171,18 @@ export interface PetRouteDeps {
   readonly memoryPath: string;
   /** 单次对话保留的轮数。 */
   readonly memoryRounds: (conf: Record<string, unknown>) => number;
-  /** 与本机宠物对话；image 缺省 = 纯文本，数据路径与加入图片前一致。 */
-  /** `origin` 缺省 = 不做不可信包装（历史行为）；非信任来源会被包成数据块再进模型上下文。 */
-  readonly chatWithPet: (petId: string, text: string, image?: PetImageRef, origin?: Origin) => Promise<GeneratedReply>;
+  /**
+   * 与本机宠物对话；image 缺省 = 纯文本，数据路径与加入图片前一致。
+   * `origin` 缺省 = 不做不可信包装（历史行为）；非信任来源会被包成数据块再进模型上下文。
+   * `hooks` 只在流式调用（`/chat/stream`）时给：拿 runId 与正文增量。
+   */
+  readonly chatWithPet: (
+    petId: string,
+    text: string,
+    image?: PetImageRef,
+    origin?: Origin,
+    hooks?: ChatStreamHooks,
+  ) => Promise<GeneratedReply>;
   /** 删除该宠物的对话记忆：ts 缺省 = 清空全部，否则只删命中的轮（成对）。 */
   readonly deleteHistory: (
     petId: string,

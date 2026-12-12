@@ -96,6 +96,34 @@
     **仍属 M4 未做**：`/chat` 的 ChatEvent 事件流、聊天面板接流、审批卡片 UI、审批队列的生产者（工具循环）、
     宿主审计文件 sink。DSH 宿主侧未在真机验证。
 
+17. **M4 第二片：`/chat` 的 ChatEvent 事件流（SSE）**：
+    - 传输层：`RouteResult` 新增 `stream` 这一种类 + `sendStream`（`src/host/http.ts`）——头写一次、
+      逐块 `write`、**断连即停**（abort/destroyed 后不再迭代生成器，否则模型请求会跑到超时）；
+      桌面 Helper 管道（一次一问一答）没有流式通道，明确回 501 而不是偷偷把块攒成大字符串。
+    - 生成侧：`generateChat` 的 `deps.onDelta`（每段正文一次；`reasoning-delta` 不算正文），
+      与 M2 的 `onFirstToken` 分开——首字只采样一次，增量每次都递。
+    - 业务侧：`chatWithPet` 新增第 5 个可选参数 `hooks: ChatStreamHooks`（`onRun` 给 runId、
+      `onDelta` 给正文），`generateReply` 开 run 后立刻回调 runId（客户端要它才能取消）。
+    - 路由：`POST /chat/stream`（`src/host/routes/chat-stream.ts`）与 `POST /chat` **同一条业务链路**
+      （配置校验、记忆写回、气泡、动作全都一样），只换交付方式。事件：`start` → `text-delta`* →
+      `done`｜`error`。判定写在描述里：不发 `usage`（生成侧不回报 token，编 0 会误导）、
+      不支持带图（落盘等待里发不出有意义的事件，回 `bad-request` 指引用 `/chat`）、
+      参数错误在开流**之前**回 JSON 失败体。惰性：迭代才开始生成。
+    - 契约：`openapi.yaml` 增 `/chat/stream`（61 路径 / 74 操作），含事件表、帧格式与取消流程。
+
+    **端到端实测**（独立模式 + 慢速回声假模型，350ms/字，端口 3095/8098，跑完已清空数据目录）：
+    - 正常一轮：`start{runId,model:"echo"}` → 8 个 `text-delta`（喵～今天也很安静）→ `done{finishReason:"stop"}`；
+    - 中途取消：1.5s 时 `POST /agent/run/<runId>/cancel` → 流尾收 `error{code:"ABORTED",retryable:false}`，
+      run 账本 `status:"aborted"、abortReason:"user"`（startedAt→endedAt 约 1.6s），
+      假模型侧日志 `client-closed` —— **模型请求是真停了**，不是只关了客户端；
+    - 校验：带 `attachment` → `{ok:false,reason:"bad-request",message:"流式对话不支持图片，请改用 POST /chat"}`；
+      `GET` → 405；`origin:"nope"` → `{ok:false,reason:"bad-request",message:"origin 非法"}`。
+
+    用例 25 条：`http-stream.test.ts`(6)、`routes/chat-stream.test.ts`(15)、`chat-delta.test.ts`(4)。
+
+    **仍属 M4 未做**：聊天面板接流（面板仍走 `POST /chat` 整段）、审批卡片 UI、
+    审批队列的生产者（工具循环）、宿主审计文件 sink。DSH 宿主侧未在真机验证。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -165,7 +193,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3287 条单测
+pnpm test                           # 3536 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

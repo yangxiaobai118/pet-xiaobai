@@ -34,6 +34,19 @@ export type ChatGenerateResult =
       code?: ModelFailureCode;
     };
 
+/**
+ * 流式对话的观察钩子（`/chat/stream` 用）。
+ *
+ * - `onRun`：run 一建立就回调一次——客户端必须**先拿到 runId** 才谈得上中途取消；
+ * - `onDelta`：每段正文增量回调一次（思考过程不算正文，见 {@link textOfChunk}）。
+ *
+ * 两者都不改变这一轮的成败：钩子里抛错不该毁掉对话，回调方自己兜。
+ */
+export interface ChatStreamHooks {
+  readonly onRun?: (run: { runId: string; model: string }) => void;
+  readonly onDelta?: (delta: string) => void;
+}
+
 /** 记忆中的一条消息：GET /chat 返回的窗口条目就是它。 */
 export interface ChatMemoryMessage {
   role: 'user' | 'assistant';
@@ -142,6 +155,13 @@ export interface ChatGenerateDeps {
   /** 消息工厂与流拼装；DSH 侧由装配层注入真实现（带消息身份与 delta 拼装）。 */
   readonly messages?: HostLlmMessages;
   /**
+   * 每个正文增量到达时的回调（M4：`/chat/stream` 的 ChatEvent 源）。
+   *
+   * 与 `onFirstToken` 分开：首字只采一次样，增量是**每一次**都往外递。只递正文，
+   * 思考过程（reasoning-delta）不递——它不是要展示给用户的回复。
+   */
+  readonly onDelta?: (delta: string) => void;
+  /**
    * 首字到达时的回调（M2 门禁「流式首字 < 1.5s」的采样点）。
    *
    * 只在**拿到第一个非空正文块**时调一次；失败与空响应不调——那种「慢」不是首字慢，
@@ -197,6 +217,7 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
       ...(origin === undefined ? {} : { origin }),
       llmMessages,
       ...(deps.onFirstToken === undefined ? {} : { onFirstToken: deps.onFirstToken }),
+      ...(deps.onDelta === undefined ? {} : { onDelta: deps.onDelta }),
       ...(callerSignal === undefined ? {} : { callerSignal }),
     });
     if (result.ok) return result;
@@ -213,38 +234,36 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
 }
 
 /**
- * 判断一个流块是否带来正文——首字计时的唯一判据。
+ * 取一个流块里的正文文本（空串 = 这个块不带正文）。
  *
- * 只认「正文」：`reasoning-delta`（思考过程）与 `usage` / `finish` 不算，
- * 否则推理模型的思考时间会被算成首字延迟，门禁就失去意义。
+ * 只认正文：`reasoning-delta`（思考过程）与 `usage` / `finish` 一律返回空串——
+ * 否则推理模型的思考会被当成首字、也会被当成回复增量递给客户端。
  *
  * @param chunk - 原始流块（形状由宿主决定）。
- * @returns 带非空文本的块为 true。
+ * @returns 正文文本；不带正文时为空串。
  */
-function hasTextChunk(chunk: unknown): boolean {
-  if (chunk === null || typeof chunk !== 'object') return false;
+function textOfChunk(chunk: unknown): string {
+  if (chunk === null || typeof chunk !== 'object') return '';
   const record = chunk as { type?: unknown; text?: unknown; block?: unknown };
   if (record.type === 'text' || record.type === 'text-delta') {
-    return typeof record.text === 'string' && record.text !== '';
+    return typeof record.text === 'string' ? record.text : '';
   }
-  // 整块（block-end / 独立模式的整块协议）：块体是 text 且正文非空
+  // 整块（block-end / 独立模式的整块协议）：块体是 text 才算正文
   if (record.type === 'block-end') {
     const block = record.block as { type?: unknown; text?: unknown } | undefined;
-    return (
-      block !== undefined &&
-      block !== null &&
-      block.type === 'text' &&
-      typeof block.text === 'string' &&
-      block.text !== ''
-    );
+    if (block !== undefined && block !== null && block.type === 'text' && typeof block.text === 'string') {
+      return block.text;
+    }
   }
-  return false;
+  return '';
 }
 
 /** 单个候选模型的一次生成请求（候选链的一环）。 */
 interface GenerateOnce {
   /** 首字回调（可选）：拿到第一个非空正文块时调用一次。 */
   readonly onFirstToken?: (info: { provider: string; model: string; ms: number }) => void;
+  /** 正文增量回调（可选）：每个非空正文块调用一次。 */
+  readonly onDelta?: (delta: string) => void;
   /** 调用方取消信号（可选）：与超时预算合成同一个信号。 */
   readonly callerSignal?: AbortSignal;
   readonly llm: { stream(o: unknown): AsyncIterable<unknown> };
@@ -262,8 +281,21 @@ interface GenerateOnce {
 
 /** 用一个确定的 provider/model 跑一次对话生成（失败原样返回结构化原因，不吞）。 */
 async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise<ChatGenerateResult> {
-  const { llm, sel, system, history, userText, pool, actions, image, origin, llmMessages, onFirstToken, callerSignal } =
-    once;
+  const {
+    llm,
+    sel,
+    system,
+    history,
+    userText,
+    pool,
+    actions,
+    image,
+    origin,
+    llmMessages,
+    onFirstToken,
+    onDelta,
+    callerSignal,
+  } = once;
   // 首字计时从**发请求前**开始：拼消息的耗时可忽略，门禁关心的是「多久看到第一个字」。
   const startedAt = performance.now();
   let firstTokenSeen = false;
@@ -332,9 +364,14 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
   try {
     for await (const chunk of llm.stream(options)) {
       assembler.push(chunk);
-      if (!firstTokenSeen && hasTextChunk(chunk)) {
-        firstTokenSeen = true;
-        onFirstToken?.({ provider: sel.provider, model: sel.model, ms: performance.now() - startedAt });
+      const delta = textOfChunk(chunk);
+      if (delta !== '') {
+        if (!firstTokenSeen) {
+          firstTokenSeen = true;
+          onFirstToken?.({ provider: sel.provider, model: sel.model, ms: performance.now() - startedAt });
+        }
+        // 增量先递出去再继续拼装：调用方（/chat/stream）拿到一块就能立刻写给客户端。
+        onDelta?.(delta);
       }
     }
   } catch (e) {

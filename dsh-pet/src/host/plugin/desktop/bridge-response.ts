@@ -29,6 +29,16 @@ export function toBridgeResponse(id: number, result: RouteResult): BridgeRespons
   if (result.kind === 'text') {
     return { id, status: result.status, contentType: TEXT_UTF8, body: result.body };
   }
+  if (result.kind === 'stream') {
+    // 管道是一次一问一答的：没有边产边传的通道。明确拒绝，而不是偷偷把所有块攒成一个大字符串——
+    // 那样调用方会以为自己在流式读，实际上要等整段生成完（且内存里多存一份全文）。
+    return {
+      id,
+      status: 501,
+      contentType: TEXT_UTF8,
+      body: 'dsh-pet: streaming is not supported over the desktop bridge',
+    };
+  }
   if (result.kind === 'none') {
     // 无需应答：管道侧不传 abort signal，正常到不了这里；保底给个空 204。
     return { id, status: 204, contentType: TEXT_UTF8, body: '' };
