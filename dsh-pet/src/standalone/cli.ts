@@ -153,6 +153,8 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
     '===== pet-xiaobai 独立模式（不需要 DSH）=====',
     `  插件        dsh-pet@${packageVersion(packageRoot)}  ${packageRoot}`,
     `  路由        http://127.0.0.1:${server.port}${ROUTE_SEGMENT}/`,
+    // 直接给带令牌的设置页地址：令牌每次启动都会换，不打印出来就只能让用户去翻 runtime.json
+    `  设置页      ${security.authenticatedUrl(`http://127.0.0.1:${server.port}`)}`,
     `  数据目录    ${dataRoot}${dataRoot === localDataDir(packageRoot) ? '（程序目录）' : '（产品数据目录）'}`,
     `  配置        ${configSource}`,
     `  宠物        ${describePets(pets)}`,

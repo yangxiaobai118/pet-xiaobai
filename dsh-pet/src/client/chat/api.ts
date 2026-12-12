@@ -180,7 +180,7 @@ export function personaText(own: unknown, entry: unknown): string {
  */
 export async function fetchChatConfig(): Promise<ChatConfig> {
   const res = await fetch(ROUTE_PATH + '/config', { cache: 'no-store' });
-  if (!res.ok) throw new Error('config HTTP ' + res.status);
+  if (!res.ok) throw new Error(httpErrorText(res.status, 'config'));
   const body = (await res.json()) as Record<string, unknown>;
   // 业务失败也是 200：ok:false 的体不是成品配置，拿它拍平会静默退化成默认宠物
   if (body.ok === false) throw new Error('config: ' + String(body.reason ?? 'failed'));
@@ -239,10 +239,23 @@ export const HISTORY_ROUNDS = 200;
  * @returns 按时间正序的消息；没有历史时是空列表。
  * @throws 请求失败时。
  */
+/**
+ * 把一次失败响应的状态码翻译成能照做的提示（缺省只给状态码）。
+ *
+ * 401/403 在独立模式里只有一种常见成因：**服务重启后令牌换了**，页面还揣着旧 cookie。
+ * 此时原样显示「chat HTTP 403」等于什么都没说——用户唯一的出路是拿新的带 `#token=` 的地址重开。
+ */
+function httpErrorText(status: number, what: string): string {
+  if (status === 401 || status === 403) {
+    return '令牌已失效（服务重启会更换令牌）：请用启动时打印的「设置页」地址重新打开本页';
+  }
+  return what + ' HTTP ' + String(status);
+}
+
 export async function fetchHistory(petId: string): Promise<ChatMessageView[]> {
   const url = ROUTE_PATH + '/chat?pet=' + encodeURIComponent(petId) + '&rounds=' + HISTORY_ROUNDS;
   const res = await fetch(url, { cache: 'no-store' });
-  if (!res.ok) throw new Error('chat HTTP ' + res.status);
+  if (!res.ok) throw new Error(httpErrorText(res.status, 'chat'));
   return toChatMessages(await res.json());
 }
 
@@ -320,7 +333,7 @@ export interface OrphanHistory {
  */
 export async function fetchOrphans(): Promise<OrphanHistory[]> {
   const res = await fetch(ROUTE_PATH + '/chat/memory', { cache: 'no-store' });
-  if (!res.ok) throw new Error('chat/memory HTTP ' + res.status);
+  if (!res.ok) throw new Error(httpErrorText(res.status, 'chat/memory'));
   const body = (await res.json()) as { orphans?: unknown };
   const raw = Array.isArray(body.orphans) ? body.orphans : [];
   const out: OrphanHistory[] = [];
