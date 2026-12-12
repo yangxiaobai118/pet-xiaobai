@@ -283,6 +283,14 @@
       **Ctrl/Cmd+Enter** = 插话，把输入框与队列里的消息一次性发出去（先掐掉当前这一轮）。
       与「点停止键」分工：键=停下，回车=排队，组合键=接过话头。i18n 新增 `queueHint` × 8 语言。
 
+31. **真机反馈：「整段一次性蹦出」的真正根因**（此前怀疑 React 合并、短句看不出，都不是主因）。
+    根因在 `runWithTools`：为了让中间轮的 `[工具:…]` 不闪，我把**所有增量攒进 `buffered`，
+    等这一轮生成完才一次性递出去**——流的骨架全对，正文却永远在最后一次性到。
+    改法：增量**立刻**往下递，只压住「尚未成行的尾巴」（最后还没换行的一小段），成行时再判断
+    是不是工具标记行：不是就正常吐、是就丢掉。标记行判据 `TOOL_MARKER_LINE`（注意要以 `]` 收尾，
+    漏了闭合方括号就永远匹配不上——这个笔误是被新加的用例当场抓住的）。
+    用例 +2：`chat-memory.test.ts` 的「第一块在生成结束前就到」与「工具标记行不流给客户端」。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -352,7 +360,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3602 条单测
+pnpm test                           # 3604 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

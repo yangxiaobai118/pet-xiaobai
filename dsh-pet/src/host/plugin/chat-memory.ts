@@ -505,6 +505,9 @@ export function createChatMemory(deps: ChatMemoryInput) {
    * @param hooks - 流式观察钩子（可选）。
    * @returns 最终回复；工具调用失败不会让整轮失败（结果作为资料喂回模型）。
    */
+  /** 工具标记行的判据（独占一行、引用不含空白、参数是花括号包起来的一段）。 */
+  const TOOL_MARKER_LINE = /^\[工具:[a-z0-9:._-]+\s+\{.*\}\]$/;
+
   const runWithTools = async (
     run: ReturnType<typeof runs.start>,
     input: ChatGenerateInput,
@@ -514,8 +517,21 @@ export function createChatMemory(deps: ChatMemoryInput) {
     let userText = input.userText;
     let lastOk: { ok: true; text: string; image?: string; action?: string } | undefined;
     for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
-      // 中间轮的增量攒着，确认这轮是最后一轮再递（见上面注释）
-      const buffered: string[] = [];
+      // 增量**立刻**往下递（否则用户只能等整段生成完才看到字）。
+      // 唯一压住的是「尚未成行的尾巴」：工具标记 `[工具:…]` 独占一行，把最后还没换行的一小段留住，
+      // 等它成行时再判断是不是标记——不是就正常吐出去，是就丢掉。这样既真的在流，
+      // 又不会让 `[工具:…]` 闪一下。
+      let pendingLine = '';
+      /** 把已经成行的部分按行过滤掉工具标记，再吐给客户端。 */
+      const flushLines = (chunk: string): void => {
+        if (hooks?.onDelta === undefined || chunk === '') return;
+        const kept = chunk
+          .split('\n')
+          .filter((line) => !TOOL_MARKER_LINE.test(line.trim()))
+          .join('\n');
+        if (kept.trim() === '') return;
+        hooks.onDelta(kept);
+      };
       const result = await generateChat(
         // 工具清单每轮都注入：模型是「无状态」地看这一轮上下文的，少一轮就少一次知道有哪些工具
         { ...input, history, userText, ...(tools === undefined ? {} : { tools: tools.catalog }), signal: run.signal },
@@ -524,18 +540,31 @@ export function createChatMemory(deps: ChatMemoryInput) {
           onFirstToken: onFirstToken('chat'),
           onDelta: (delta) => {
             if (hooks?.onDelta === undefined) return;
-            buffered.push(delta);
+            pendingLine += delta;
+            const nl = pendingLine.lastIndexOf('\n');
+            if (nl >= 0) {
+              const complete = pendingLine.slice(0, nl + 1);
+              pendingLine = pendingLine.slice(nl + 1);
+              flushLines(complete);
+              return;
+            }
+            // 还没换行：已经能确定不是标记（不以 `[` 开头）就立刻吐，别让人等
+            if (!pendingLine.trimStart().startsWith('[')) {
+              flushLines(pendingLine);
+              pendingLine = '';
+            }
           },
-          // 重试会让这一轮的正文从头再来：丢掉半截，别让客户端看到「前半句 + 完整句」
+          // 重试会让这一轮的正文从头再来：丢掉压住的半行，别让客户端看到「前半句 + 完整句」
           onRetry: () => {
-            buffered.length = 0;
+            pendingLine = '';
           },
         },
       );
       if (!result.ok) return result;
+      // 这一轮结束：压住的尾巴（最后一行没有换行）在「不是工具标记」时才补发
+      if (pendingLine !== '' && !TOOL_MARKER_LINE.test(pendingLine.trim())) flushLines(pendingLine);
       const calls = tools === undefined ? [] : parseToolCalls(result.text);
       if (calls.length === 0 || round === MAX_TOOL_ROUNDS - 1) {
-        if (hooks?.onDelta !== undefined) for (const delta of buffered) hooks.onDelta(delta);
         lastOk = { ...result, text: stripToolCalls(result.text) };
         return lastOk;
       }

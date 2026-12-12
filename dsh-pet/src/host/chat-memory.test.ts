@@ -884,3 +884,69 @@ describe('createChatMemory —— 并发', () => {
     }
   });
 });
+
+describe('流式增量：边生成边递（M4：修「整段蹦出」）', () => {
+  /** 造一个分块慢速产出的 ctx；`onChunk` 用于观察时序。 */
+  function chunkedCtx(chunks: string[], gapMs: number) {
+    return {
+      agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) },
+      llm: {
+        resolveModelInfo: async () => ({}),
+        stream: () =>
+          (async function* () {
+            for (const text of chunks) {
+              yield { type: 'text-delta', index: 0, text };
+              await new Promise((resolve) => setTimeout(resolve, gapMs));
+            }
+          })(),
+      },
+    };
+  }
+
+  test('第一块在生成结束之前就递出去了（不是攒完一次性给）', async () => {
+    const ws = tempWorkspace({ chatImageEnabled: false, chatAnimationEnabled: false });
+    try {
+      const memory = createMemory('ignored', ws, undefined, undefined, undefined, chunkedCtx(['你', '好'], 30));
+      const deltas: string[] = [];
+      let finished = false;
+      const pending = memory
+        .chatWithPet('main', '在吗', undefined, undefined, {
+          onDelta: (delta) => deltas.push(delta),
+        })
+        .then((result) => {
+          finished = true;
+          return result;
+        });
+      await new Promise((resolve) => setTimeout(resolve, 45));
+      assert.deepEqual(deltas.slice(0, 1), ['你'], '第一块应当在生成结束前就到');
+      assert.equal(finished, false, '此时这一轮还没结束');
+      await pending;
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('工具标记行不会流给客户端（只留正文）', async () => {
+    const ws = tempWorkspace({ chatImageEnabled: false, chatAnimationEnabled: false });
+    try {
+      const memory = createMemory(
+        'ignored',
+        ws,
+        undefined,
+        undefined,
+        undefined,
+        chunkedCtx(['好的\n[工具:builtin:file.read {"path":"a.txt"}]\n', '这是结果'], 0),
+      );
+      const deltas: string[] = [];
+      const result = await memory.chatWithPet('main', '看下 a', undefined, undefined, {
+        onDelta: (delta) => deltas.push(delta),
+      });
+      assert.equal(result.ok, true);
+      const streamed = deltas.join('');
+      assert.equal(streamed.includes('[工具:'), false, '标记不该出现在客户端看到的正文里：' + streamed);
+      assert.match(streamed, /好的/);
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+});
