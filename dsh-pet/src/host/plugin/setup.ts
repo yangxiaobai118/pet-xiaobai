@@ -24,6 +24,7 @@ import { LlmLatencyStore } from '../llm-latency.ts';
 import { createApprovalGate } from '../agent/approval-gate.ts';
 import { createToolPermissions } from '../agent/tool-permissions.ts';
 import { createAutostart, type AutostartService } from '../autostart.ts';
+import { createPetPackStore, type PetPackStore } from '../pet-pack.ts';
 import { createPluginStore, type PluginStore } from '../plugin-host/store.ts';
 import { createAgentHistory, type AgentHistory } from '../agent/history.ts';
 import { createMcpManager, type McpManager } from '../agent/mcp-manager.ts';
@@ -127,6 +128,8 @@ export interface HostSetup {
   readonly autostart: AutostartService;
   /** 插件包存储（P4）：`/plugins*` 四个端点与 MCP 管理器共用这一份。 */
   readonly plugins: PluginStore;
+  /** 宠物包存储：`/pet-packs*` 导出/导入文件宠物的配置与素材（`pet-packs/` 与 `pet-trash/` 在数据根下）。 */
+  readonly petPacks: PetPackStore;
   /** MCP 管理器（P2 控制面板）：`GET /agent/mcp` 读快照，`POST /agent/mcp/reload` 重挂。 */
   readonly mcp: McpManager;
   /**
@@ -386,6 +389,10 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
     },
     log,
   });
+  // 宠物包：把一套文件宠物（配置 + 表情包 + 动画 + 角色图）导出成目录再导回来。
+  // 只碰数据根下的 pet/、pet-packs/、pet-trash/，不接受任意外部路径。
+  const petPacks = createPetPackStore({ root: userRoot, petDir: petConfigDir, log });
+
   const mcp = createMcpManager({
     runtime: tools,
     file: join(userRoot, 'mcp.json'),
@@ -440,6 +447,7 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
     history,
     autostart: createAutostart(),
     plugins,
+    petPacks,
     mcp,
     workStatus,
     EXTERNAL_WORK_SESSION,

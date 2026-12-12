@@ -25,6 +25,7 @@ import { globalsScript } from './settings-page/script/globals.ts';
 import { modelPickerScript } from './settings-page/script/model-picker.ts';
 import { overlayScript } from './settings-page/script/overlay.ts';
 import { petCardScript } from './settings-page/script/pet-card.ts';
+import { petPackScript } from './settings-page/script/pet-pack.ts';
 import { petsScript } from './settings-page/script/pets.ts';
 import { overviewScript } from './settings-page/script/overview.ts';
 import { dashScript } from './settings-page/script/dash.ts';
@@ -67,6 +68,7 @@ export const settingsScript = [
   avatarScript({ logoUrl: LOGO_URL, maxSide: AVATAR_MAX_SIDE_PX }),
   petCardScript(),
   petsScript(),
+  petPackScript(),
   globalsScript(),
   modelPickerScript(),
   overviewScript(),

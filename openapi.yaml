@@ -3401,6 +3401,147 @@ paths:
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 
+  /pet-xiaobai/pet-packs:
+    get:
+      tags: [Config]
+      operationId: listPetPacks
+      summary: 列出已导出的宠物包
+      description: |
+        宠物包 = 一套**文件宠物**原样复制进 `<数据根>/pet-packs/<素材根>-<时间>/`，外加一份
+        `pet-pack.json` 清单。一套文件宠物在磁盘上就是 `pet/` 里的几个同名项：
+        `<根>-config.json(c)`（配置）、`<根>-memes/`（它自己的表情包）、`<根>-animation/`（手工放的动画）、
+        `<根>-character.<ext>`（角色参考图）。
+
+        只认这个目录下的包：导入**不接受任意外部路径**——搬移靠文件管理器把它们放进 `pet-packs/`，
+        这条链路没有「从网上下载压缩包」的入口，越界路径一律拒。
+
+        `problem` 非空表示这个包当前导不进来（清单缺失或损坏、结构版本不对、路径不合法等），
+        坏包仍会列出来，不静默消失。
+      responses:
+        "200":
+          description: 已导出的包（按目录名降序，最新在前）。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, dir, packs]
+                properties:
+                  ok:
+                    const: true
+                  dir:
+                    type: string
+                    description: 包目录（`<数据根>/pet-packs`）。
+                  packs:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PetPackSummary"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/pet-packs/export:
+    post:
+      tags: [Config]
+      operationId: exportPetPack
+      summary: 导出一套文件宠物为宠物包
+      description: |
+        把 `entry`（素材根 = `pet/<名>-config.json` 的文件名前缀）这套文件宠物复制成新包，返回包摘要。
+
+        必须知道的几点：
+
+        - **导出的是磁盘上的那一份**：读的是 `pet/` 里的文件，不是设置页里的未保存草稿；
+        - **`.jsonc` 优先**：两种扩展名并存时打包生效的 `.jsonc`（与读取侧的合并顺序一致）；
+        - **只打自己的东西**：符号链接与非常规文件跳过（并记一条告警），单个包上限 200 个文件 / 64 MB；
+        - **目录名不撞车**：`<素材根>-<YYYYMMDD-HHMMSS>`，同一秒再导出加序号。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entry]
+              properties:
+                entry:
+                  type: string
+                  description: 素材根（文件宠物条目 key）；`main` 与不存在的条目会被拒。
+      responses:
+        "200":
+          description: 导出的包，或失败实体（不是文件宠物 / 含分隔符 / 超上限 / 写盘失败）。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, pack]
+                    properties:
+                      ok:
+                        const: true
+                      pack:
+                        $ref: "#/components/schemas/PetPackSummary"
+                  - $ref: "#/components/schemas/FailureResponse"
+        "400":
+          description: "请求体不是合法 JSON（`reason: invalid-json`）。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/pet-packs/import:
+    post:
+      tags: [Config]
+      operationId: importPetPack
+      summary: 把一个宠物包导回 `pet/`
+      description: |
+        按包目录名（`name`）把包里的文件复制回 `pet/`，配置文件**最后**复制——它一出现这只宠物就算
+        装上了，中途失败不会留下半只。
+
+        必须知道的几点：
+
+        - **清单不可信**：清单里的每个相对路径都要落在包目录内、必须是普通文件；文件数与字节数
+          重新统计后按上限判定，清单只用于比对，不用于放行；
+        - **不覆盖默认**：目标已存在（同名配置或素材）时拒绝并回 `needOverwrite: true`，
+          界面据此问一次再带 `overwrite: true` 重发；
+        - **可恢复**：覆盖前把旧那套文件移到 `<数据根>/pet-trash/<根>-<时间>/`，摘要里回 `trashed`；
+        - 导入后不需要重载宿主：配置每次请求现读，设置页重读 `GET /config` 就能看到新条目。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: 包目录名（`pet-packs/` 下的子目录名）。
+                overwrite:
+                  type: boolean
+                  description: 目标已存在时是否覆盖（旧那套移进 `pet-trash/`）。默认 false。
+      responses:
+        "200":
+          description: 导回的包摘要（覆盖时带 `trashed`），或失败实体（包不可用 / 目标已存在）。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, pack]
+                    properties:
+                      ok:
+                        const: true
+                      pack:
+                        $ref: "#/components/schemas/PetPackSummary"
+                  - $ref: "#/components/schemas/FailureResponse"
+        "400":
+          description: "请求体不是合法 JSON（`reason: invalid-json`）。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
   /pet-xiaobai/config/defaults:
     get:
       tags: [Config]
@@ -5165,6 +5306,38 @@ components:
           description: 启动项落点（Windows 值名 / 文件路径）。
         message:
           type: string
+
+    PetPackSummary:
+      type: object
+      description: |
+        一个宠物包（导出的摘要）。包目录里另有一份 `pet-pack.json` 清单，本结构是它的读后摘要：
+        `problem` 非空表示清单读不懂或结构不对，这个包导不进来。
+      required: [name, entry, createdAt, files, bytes, dir]
+      properties:
+        name:
+          type: string
+          description: 包目录名（`<素材根>-<时间戳>`）；导入时按它定位。
+        entry:
+          type: string
+          description: 素材根（= 文件宠物条目 key，也是文件名前缀）。
+        createdAt:
+          type: string
+          description: 导出时刻（ISO 串）；清单缺失或损坏时为空串。
+        files:
+          type: integer
+          description: 包内文件数（配置 + 素材，不含清单本身）。
+        bytes:
+          type: integer
+          description: 包内文件总字节数（导出时统计；导入时按包内实际大小重算）。
+        dir:
+          type: string
+          description: 包目录绝对路径（本机，可直接用文件管理器打开）。
+        problem:
+          type: string
+          description: 清单读不懂 / 结构不对的原因；有值时这个包导不进来。
+        trashed:
+          type: string
+          description: 覆盖导入时，旧那套文件被移到的回收目录（`pet-trash/` 下）。
 
     PluginInfo:
       type: object

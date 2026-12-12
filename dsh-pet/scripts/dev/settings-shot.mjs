@@ -11,6 +11,9 @@
  *   node scripts/dev/settings-shot.mjs --tab config --out shot-config.png
  *   node scripts/dev/settings-shot.mjs --tab integrations --width 1440
  *   node scripts/dev/settings-shot.mjs --tab dash --seed        # 预置两条气泡，首页的计数才有内容
+ *   node scripts/dev/settings-shot.mjs --tab pets --seed-pack   # 预置一套文件宠物并导出一个宠物包
+ *   node scripts/dev/settings-shot.mjs --tab pets --seed-pack --entry weather-pack  # 切到那只的条目页
+ *   node scripts/dev/settings-shot.mjs --tab pets --seed-pack --entry weather-pack --click 导入  # 连点一次再拍
  *
  * 退出码：0 = 拍到图；非 0 = 起不来/拍失败（错误会打印独立模式的日志尾巴）。
  * @module pet-xiaobai/scripts/dev/settings-shot
@@ -25,7 +28,15 @@ const PACKAGE_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..',
 
 /** 解析命令行参数。 */
 function parseArgs(argv) {
-  const options = { tab: 'dash', out: join(PACKAGE_ROOT, 'shots', 'settings.png'), width: 1680, seed: false };
+  const options = {
+    tab: 'dash',
+    out: join(PACKAGE_ROOT, 'shots', 'settings.png'),
+    width: 1680,
+    seed: false,
+    seedPack: false,
+    entry: '',
+    click: '',
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i];
     const value = argv[i + 1];
@@ -37,6 +48,14 @@ function parseArgs(argv) {
       i += 1;
     } else if (key === '--seed') {
       options.seed = true;
+    } else if (key === '--seed-pack') {
+      options.seedPack = true;
+    } else if (key === '--entry' && value !== undefined) {
+      options.entry = value;
+      i += 1;
+    } else if (key === '--click' && value !== undefined) {
+      options.click = value;
+      i += 1;
     } else if (key === '--width' && value !== undefined) {
       options.width = Number(value);
       i += 1;
@@ -152,6 +171,34 @@ try {
     await sleep(300);
   }
 
+  if (options.seedPack) {
+    // 文件宠物靠「配置文件存在」被发现：直接写进临时数据根的 pet/，下一次 GET /config 就能看到。
+    // 然后走真端点导出一次——截图里那张卡才有「导入」按钮可看，导出链路也顺带验过。
+    const petDir = join(dataDir, 'pet');
+    mkdirSync(join(petDir, 'weather-pack-memes'), { recursive: true });
+    writeFileSync(
+      join(petDir, 'weather-pack-config.json'),
+      JSON.stringify({ pets: [{ id: 'weather', name: '天气', display: 'web' }] }),
+      'utf8',
+    );
+    // 1×1 透明 PNG：表情包只按扩展名与文件名进池，截图不显示它，字节数够用即可。
+    writeFileSync(
+      join(petDir, 'weather-pack-memes', 'happy.png'),
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAA//8DAAHn2wVkAAAAAElFTkSuQmCC',
+        'base64',
+      ),
+    );
+    const exported = await fetch(baseUrl + '/pet-xiaobai/pet-packs/export', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-pet-xiaobai-token': runtime.token },
+      body: JSON.stringify({ entry: 'weather-pack' }),
+    });
+    const body = await exported.json().catch(() => null);
+    if (!body || body.ok !== true) throw new Error('预置宠物包失败：' + JSON.stringify(body));
+    await sleep(300);
+  }
+
   mkdirSync(resolve(options.out, '..'), { recursive: true });
   const url = `${baseUrl}/standalone-ai/#token=${encodeURIComponent(runtime.token)}`;
   // 只传脚本路径，其余走环境变量：argv 里带 URL 时 Electron 在 Windows 上会误判「找不到 app」。
@@ -160,6 +207,8 @@ try {
     SETTINGS_SHOT_OUT: options.out,
     SETTINGS_SHOT_WIDTH: String(options.width),
     SETTINGS_SHOT_TAB: options.tab,
+    SETTINGS_SHOT_ENTRY: options.entry,
+    SETTINGS_SHOT_CLICK: options.click,
   });
   console.log(`已拍：${options.out}（tab=${options.tab}，宽 ${String(options.width)}）`);
   console.log(summary);

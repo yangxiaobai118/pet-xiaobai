@@ -92,10 +92,6 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `POST /pet-xiaobai/assistant/inbound` | **投一条 IM 入站消息**：解析会话 → 排队 → 走 `/chat` 那条执行核（不等生成结果） |
 | `GET /pet-xiaobai/assistant/outbox?after=` | 增量读回环通道的出站：回复 / 过程提示 / 错误 / **审批卡片**（`after` 用上次的 `next`） |
 | `POST /pet-xiaobai/assistant/approvals/{id}` | 通道侧回应一张审批卡片（与 `/agent/approvals/{id}` 的区别：裁决经通道送回，两条路先到者生效） |
-| `GET /pet-xiaobai/agent/history?after=&limit=` | 工具执行与审批历史（与审计同源、参数脱敏、进程内最近 200 条） |
-| `GET /pet-xiaobai/agent/mcp` | MCP 服务状态与已挂工具（`connected` / `failed` / `configured`） |
-| `POST /pet-xiaobai/agent/mcp/reload` | 重读 `mcp.json` 并重挂（先关旧传输、摘旧工具，不留孤儿进程） |
-| `GET /pet-xiaobai/agent/stats` | 进程内计数：说过的话、播过的动画、workStatus 六档分布（重启清零） |
 | `GET /pet-xiaobai/memory/overview` | 每宠物记忆概览（轮数/条数/最后时间 + 残留桶 + 文件字节；不含正文） |
 | `GET /pet-xiaobai/app/autostart` | 读独立模式开机自启状态（会先把要执行的命令原文亮出来） |
 | `POST /pet-xiaobai/app/autostart` | 打开/关闭开机自启（写本用户启动项，幂等） |
@@ -111,6 +107,9 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `POST /pet-xiaobai/config` | 用内置默认整份覆盖，即「恢复默认」 |
 | `POST /pet-xiaobai/pet-display` | **改单只宠物的显示位置** |
 | `POST /pet-xiaobai/pet-config` | **按种类写回全部实例**（白名单重建） |
+| `GET /pet-xiaobai/pet-packs` | 列出已导出的宠物包（`<数据根>/pet-packs/`；坏包带 `problem`，不静默消失） |
+| `POST /pet-xiaobai/pet-packs/export` | 导出一套文件宠物为宠物包（配置 + 表情包 + 动画 + 角色图；200 个文件 / 64 MB 上限） |
+| `POST /pet-xiaobai/pet-packs/import` | 导入宠物包（默认不覆盖；带 `overwrite` 时旧那套进 `pet-trash/`） |
 | `POST /pet-xiaobai/reload` | 重载桌面端（按最新配置重建窗口） |
 
 ## 六、第三方菜单项

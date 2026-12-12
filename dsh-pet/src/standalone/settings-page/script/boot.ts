@@ -188,8 +188,9 @@ function boot() {
       /* 各分区自己显示失败原因 */
     });
   loadAi();
-  // 插件清单与自启状态都是独立端点：与主数据并行拉，切过去就不必再等。
+  // 插件清单、宠物包清单与自启状态都是独立端点：与主数据并行拉，切过去就不必再等。
   void loadPlugins();
+  void loadPetPacks();
   void loadAutostart();
 }
 `;

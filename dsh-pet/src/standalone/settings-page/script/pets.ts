@@ -145,7 +145,7 @@ function renderPetsPanel() {
   renderMemorySection();
 }
 
-/** 宠物分区：条目切换 + 当前实例卡 + 动作/手感。 */
+/** 宠物分区：条目切换 + 当前实例卡 + 动作/手感 + 宠物包。 */
 function renderPetSection() {
   const host = hostOf('pet-cards');
   if (!host) return;
@@ -157,6 +157,9 @@ function renderPetSection() {
   } else {
     host.append(packNote());
   }
+  // 宠物包：与条目无关（导出看当前条目，导入总会新增/覆盖一个条目），所以放在条目卡之后独立成块。
+  host.append(make('div', { id: 'pet-pack-card' }));
+  renderPetPackCards();
 }
 
 /** 设置分区：通知与音效、语音、外观字体、环境定位、高级。 */

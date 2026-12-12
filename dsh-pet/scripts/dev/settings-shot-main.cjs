@@ -18,6 +18,10 @@ const url = process.env.SETTINGS_SHOT_URL ?? '';
 const out = process.env.SETTINGS_SHOT_OUT ?? '';
 const width = Number(process.env.SETTINGS_SHOT_WIDTH ?? '1680');
 const tab = process.env.SETTINGS_SHOT_TAB ?? 'config';
+/** 可选：切到「宠物」分区后再点某个条目页签（文件宠物的素材根）。 */
+const entry = process.env.SETTINGS_SHOT_ENTRY ?? '';
+/** 可选：切完分区/条目后再点一次「文字等于它」的按钮（验证弹窗这类交互态）。 */
+const click = process.env.SETTINGS_SHOT_CLICK ?? '';
 /** 每个分区最多拍几屏（再多也没人看，反而拖慢迭代）。 */
 const MAX_PAGES = Number(process.env.SETTINGS_SHOT_PAGES ?? '3');
 /** 视口高：够一屏内容，又不至于让离屏表面过大。 */
@@ -63,6 +67,24 @@ app
         const cell = document.querySelector('[data-tab=${JSON.stringify(tab)}]');
         if (cell) cell.click();
         await new Promise((resolve) => setTimeout(resolve, 900));
+        const entry = ${JSON.stringify(entry)};
+        if (entry) {
+          const wanted = Array.prototype.find.call(
+            document.querySelectorAll('#pet-cards .tab'),
+            (node) => node.textContent === entry,
+          );
+          if (wanted) wanted.click();
+          await new Promise((resolve) => setTimeout(resolve, 700));
+        }
+        const click = ${JSON.stringify(click)};
+        if (click) {
+          const target = Array.prototype.find.call(
+            document.querySelectorAll('button'),
+            (node) => node.textContent === click,
+          );
+          if (target) target.click();
+          await new Promise((resolve) => setTimeout(resolve, 900));
+        }
         const panel = document.getElementById('panel-' + ${JSON.stringify(tab)});
         const scroll = panel ? panel.querySelector('.scroll') : null;
         const host = scroll || document.scrollingElement;

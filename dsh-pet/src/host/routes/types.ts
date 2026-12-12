@@ -112,6 +112,8 @@ export interface PetRouteDeps {
   readonly autostart: import('../autostart.ts').AutostartService;
   /** 插件包存储（P4）：`/plugins*` 与 MCP 管理器共用这一份。 */
   readonly plugins: import('../plugin-host/store.ts').PluginStore;
+  /** 宠物包存储：`/pet-packs*`（导出/导入文件宠物的配置与素材）。 */
+  readonly petPacks: import('../pet-pack.ts').PetPackStore;
   /** 待办清单（单个 JSON 文件，读改写串行）。 */
   readonly todos: TodoStore;
   /** 笔记清单（单个 JSON 文件，读改写串行）。 */
