@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import { createApprovalGate } from '../agent/approval-gate.ts';
+import { createChannelConfig, type ChannelConfigService } from '../assistant/channel-config.ts';
 import { createFeishuChannel } from '../assistant/channels/feishu.ts';
 import { createWebhookChannel } from '../assistant/channels/webhook.ts';
 import { createAssistantSurface, type AssistantSurface } from '../assistant/surface.ts';
@@ -24,11 +25,13 @@ const SECRET = 's3cret';
 
 let dir = '';
 let surface: AssistantSurface | undefined;
+let channelConfig: ChannelConfigService;
 let lastText = '';
 
 beforeEach(() => {
   lastText = '';
   dir = mkdtempSync(join(tmpdir(), 'assistant-webhook-routes-'));
+  channelConfig = createChannelConfig({ file: join(dir, 'assistant-channels.json'), env: {} });
   const gate = createApprovalGate({ timeoutMs: 5_000 });
   const noFetch = (async () =>
     ({ ok: true, status: 200, json: async () => ({ code: 0 }) }) as unknown as Response) as typeof fetch;
@@ -75,7 +78,10 @@ async function call(
   method: string,
   options: { body?: string; headers?: Record<string, string> } = {},
 ): Promise<unknown> {
-  const deps = { assistant: surface as AssistantSurface } as unknown as PetRouteDeps;
+  const deps = {
+    assistant: surface as AssistantSurface,
+    assistantChannels: channelConfig,
+  } as unknown as PetRouteDeps;
   const url = new URL('http://127.0.0.1/pet-xiaobai/' + rest);
   return handleAssistantRoutes(deps, {
     url,

@@ -16,7 +16,7 @@ import { registerSessionWatch } from './plugin/session-watch.ts';
 import { createDesktopHelper } from './plugin/desktop-helper.ts';
 import { createBalancePoll } from './plugin/balance-poll.ts';
 import { createChatMemory } from './plugin/chat-memory.ts';
-import { planChannels } from './assistant/channels/plan.ts';
+import { ASSISTANT_CHANNELS_FILE, createChannelConfig } from './assistant/channel-config.ts';
 import { createAssistantSurface } from './assistant/surface.ts';
 import { generateChat } from './chat.ts';
 import { ensurePowerContextMemory } from './memory/powercontext.ts';
@@ -233,9 +233,13 @@ export function apply(raw: HostContext | Record<string, unknown>): void {
   // 助理（远程通道）P0：回环通道 + 会话映射 + 审批转发。
   // 执行核就是上面这一条 `chatWithPet`（run/工具/审批/审计都复用），这里只负责装配。
   // 会话映射落盘在用户数据根，审批转发订阅人工确认网关（卡片因此能发到会话里，本机界面照旧可用）。
-  // 真 IM 通道（P1）：凭证只从环境变量来（不落盘），缺项时通道不注册、只留「缺什么」给面板。
-  // 一个都没配是正常状态——P0 的回环通道照旧可用。
-  const channelPlan = planChannels(process.env);
+  // 真 IM 通道（P1）：凭证来自「环境变量 + 面板写的 assistant-channels.json」，环境变量优先。
+  // 缺项时通道不注册、只留「缺什么」给面板；一个都没配是正常状态——P0 的回环通道照旧可用。
+  const assistantChannels = createChannelConfig({
+    file: join(userRoot, ASSISTANT_CHANNELS_FILE),
+    env: process.env,
+  });
+  const channelPlan = assistantChannels.plan();
   for (const item of channelPlan.pending) {
     log.info('[pet-xiaobai] 助理通道未启用：' + item.id + '（' + item.reason + '）');
   }
@@ -267,6 +271,7 @@ export function apply(raw: HostContext | Record<string, unknown>): void {
     ...desktopHelper,
     ...sessionNotify,
     assistant,
+    assistantChannels,
     ctx,
     todos,
     notes,

@@ -11,7 +11,7 @@
 | 通道实现 | `feishu.ts` | 飞书事件订阅怎么收、自定义机器人怎么发、事件怎么验 |
 | 通道实现 | `webhook.ts` | 「没被点名支持」的 IM / 自建中转怎么接（同一份 JSON 协议） |
 | 审批呈现 | `approval-commands.ts` | 交互卡片拿不到时，审批怎么用文本 + 短码完成 |
-| 装配 | `plan.ts` | 环境变量 → 这次起哪些通道；缺什么 |
+| 装配 | `plan.ts` | 环境变量 + 通道密钥文件（环境变量优先）→ 这次起哪些通道；缺什么 |
 | 契约扩展 | `channel.ts` | `WebhookChannel` + `WebhookOutcome`（IM 推给我们，不是我们去拉） |
 | 装配 | `surface.ts` | 注册额外通道、`webhook()` 入口、`pending()` 清单 |
 | HTTP | `routes/assistant.ts` | `POST /assistant/webhook/{channelId}`；`GET /assistant/channels` 带 `status`/`pending` |
@@ -19,10 +19,12 @@
 
 ## 二、不变量（改代码前先读）
 
-1. **凭证只从环境变量来，不落盘、不进任何响应。**
-   数据根里的配置文件会被设置页整份读写、也会被用户贴给别人看；`DSH_PET_FEISHU_*` /
-   `DSH_PET_WEBHOOK_*` 走进程环境（与 `AZURE_SPEECH_KEY` 一类旧约定一致）。面板只回**不含密钥**的
-   字段（白名单条数、最近事件时刻、最近错误）。
+1. **凭证来自「环境变量 + `<数据根>/assistant-channels.json`」，环境变量优先；密钥永不回显。**
+   P1 最初只认环境变量（不落盘）；7.4.2 B 加了面板表单之后，密钥可以落在受控文件里
+   （`host/private-file`：0600 / 仅当前 SID、先收紧权限再原子替换，与 AI 密钥文件同一套实现），
+   同名字段环境变量非空仍覆盖文件值（面板把被覆盖的字段标成只读）。`GET /assistant/channels` 只回
+   **不含密钥**的字段（`has*` 布尔值、白名单、出站地址、最近事件时刻、最近错误）。
+   两条来源都缺时按原有口径处置：不注册，只在 `pending` 里说明缺什么。
 2. **`/assistant/webhook/*` 的凭证在通道手里，进程令牌对它豁免——只对它。**
    IM 不可能带着我们的能力令牌来敲门。`request-security` 的放行条件写死成
    `POST` + `assistant/webhook/<id>`（`CHANNEL_WEBHOOK_PATH`），同一路径的其它方法与其它入站路径

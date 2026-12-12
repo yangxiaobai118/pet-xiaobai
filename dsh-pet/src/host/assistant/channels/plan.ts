@@ -1,12 +1,14 @@
 /**
- * 把环境变量折成「这次能起哪些 IM 通道」。
+ * 把「环境变量 + 面板里的通道密钥文件」折成「这次能起哪些 IM 通道」。
  *
- * 为什么是环境变量而不是配置文件：这些是**凭证**（Verification Token / 机器人 webhook / 签名密钥）。
- * 数据根里的配置文件会被设置页整份读写、也会被用户随手贴给别人看；密钥走进程环境（与
- * `AZURE_SPEECH_KEY` 一类的旧约定一致），既不用新建一个 0600 文件，也不会出现在任何 HTTP 响应里。
+ * 两条来源，**环境变量优先**（同名字段环境变量非空就覆盖文件值）：
+ * - 环境变量：与 P1 的旧约定完全一致，适合临时联调与容器化部署；
+ * - `<数据根>/assistant-channels.json`（面板「通道配置」写）：密钥落在受控文件里（0600 / 仅当前 SID），
+ *   面板只回 `has*` 布尔值，值永不回显。
  *
- * 装配口径：**缺任何一项就整条通道不起**，并在 `pending` 里写明缺什么——
+ * 装配口径不变：**缺任何一项就整条通道不起**，并在 `pending` 里写明缺什么——
  * 只起一半的通道（能收不能发）比不起更糟：用户以为配好了，实际回复全丢。
+ * 面板里 `enabled: false` 的通道不注册、也不进 `pending`（那是用户主动关的，不是缺配置）。
  *
  * 变量清单（飞书）：
  * - `DSH_PET_FEISHU_VERIFICATION_TOKEN`（必填）事件订阅的 Verification Token
@@ -42,6 +44,38 @@ export interface ChannelPlan {
   readonly pending: readonly PendingChannel[];
 }
 
+/** 密钥文件里飞书通道的字段（见 `assistant/channel-config`）。 */
+export interface FeishuFileConfig {
+  readonly verificationToken?: string;
+  readonly botWebhook?: string;
+  readonly encryptKey?: string;
+  readonly signSecret?: string;
+  readonly allowedSenders?: readonly string[];
+  readonly allowedChats?: readonly string[];
+}
+
+/** 密钥文件里通用 webhook 通道的字段。 */
+export interface WebhookFileConfig {
+  readonly inboundSecret?: string;
+  readonly outboundUrl?: string;
+  readonly allowedSenders?: readonly string[];
+}
+
+/** 密钥文件里的一条通道（装配只关心这些字段，id / enabled 由装配层判）。 */
+export interface ChannelFileEntry {
+  readonly id: string;
+  readonly type: 'feishu' | 'webhook';
+  readonly enabled: boolean;
+  readonly verificationToken?: string;
+  readonly botWebhook?: string;
+  readonly encryptKey?: string;
+  readonly signSecret?: string;
+  readonly inboundSecret?: string;
+  readonly outboundUrl?: string;
+  readonly allowedSenders?: readonly string[];
+  readonly allowedChats?: readonly string[];
+}
+
 /** 逗号分隔列表：去空白、丢空项、去重。 */
 function listOf(value: string | undefined): string[] {
   if (value === undefined) return [];
@@ -64,24 +98,41 @@ function flagOf(env: NodeJS.ProcessEnv, name: string): boolean {
   return value === '1' || value === 'true';
 }
 
+/** 合并一个字符串字段：环境变量非空优先，否则用文件里的（文件值已 trim 过）。 */
+function pick(env: NodeJS.ProcessEnv, name: string, fileValue: string | undefined): string {
+  const fromEnv = envOf(env, name);
+  return fromEnv !== '' ? fromEnv : (fileValue ?? '');
+}
+
+/** 合并白名单：环境变量非空优先，否则整份用文件里的（空数组 = 没配）。 */
+function pickList(env: NodeJS.ProcessEnv, name: string, fileList: readonly string[] | undefined): string[] {
+  const fromEnv = listOf(env[name]);
+  return fromEnv.length > 0 ? fromEnv : [...(fileList ?? [])];
+}
+
 /** 飞书通道的配置装配结论。 */
 type FeishuPlan = { ok: true; config: FeishuConfig } | { ok: false; reason: string };
 
 /**
- * 从环境变量读飞书配置。
+ * 从环境变量（与可选的密钥文件条目）读飞书配置。
  *
  * @param env - 进程环境（测试注入）。
+ * @param file - 密钥文件里这一条（没有就是纯环境变量装配）。
  * @returns 配齐的配置，或「缺哪几项」。
  */
-export function feishuConfigFrom(env: NodeJS.ProcessEnv): FeishuPlan {
-  const verificationToken = envOf(env, 'DSH_PET_FEISHU_VERIFICATION_TOKEN');
-  const botWebhook = envOf(env, 'DSH_PET_FEISHU_BOT_WEBHOOK');
+export function feishuConfigFrom(env: NodeJS.ProcessEnv, file?: FeishuFileConfig): FeishuPlan {
+  const verificationToken = pick(env, 'DSH_PET_FEISHU_VERIFICATION_TOKEN', file?.verificationToken);
+  const botWebhook = pick(env, 'DSH_PET_FEISHU_BOT_WEBHOOK', file?.botWebhook);
+  const encryptKey = pick(env, 'DSH_PET_FEISHU_ENCRYPT_KEY', file?.encryptKey);
+  const signSecret = pick(env, 'DSH_PET_FEISHU_SIGN_SECRET', file?.signSecret);
   const missing: string[] = [];
   if (verificationToken === '') missing.push('DSH_PET_FEISHU_VERIFICATION_TOKEN');
   if (botWebhook === '') missing.push('DSH_PET_FEISHU_BOT_WEBHOOK');
-  if (missing.length > 0) return { ok: false, reason: '缺少 ' + missing.join('、') };
-  const allowedSenders = listOf(env['DSH_PET_FEISHU_ALLOWED_SENDERS']);
-  const allowedChats = listOf(env['DSH_PET_FEISHU_ALLOWED_CHATS']);
+  if (missing.length > 0) {
+    return { ok: false, reason: '缺少 ' + missing.join('、') + '（面板里也能填）' };
+  }
+  const allowedSenders = pickList(env, 'DSH_PET_FEISHU_ALLOWED_SENDERS', file?.allowedSenders);
+  const allowedChats = pickList(env, 'DSH_PET_FEISHU_ALLOWED_CHATS', file?.allowedChats);
   const allowAll = flagOf(env, 'DSH_PET_FEISHU_ALLOW_ALL');
   if (allowedSenders.length === 0 && !allowAll) {
     // 有凭证但没白名单：通道会拒掉所有人。这不算「缺项」，但必须说出来，否则用户以为坏了。
@@ -89,7 +140,7 @@ export function feishuConfigFrom(env: NodeJS.ProcessEnv): FeishuPlan {
       ok: false,
       reason:
         '飞书通道已拿到凭证，但没有白名单：设置 DSH_PET_FEISHU_ALLOWED_SENDERS=' +
-        '<open_id,...>（或 DSH_PET_FEISHU_ALLOW_ALL=1 显式放开）后才对外服务',
+        '<open_id,...>（或 DSH_PET_FEISHU_ALLOW_ALL=1 显式放开，或在面板里填）后才对外服务',
     };
   }
   return {
@@ -97,12 +148,8 @@ export function feishuConfigFrom(env: NodeJS.ProcessEnv): FeishuPlan {
     config: {
       verificationToken,
       botWebhook,
-      ...(envOf(env, 'DSH_PET_FEISHU_ENCRYPT_KEY') === ''
-        ? {}
-        : { encryptKey: envOf(env, 'DSH_PET_FEISHU_ENCRYPT_KEY') }),
-      ...(envOf(env, 'DSH_PET_FEISHU_SIGN_SECRET') === ''
-        ? {}
-        : { signSecret: envOf(env, 'DSH_PET_FEISHU_SIGN_SECRET') }),
+      ...(encryptKey === '' ? {} : { encryptKey }),
+      ...(signSecret === '' ? {} : { signSecret }),
       allowedSenders,
       allowedChats,
       allowAll,
@@ -114,26 +161,29 @@ export function feishuConfigFrom(env: NodeJS.ProcessEnv): FeishuPlan {
 type WebhookPlan = { ok: true; config: WebhookConfig } | { ok: false; reason: string };
 
 /**
- * 从环境变量读通用 webhook 配置。
+ * 从环境变量（与可选的密钥文件条目）读通用 webhook 配置。
  *
  * @param env - 进程环境（测试注入）。
+ * @param file - 密钥文件里这一条（没有就是纯环境变量装配）。
  * @returns 配齐的配置，或「缺哪几项」。
  */
-export function webhookConfigFrom(env: NodeJS.ProcessEnv): WebhookPlan {
-  const inboundSecret = envOf(env, 'DSH_PET_WEBHOOK_INBOUND_SECRET');
-  const outboundUrl = envOf(env, 'DSH_PET_WEBHOOK_OUTBOUND_URL');
+export function webhookConfigFrom(env: NodeJS.ProcessEnv, file?: WebhookFileConfig): WebhookPlan {
+  const inboundSecret = pick(env, 'DSH_PET_WEBHOOK_INBOUND_SECRET', file?.inboundSecret);
+  const outboundUrl = pick(env, 'DSH_PET_WEBHOOK_OUTBOUND_URL', file?.outboundUrl);
   const missing: string[] = [];
   if (inboundSecret === '') missing.push('DSH_PET_WEBHOOK_INBOUND_SECRET');
   if (outboundUrl === '') missing.push('DSH_PET_WEBHOOK_OUTBOUND_URL');
-  if (missing.length > 0) return { ok: false, reason: '缺少 ' + missing.join('、') };
-  const allowedSenders = listOf(env['DSH_PET_WEBHOOK_ALLOWED_SENDERS']);
+  if (missing.length > 0) {
+    return { ok: false, reason: '缺少 ' + missing.join('、') + '（面板里也能填）' };
+  }
+  const allowedSenders = pickList(env, 'DSH_PET_WEBHOOK_ALLOWED_SENDERS', file?.allowedSenders);
   const allowAll = flagOf(env, 'DSH_PET_WEBHOOK_ALLOW_ALL');
   if (allowedSenders.length === 0 && !allowAll) {
     return {
       ok: false,
       reason:
         'webhook 通道已拿到凭证，但没有白名单：设置 DSH_PET_WEBHOOK_ALLOWED_SENDERS=' +
-        '<id,...>（或 DSH_PET_WEBHOOK_ALLOW_ALL=1 显式放开）后才对外服务',
+        '<id,...>（或 DSH_PET_WEBHOOK_ALLOW_ALL=1 显式放开，或在面板里填）后才对外服务',
     };
   }
   return { ok: true, config: { inboundSecret, outboundUrl, allowedSenders, allowAll } };
@@ -143,21 +193,32 @@ export function webhookConfigFrom(env: NodeJS.ProcessEnv): WebhookPlan {
  * 装配这次要注册的通道。
  *
  * 两条通道各自独立：一个缺项不影响另一个起。一个都没配是**正常状态**（P0 的回环通道仍在）。
+ * 密钥文件里 `enabled: false` 的通道不注册（用户主动关的），也不进 `pending`。
  *
  * @param env - 进程环境（测试注入）。
+ * @param stored - 密钥文件里的通道（可选；不传等价于纯环境变量装配）。
  * @returns 可注册的通道与没起起来的通道。
  */
-export function planChannels(env: NodeJS.ProcessEnv): ChannelPlan {
+export function planChannels(env: NodeJS.ProcessEnv, stored?: readonly ChannelFileEntry[]): ChannelPlan {
   const channels: WebhookChannel[] = [];
   const pending: PendingChannel[] = [];
 
-  const feishu = feishuConfigFrom(env);
-  if (feishu.ok) channels.push(createFeishuChannel(feishu.config).channel);
-  else pending.push({ id: FEISHU_CHANNEL_ID, label: '飞书', reason: feishu.reason });
+  const entryOf = (type: 'feishu' | 'webhook'): ChannelFileEntry | undefined =>
+    (stored ?? []).find((one) => one.type === type);
 
-  const webhook = webhookConfigFrom(env);
-  if (webhook.ok) channels.push(createWebhookChannel(webhook.config).channel);
-  else pending.push({ id: WEBHOOK_CHANNEL_ID, label: '通用 webhook', reason: webhook.reason });
+  const feishuEntry = entryOf('feishu');
+  if (feishuEntry === undefined || feishuEntry.enabled) {
+    const feishu = feishuConfigFrom(env, feishuEntry);
+    if (feishu.ok) channels.push(createFeishuChannel(feishu.config).channel);
+    else pending.push({ id: FEISHU_CHANNEL_ID, label: '飞书', reason: feishu.reason });
+  }
+
+  const webhookEntry = entryOf('webhook');
+  if (webhookEntry === undefined || webhookEntry.enabled) {
+    const webhook = webhookConfigFrom(env, webhookEntry);
+    if (webhook.ok) channels.push(createWebhookChannel(webhook.config).channel);
+    else pending.push({ id: WEBHOOK_CHANNEL_ID, label: '通用 webhook', reason: webhook.reason });
+  }
 
   return { channels, pending };
 }

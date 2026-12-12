@@ -583,7 +583,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 | 飞书通道 | `assistant/channels/feishu.ts`：**事件订阅**收消息（Verification Token 常量时间校验、配了 Encrypt Key 就按 AES-256-CBC 解密）、**自定义机器人 webhook** 发消息（可带 `timestamp`/`sign` 签名）；`event_id` 去重、机器人自己的消息不收、非文本忽略、`@_user_N` 占位符去掉 |
 | 通用 webhook 通道 | `assistant/channels/webhook.ts`：`Authorization: Bearer <共享密钥>` + `{conversationId,senderId,text}`，给「没被点名支持」的 IM / 自建中转用 |
 | 审批呈现 | `assistant/channels/approval-commands.ts`：自定义机器人只能发文本，所以审批 = 文本卡片 + 短码命令（`批准 <8位码>` / `拒绝 <8位码>`）；网关先出结果时卡片收尾并回一句「已由本机界面处理」 |
-| 装配与安全 | `assistant/channels/plan.ts` 从环境变量装配（**凭证不落盘**）；白名单空且没 `ALLOW_ALL` → 通道**不注册**、只在 `pending` 里说缺什么；`request-security` 只对 `POST /assistant/webhook/<id>` 豁免进程令牌（IM 不可能带我们的令牌） |
+| 装配与安全 | `assistant/channels/plan.ts` 从环境变量装配（P1 时**凭证不落盘**；7.4.2 B 起改为「环境变量 + 受控密钥文件，环境变量优先」，见 7.1）；白名单空且没 `ALLOW_ALL` → 通道**不注册**、只在 `pending` 里说缺什么；`request-security` 只对 `POST /assistant/webhook/<id>` 豁免进程令牌（IM 不可能带我们的令牌） |
 | HTTP 面 | `POST /assistant/webhook/{channelId}`（挑战原样回；鉴权失败给真实 401/403；未知通道 404）、`GET /assistant/channels` 增 `status`/`pending` |
 | 面板 | 「助理 → 通道」显示每个通道的 webhook 地址、白名单条数、最近事件/错误；「未启用」列出缺哪几个环境变量 |
 | 验证 | 单测 40+ 条（`channels/*.test.ts`、`routes/assistant-webhook.test.ts`、`request-security.test.ts`）；端到端自测加**本机假飞书机器人**：挑战回原文、错 token 403、陌生人 403 且无出站、事件 → 审批文本 → 回「批准 <码>」文件真落盘、回「拒绝 <码>」不落盘、会话映射出现 `assistant:feishu:oc_e2e` |
@@ -601,6 +601,16 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 
 验证：单测 24 条（`plugin-host/runtime.test.ts` 真起子进程验握手/白名单/超时/崩溃/重启；`capabilities.test.ts` 验代理形状与启停注销；`manifest.test.ts` 验 runtime 段校验）；端到端自测 `scripts/dev/plugin-runtime-e2e.mjs` 17 项全绿（装插件 → 启用 → 音色出现在 `/voice/voices` → `/voice/speak` 拿到**子进程**给的 WAV → 禁用后消失 → 重启 → 卸载进回收站）；截图 `--seed-plugin` 拍过插件分区。
 
+**控制面板配置表单（7.4.2 A + B，原「待做」已收口）**
+能力都有、入口没有的那两处补齐：MCP 服务清单与助理通道都能在面板里填，保存即生效。
+
+| 项 | 内容 |
+| --- | --- |
+| A：MCP 服务清单（`60b2898`） | `GET\|PUT /agent/mcp/servers`：GET 回脱敏视图（`env`/`headers` 只给键名），PUT 整份替换 + 校验（复用 `parseMcpConfig` + `main.mcp.allowedRunners`，失败逐条 `issues`、文件坏了要 `overwrite:true`）后**自动重连**；MCP 分区「服务清单」卡（增删改、失败逐行标红、需要覆盖时二次确认）；`--seed-mcp` 截图；单测 9 条 |
+| B：助理通道配置 | `<数据根>/assistant-channels.json` 走受控私密文件（`host/private-file`：0600 / 仅当前 SID + 原子替换；顺手把这段从 `standalone/ai-storage` 抽出来共用）；`GET\|PUT /assistant/channels` + `POST /assistant/channels/reload`；`planChannels(env, file)` 环境变量优先、`enabled:false` 不注册也不 pending；`surface.applyChannels` 热替换（注销旧的再注册新的，回环通道不动）；助理分区「通道配置」卡（密钥留空 = 保持、被 env 覆盖的字段只读、保存失败逐行标红、文件坏了二次确认、密钥只回 `has*`）；`--seed-assistant` 截图；单测 16 条 |
+
+验证：`bash docs/audit/gate.sh` 11 项全绿；独立模式真起服务实测 22 项（无令牌 PUT 被拒 / 保存后 webhook 立刻注册 / 响应不含密钥值 / 文件确有密钥且 ACL 只剩当前用户一条 `(F)`、无继承项与 Everyone / 不合规整份拒绝且文件原样不动 / `reload` 后停用的通道真的注销）。
+
 ## 7.2 没做的 / 待验证
 
 1. **助理 P1 已落地**（见 7.1）：飞书 + 通用 webhook 两条通道、入站鉴权与白名单、短码审批。
@@ -616,7 +626,9 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
    `pet-packs/` 导回」。
    设置页视觉已于本轮验证，见 7.1。
 
-### 7.4.2 待做：面板里的配置表单（MCP 服务清单 + 助理通道）
+### 7.4.2 已做：面板里的配置表单（MCP 服务清单 + 助理通道）
+
+**状态：A、B 均已完成**（落位与验证见 7.1「控制面板配置表单」）。下面保留当初的方案，改代码时当契约读。
 
 **问题**：能力都有，入口没有——MCP 只显示状态、让你手写 `mcp.json` 再点重载；助理通道只从环境变量读，
 面板只列「未启用 / 缺什么」。用户明确要求补表单（「两个都要」）。
@@ -693,8 +705,12 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
   `request-security` 的 `CHANNEL_WEBHOOK_PATH`）：它的凭证在通道自己手里（飞书 Verification Token /
   通用 webhook 的 Bearer），Host 校验也一并放行（隧道会保留公开 Host）。**别顺手把别的路径也豁免掉**——
   `assistant.test.ts` 与 `request-security.test.ts` 都钉着这条边界。
-- **助理的通道凭证只走环境变量**：`DSH_PET_FEISHU_*` / `DSH_PET_WEBHOOK_*`。配齐才注册，缺项写进
-  `GET /assistant/channels` 的 `pending`；白名单空且没 `ALLOW_ALL` 时通道拒所有人的消息（默认拒绝）。
+- **助理通道的凭证有两处来源，环境变量优先**：`DSH_PET_FEISHU_*` / `DSH_PET_WEBHOOK_*` 与
+  `<数据根>/assistant-channels.json`（面板「通道配置」写）。文件走 `host/private-file`（0600 / 仅当前
+  SID，先收紧权限再原子替换；AI 密钥文件也用这一份实现）。`GET /assistant/channels` 的 `config`
+  只回 `has*` 与白名单/地址，**密钥值永不回显**；整份保存不合规就一条不写（逐条 `issues`），文件坏了
+  要显式 `overwrite: true`；同名条目没填的密钥沿用旧值。配齐才注册，缺项写进 `pending`；
+  `enabled: false` 不注册也不进 `pending`。白名单空且没 `ALLOW_ALL` 时通道拒所有人的消息（默认拒绝）。
 - **装了真 IM 通道后 `POST /assistant/inbound` 要显式带 `channelId`**（注册了多个通道就没有默认值了）；
   设置页与自测脚本都已显式传 `loopback`。
 - **助理的多条会话共用一只宠物的对话历史**（执行核的历史键是宠物，不是会话）：假模型/排障时别假设

@@ -71,6 +71,394 @@ async function sendAssistantPing() {
   }, 1200);
 }
 
+/** 通道配置草稿：密钥输入框永远从空开始（服务端只回 has*，值不回显）。 */
+const assistantChannelView = {
+  draft: null,
+  signature: null,
+  dirty: false,
+  issues: {},
+  saving: false,
+  overwrite: false,
+  note: '',
+  noteBad: false,
+};
+
+/** 逗号分隔 → 数组（去空白、丢空项、去重）。 */
+function assistantListOf(text) {
+  const out = [];
+  for (const part of String(text || '').split(',')) {
+    const item = part.trim();
+    if (item !== '' && out.indexOf(item) < 0) out.push(item);
+  }
+  return out;
+}
+
+/** 某个字段被哪个环境变量覆盖（用于把输入框标只读）。 */
+function assistantChannelEnvName(type, field) {
+  const names = {
+    feishu: {
+      verificationToken: 'DSH_PET_FEISHU_VERIFICATION_TOKEN',
+      botWebhook: 'DSH_PET_FEISHU_BOT_WEBHOOK',
+      encryptKey: 'DSH_PET_FEISHU_ENCRYPT_KEY',
+      signSecret: 'DSH_PET_FEISHU_SIGN_SECRET', // secret-scan: ignore —— 这是环境变量名，不是密钥值
+      allowedSenders: 'DSH_PET_FEISHU_ALLOWED_SENDERS',
+      allowedChats: 'DSH_PET_FEISHU_ALLOWED_CHATS',
+    },
+    webhook: {
+      inboundSecret: 'DSH_PET_WEBHOOK_INBOUND_SECRET', // secret-scan: ignore —— 这是环境变量名，不是密钥值
+      outboundUrl: 'DSH_PET_WEBHOOK_OUTBOUND_URL',
+      allowedSenders: 'DSH_PET_WEBHOOK_ALLOWED_SENDERS',
+    },
+  };
+  const block = names[type];
+  return block && block[field] ? block[field] : '';
+}
+
+/** 服务端脱敏视图 → 可编辑草稿。 */
+function assistantChannelDraft(config) {
+  const list = config && Array.isArray(config.channels) ? config.channels : [];
+  return list.map((one) => ({
+    id: String(one.id || ''),
+    type: one.type === 'webhook' ? 'webhook' : 'feishu',
+    enabled: one.enabled !== false,
+    allowedSenders: Array.isArray(one.allowedSenders) ? one.allowedSenders.join(', ') : '',
+    allowedChats: Array.isArray(one.allowedChats) ? one.allowedChats.join(', ') : '',
+    outboundUrl: String(one.outboundUrl || ''),
+    verificationToken: '',
+    botWebhook: '',
+    encryptKey: '',
+    signSecret: '',
+    inboundSecret: '',
+    hasVerificationToken: one.hasVerificationToken === true,
+    hasBotWebhook: one.hasBotWebhook === true,
+    hasEncryptKey: one.hasEncryptKey === true,
+    hasSignSecret: one.hasSignSecret === true,
+    hasInboundSecret: one.hasInboundSecret === true,
+  }));
+}
+
+/** 全部草稿 → 提交体。密钥留空不提交（服务端沿用同名条目里的旧值）。 */
+function assistantChannelBody() {
+  const rows = Array.isArray(assistantChannelView.draft) ? assistantChannelView.draft : [];
+  return {
+    channels: rows.map((row) => {
+      const base = {
+        id: row.id,
+        type: row.type,
+        enabled: row.enabled !== false,
+        allowedSenders: assistantListOf(row.allowedSenders),
+      };
+      if (row.type === 'webhook') {
+        const secret = String(row.inboundSecret || '').trim();
+        const url = String(row.outboundUrl || '').trim();
+        return Object.assign(
+          base,
+          secret === '' ? {} : { inboundSecret: secret },
+          url === '' ? {} : { outboundUrl: url },
+        );
+      }
+      const token = String(row.verificationToken || '').trim();
+      const bot = String(row.botWebhook || '').trim();
+      const encrypt = String(row.encryptKey || '').trim();
+      const sign = String(row.signSecret || '').trim();
+      return Object.assign(
+        base,
+        { allowedChats: assistantListOf(row.allowedChats) },
+        token === '' ? {} : { verificationToken: token },
+        bot === '' ? {} : { botWebhook: bot },
+        encrypt === '' ? {} : { encryptKey: encrypt },
+        sign === '' ? {} : { signSecret: sign },
+      );
+    }),
+  };
+}
+
+/** 改一行草稿（不重画：每次按键重画会把焦点顶掉）。 */
+function setAssistantChannelRow(index, key, value) {
+  if (!Array.isArray(assistantChannelView.draft)) return;
+  const row = assistantChannelView.draft[index];
+  if (!row) return;
+  row[key] = value;
+  assistantChannelView.dirty = true;
+  delete assistantChannelView.issues[index];
+}
+
+/** 加一条通道（每种类型只能一条，id 就用类型名）。 */
+function addAssistantChannel(type) {
+  if (!Array.isArray(assistantChannelView.draft)) assistantChannelView.draft = [];
+  assistantChannelView.draft.push({
+    id: type,
+    type: type,
+    enabled: true,
+    allowedSenders: '',
+    allowedChats: '',
+    outboundUrl: '',
+    verificationToken: '',
+    botWebhook: '',
+    encryptKey: '',
+    signSecret: '',
+    inboundSecret: '',
+    hasVerificationToken: false,
+    hasBotWebhook: false,
+    hasEncryptKey: false,
+    hasSignSecret: false,
+    hasInboundSecret: false,
+  });
+  assistantChannelView.dirty = true;
+  renderAssistant();
+}
+
+/** 删一条通道。 */
+function removeAssistantChannel(index) {
+  if (!Array.isArray(assistantChannelView.draft)) return;
+  assistantChannelView.draft.splice(index, 1);
+  assistantChannelView.dirty = true;
+  assistantChannelView.issues = {};
+  renderAssistant();
+}
+
+/** 保存通道配置（整份替换 + 重新装配）。失败时逐条标红；需要覆盖时给二次确认按钮。 */
+async function saveAssistantChannels(overwrite) {
+  if (assistantChannelView.saving) return;
+  assistantChannelView.saving = true;
+  assistantChannelView.note = '';
+  assistantChannelView.noteBad = false;
+  assistantChannelView.issues = {};
+  renderAssistant();
+  try {
+    const body = assistantChannelBody();
+    const payload = overwrite === true ? Object.assign({}, body, { overwrite: true }) : body;
+    const result = await callApi('PUT', '/assistant/channels', payload);
+    if (result && result.ok === false) {
+      const issues = {};
+      if (Array.isArray(result.issues)) {
+        for (const issue of result.issues) {
+          if (issue && typeof issue.index === 'number') issues[issue.index] = String(issue.message || '');
+        }
+      }
+      assistantChannelView.issues = issues;
+      assistantChannelView.overwrite = result.needOverwrite === true;
+      assistantChannelView.note = String(result.message || '保存失败。');
+      assistantChannelView.noteBad = true;
+      return;
+    }
+    if (result && Array.isArray(result.channels)) {
+      overview = Object.assign({}, overview || {}, { channels: result });
+      assistantChannelView.dirty = false;
+      assistantChannelView.overwrite = false;
+      assistantChannelView.note = '已保存并重新装配通道。';
+      assistantChannelView.noteBad = false;
+    }
+  } catch (error) {
+    assistantChannelView.note = error && error.message ? error.message : String(error);
+    assistantChannelView.noteBad = true;
+  } finally {
+    assistantChannelView.saving = false;
+    renderAssistant();
+  }
+}
+
+/** 重读密钥文件并按「环境变量 + 文件」重新装配（手改了文件时用）。 */
+async function reloadAssistantChannels() {
+  assistantChannelView.note = '';
+  assistantChannelView.noteBad = false;
+  renderAssistant();
+  try {
+    const result = await callApi('POST', '/assistant/channels/reload');
+    if (result && Array.isArray(result.channels)) {
+      overview = Object.assign({}, overview || {}, { channels: result });
+      assistantChannelView.dirty = false;
+      assistantChannelView.note = '已按文件重新装配通道。';
+      assistantChannelView.noteBad = false;
+    }
+  } catch (error) {
+    assistantChannelView.note = error && error.message ? error.message : String(error);
+    assistantChannelView.noteBad = true;
+  }
+  renderAssistant();
+}
+
+/** 一个通道字段（标签 + 控件 + 覆盖/已保存提示）。 */
+function assistantChannelField(row, index, overridden, field, label, options) {
+  const id = 'assistant-ch-' + row.type + '-' + field;
+  const flags = options || {};
+  const isOverridden = overridden.indexOf(field) >= 0;
+  const input = make('input', {
+    id: id,
+    type: flags.password ? 'password' : 'text',
+    value: String(row[field] === undefined || row[field] === null ? '' : row[field]),
+    placeholder: flags.placeholder ? flags.placeholder : '',
+    disabled: isOverridden,
+    oninput: (event) => setAssistantChannelRow(index, field, event.target.value),
+  });
+  const hints = [];
+  if (isOverridden) {
+    hints.push('被环境变量 ' + assistantChannelEnvName(row.type, field) + ' 覆盖（这里只读）');
+  } else if (flags.saved === true) {
+    hints.push('已保存（留空保持）');
+  } else if (flags.hint) {
+    hints.push(flags.hint);
+  }
+  return make('div', { class: 'field' }, [
+    make('label', { for: id, text: label }),
+    input,
+    hints.length > 0 ? make('p', { class: 'fieldHint', text: hints.join(' ') }) : null,
+  ]);
+}
+
+/** 「通道配置」卡：在面板里填凭证与白名单，保存即写受控文件并重新装配。 */
+function assistantChannelConfigCard(config) {
+  const rows = Array.isArray(assistantChannelView.draft) ? assistantChannelView.draft : [];
+  const types = ['feishu', 'webhook'].filter((type) => !rows.some((row) => row.type === type));
+  const overriddenOf = (type) => {
+    const block = config && config.overridden ? config.overridden[type] : null;
+    return Array.isArray(block) ? block : [];
+  };
+  const head = [];
+  if (config && config.problem) {
+    head.push(make('p', {
+      class: 'fieldHint',
+      'data-error': 'true',
+      text: '现有 assistant-channels.json 未生效：' + String(config.problem) + '。保存会整份覆盖它，需要再点一次「确认覆盖并保存」。',
+    }));
+  }
+  if (config === null) {
+    head.push(make('p', { class: 'empty', text: '正在读通道配置…' }));
+  }
+
+  const body = rows.length === 0
+    ? [make('p', { class: 'empty', text: '还没有配置真 IM 通道。选一种类型加一条，填完保存即生效。' })]
+    : rows.map((row, index) => {
+        const overridden = overriddenOf(row.type);
+        const issue = assistantChannelView.issues[index];
+        const fields = [];
+        const enabledId = 'assistant-ch-enabled-' + row.type;
+        const enabled = make('input', { type: 'checkbox', id: enabledId, checked: row.enabled !== false });
+        enabled.addEventListener('change', () => {
+          setAssistantChannelRow(index, 'enabled', enabled.checked);
+        });
+        fields.push(make('label', { class: 'rowCheck', for: enabledId }, [
+          enabled,
+          make('span', { class: 'rowCheckTitle', text: '启用这条通道（停用后不注册，也不报缺配置）' }),
+        ]));
+        if (row.type === 'webhook') {
+          fields.push(assistantChannelField(row, index, overridden, 'inboundSecret', '入站共享密钥（Authorization: Bearer）', {
+            password: true,
+            saved: row.hasInboundSecret,
+            placeholder: row.hasInboundSecret ? '' : '填一个随机串',
+          }));
+          fields.push(assistantChannelField(row, index, overridden, 'outboundUrl', '出站地址（POST 一个 JSON）', {
+            placeholder: 'https://example.test/assistant',
+          }));
+        } else {
+          fields.push(assistantChannelField(row, index, overridden, 'verificationToken', '事件订阅 Verification Token', {
+            password: true,
+            saved: row.hasVerificationToken,
+            placeholder: row.hasVerificationToken ? '' : '飞书后台给的那串',
+          }));
+          fields.push(assistantChannelField(row, index, overridden, 'botWebhook', '自定义机器人 webhook', {
+            password: true,
+            saved: row.hasBotWebhook,
+            placeholder: row.hasBotWebhook ? '' : 'https://open.feishu.cn/open-apis/bot/v2/hook/...',
+          }));
+          fields.push(assistantChannelField(row, index, overridden, 'encryptKey', 'Encrypt Key（可选）', {
+            password: true,
+            saved: row.hasEncryptKey,
+            placeholder: '配了事件加密才填',
+          }));
+          fields.push(assistantChannelField(row, index, overridden, 'signSecret', '机器人签名密钥（可选）', {
+            password: true,
+            saved: row.hasSignSecret,
+            placeholder: '开了签名校验才填',
+          }));
+        }
+        fields.push(assistantChannelField(row, index, overridden, 'allowedSenders', '允许的发送者（逗号分隔）', {
+          placeholder: row.type === 'feishu' ? 'ou_xxx, ou_yyy' : 'alice, bob',
+          hint: '空 = 谁都不理（没配 ALLOW_ALL 时默认拒绝）。',
+        }));
+        if (row.type === 'feishu') {
+          fields.push(assistantChannelField(row, index, overridden, 'allowedChats', '允许的会话（逗号分隔，可选）', {
+            placeholder: 'oc_xxx',
+            hint: '空 = 不限制会话，仍受发送者白名单约束。',
+          }));
+        }
+        if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
+        return make('div', { class: 'rowItem' }, [
+          make('span', { class: 'rowIcon', text: '⇄' }),
+          make('div', { class: 'rowMain' }, [
+            make('span', {
+              class: 'rowTitle',
+              text: (row.type === 'feishu' ? '飞书' : '通用 webhook') + '（' + row.id + '）',
+            }),
+            make('span', {
+              class: 'rowDesc',
+              text: overridden.length > 0
+                ? '有 ' + String(overridden.length) + ' 个字段被环境变量覆盖（只读）'
+                : (row.enabled !== false ? '配齐后保存即注册' : '已停用'),
+            }),
+          ].concat(fields)),
+          make('span', { class: 'rowActions' }, [
+            make('button', { class: 'btn ghost', type: 'button', text: '删除', onclick: () => removeAssistantChannel(index) }),
+          ]),
+        ]);
+      });
+
+  const addRow = [];
+  if (types.length > 0) {
+    const select = make('select', { id: 'assistant-channel-new' });
+    for (const type of types) {
+      select.append(make('option', { value: type, text: type === 'feishu' ? '飞书' : '通用 webhook' }));
+    }
+    addRow.push(select, make('button', {
+      class: 'btn ghost',
+      type: 'button',
+      text: '添加通道',
+      onclick: () => addAssistantChannel(select.value),
+    }));
+  }
+
+  const actions = [
+    make('button', {
+      class: 'btn primary',
+      type: 'button',
+      text: assistantChannelView.saving ? '正在保存…' : '保存通道配置',
+      disabled: assistantChannelView.saving || config === null,
+      onclick: () => void saveAssistantChannels(false),
+    }),
+    make('button', {
+      class: 'btn ghost',
+      type: 'button',
+      text: '重读文件并重建',
+      disabled: assistantChannelView.saving,
+      onclick: () => void reloadAssistantChannels(),
+    }),
+    assistantChannelView.overwrite
+      ? make('button', {
+          class: 'btn',
+          type: 'button',
+          text: '确认覆盖并保存',
+          disabled: assistantChannelView.saving,
+          onclick: () => void saveAssistantChannels(true),
+        })
+      : null,
+    make('span', {
+      class: 'status',
+      'data-error': assistantChannelView.noteBad ? 'true' : 'false',
+      text: assistantChannelView.note,
+    }),
+  ];
+
+  return cardWith(
+    '通道配置',
+    '凭证与白名单存到 <数据根>/assistant-channels.json（0600 / 仅当前用户）。环境变量优先：被覆盖的字段在下面是只读的；密钥只回「有没有」，值不回显。',
+    [].concat(
+      head,
+      [make('div', { class: 'rowList' }, body)],
+      [make('div', { class: 'testRow' }, addRow.concat(actions))],
+    ),
+  );
+}
+
 /** 助理分区：通道 / 会话映射 / 出站队列 / 待确认。 */
 function renderAssistant() {
   const host = byId('assistant-cards');
@@ -83,6 +471,18 @@ function renderAssistant() {
   const pending = cards.filter((card) => card && card.verdict === 'pending');
 
   const pendingChannels = overview.channels && Array.isArray(overview.channels.pending) ? overview.channels.pending : [];
+  const channelConfig = overview.channels && overview.channels.config ? overview.channels.config : null;
+
+  // 通道配置草稿：数据到齐 / 保存成功后按服务端脱敏视图重建；用户正在编辑时不覆盖。
+  if (channelConfig !== null) {
+    const signature = JSON.stringify(channelConfig);
+    if (!assistantChannelView.dirty && assistantChannelView.signature !== signature) {
+      assistantChannelView.draft = assistantChannelDraft(channelConfig);
+      assistantChannelView.signature = signature;
+      assistantChannelView.issues = {};
+      assistantChannelView.overwrite = false;
+    }
+  }
 
   // 通道：每个通道一行，说清能不能回传审批、是不是 webhook 入站（真 IM 要把地址填进它后台）。
   const channelRows = channels.length === 0
@@ -162,7 +562,7 @@ function renderAssistant() {
   const channelCards = [
     cardWith(
       '通道',
-      '回环通道只在本机（不出网）。真 IM 通道的凭证只从环境变量读、不落盘：配齐才出现在这里，缺什么见下面的「未启用」。',
+      '回环通道只在本机（不出网）。真 IM 通道的凭证来自环境变量或下面的「通道配置」文件（环境变量优先）：配齐才出现在这里，缺什么见「未启用」。',
       [make('div', { class: 'rowList' }, channelRows)],
     ),
   ];
@@ -170,11 +570,12 @@ function renderAssistant() {
     channelCards.push(
       cardWith(
         '未启用',
-        '这些通道已经认到了配置，但还差东西——按说明补环境变量后重启独立模式即可生效。',
+        '这些通道已经认到了配置，但还差东西——在下面的「通道配置」里补齐（或补环境变量）后点保存即可生效。',
         [make('div', { class: 'rowList' }, pendingRows)],
       ),
     );
   }
+  channelCards.push(assistantChannelConfigCard(channelConfig));
   mount(host, [
     ...channelCards,
     cardWith('会话映射', '外部会话 → 内部会话 id；重启也从 assistant-sessions.json 接着用。', [

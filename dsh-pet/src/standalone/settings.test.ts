@@ -451,6 +451,36 @@ test('MCP 服务清单表单：保存走新端点、密钥不回显、失败逐�
   assert.match(saveFn, /overwrite: true/, '需要覆盖时要显式带 overwrite');
 });
 
+test('助理通道配置：写受控密钥文件、密钥不回显、被 env 覆盖的字段只读（7.4.2 B）', () => {
+  assert.match(settingsScript, /function assistantChannelConfigCard/, '「通道配置」卡在脚本里渲染');
+  assert.equal(settingsScript.includes("'/assistant/channels'"), true, '保存走 PUT /assistant/channels');
+  assert.equal(settingsScript.includes("'/assistant/channels/reload'"), true, '重读走 reload 端点');
+  assert.match(settingsScript, /function saveAssistantChannels/, '保存动作独立成函数');
+  assert.match(settingsScript, /function reloadAssistantChannels/, '重读动作独立成函数');
+  assert.match(settingsScript, /确认覆盖并保存/, '现有文件解析失败时要二次确认');
+  assert.match(settingsScript, /hasVerificationToken/, '服务端只回 has* 布尔值');
+  assert.match(settingsScript, /覆盖（这里只读）/, '被环境变量覆盖的字段在界面上说明只读');
+  assert.match(settingsScript, /disabled: isOverridden/, '被覆盖的输入框真的禁用');
+
+  // 草稿只从脱敏字段生成：任何地方都不能把文件里的密钥值读进表单。
+  const draftFn = settingsScript.slice(
+    settingsScript.indexOf('function assistantChannelDraft'),
+    settingsScript.indexOf('function assistantChannelBody'),
+  );
+  assert.doesNotMatch(
+    draftFn,
+    /one\.(?:verificationToken|botWebhook|encryptKey|signSecret|inboundSecret)\b/,
+    '密钥值不回显',
+  );
+  // 提交体里空密钥不出现（服务端据此沿用旧值），填了才带上。
+  const bodyFn = settingsScript.slice(
+    settingsScript.indexOf('function assistantChannelBody'),
+    settingsScript.indexOf('function setAssistantChannelRow'),
+  );
+  assert.match(bodyFn, /secret === '' \? \{\} : \{ inboundSecret: secret \}/, '留空 = 保持');
+  assert.match(bodyFn, /token === '' \? \{\} : \{ verificationToken: token \}/, '留空 = 保持');
+});
+
 test('启动卡：读 /app/autostart 并给开关（写系统启动项前先亮出命令）', () => {
   assert.match(settingsPage, /id="autostart-card"/);
   assert.match(settingsScript, /function renderAutostart/);

@@ -115,6 +115,8 @@ export interface PetRouteDeps {
   readonly mcp: McpManager;
   /** 助理（远程通道）：入站投递、出站读取与通道侧审批回应都走它。 */
   readonly assistant: AssistantSurface;
+  /** 助理通道密钥文件（面板表单）：读脱敏视图、整份写入、按「环境变量 + 文件」装配。 */
+  readonly assistantChannels: import('../assistant/channel-config.ts').ChannelConfigService;
   /** 独立模式的开机自启（P3）：`GET|POST /app/autostart`。 */
   readonly autostart: import('../autostart.ts').AutostartService;
   /** 插件包存储（P4）：`/plugins*` 与 MCP 管理器共用这一份。 */

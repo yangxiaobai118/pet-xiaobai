@@ -803,60 +803,86 @@ paths:
     get:
       tags: [Assistant]
       operationId: listAssistantChannels
-      summary: 列出助理通道（含没起起来的）
+      summary: 列出助理通道（含没起起来的）与通道配置的脱敏视图
       description: |
         当前注册的通道与能力声明，外加 `pending`——**配了一半**的真 IM 通道（缺凭证 / 缺白名单）。
 
-        P1 起真 IM 通道的凭证只从环境变量读（不落盘、不进任何响应）：配齐才注册，缺什么就写进
-        `pending[].reason`，让面板如实说明「为什么没有飞书」，而不是让它凭空消失。
+        真 IM 通道的凭证来自「环境变量 + `<数据根>/assistant-channels.json`」，**环境变量优先**：
+        配齐才注册，缺什么就写进 `pending[].reason`，让面板如实说明「为什么没有飞书」。
         `status` 只回不含密钥的字段（白名单条数、最近事件时刻、最近一次错误）。
+
+        `config` 是面板「通道配置」的数据源：密钥只回 `has*` 布尔值（值永不回显），
+        被环境变量覆盖的字段列在 `overridden` 里（面板据此把输入框设成只读）。
       responses:
         "200":
-          description: 通道清单（注册顺序）与没起起来的通道。
+          description: 通道清单（注册顺序）、没起起来的通道与脱敏的通道配置。
           content:
             application/json:
               schema:
-                type: object
-                required: [ok, channels, pending]
-                properties:
-                  ok:
-                    const: true
-                  channels:
-                    type: array
-                    items:
-                      type: object
-                      required: [id, label, approvals, webhook, status]
-                      properties:
-                        id:
-                          type: string
-                          description: 通道 id（`loopback` / `feishu` / `webhook`）。
-                        label:
-                          type: string
-                        approvals:
-                          type: boolean
-                          description: 能否把审批卡片送出去并把裁决送回来。
-                        webhook:
-                          type: boolean
-                          description: 是否有 IM webhook 入站（有则 `/assistant/webhook/{id}` 可用）。
-                        status:
-                          type: object
-                          additionalProperties:
-                            type: [string, number, boolean]
-                          description: 通道自己的状态（白名单条数、最近事件时刻、最近错误等；不含密钥）。
-                  pending:
-                    type: array
-                    description: 没起起来的通道（缺项说明）。
-                    items:
-                      type: object
-                      required: [id, label, reason]
-                      properties:
-                        id:
-                          type: string
-                        label:
-                          type: string
-                        reason:
-                          type: string
-                          description: 给人看的缺项说明（环境变量名，不含密钥内容）。
+                $ref: "#/components/schemas/AssistantChannelsResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+    put:
+      tags: [Assistant]
+      operationId: putAssistantChannels
+      summary: 整份替换助理通道的密钥文件并重新装配
+      description: |
+        面板「保存通道配置」：先整份校验、再写 `<数据根>/assistant-channels.json`、最后按
+        「环境变量 + 文件」重新装配（注销上一批 IM 通道再注册新的，回环通道不动）；回执与
+        `GET /assistant/channels` 是同一份快照。
+
+        三条硬约定：
+
+        - **密钥不回显**：响应里的 `config` 只带 `has*`，提交过的密钥值不会回来；
+        - **整份拒绝**：任何一条不合规都不写文件，回 `200` + `{ "ok": false, "reason": "bad-request",
+          "issues": [...] }`（`index` 与请求体下标对齐），也不重新装配；
+        - **同名留空 = 保持**：`verificationToken` 等密钥字段不填就沿用同名旧条目的值。
+
+        `enabled: false` 的通道不注册，也不进 `pending`（那是用户主动关的，不是缺配置）。
+        现有文件解析失败时默认拒绝覆盖（`needOverwrite: true`）；确认覆盖要在请求体里带 `overwrite: true`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantChannelsRequest"
+      responses:
+        "200":
+          description: |
+            保存并重新装配后的快照（与 `GET /assistant/channels` 同形）；校验失败时是 `FailureResponse`，
+            带逐条 `issues[]`，需要二次确认覆盖时另带 `needOverwrite: true`。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/AssistantChannelsResponse"
+                  - $ref: "#/components/schemas/FailureResponse"
+        "400":
+          description: "请求体不是合法 JSON（`reason: invalid-json`）。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/assistant/channels/reload:
+    post:
+      tags: [Assistant]
+      operationId: reloadAssistantChannels
+      summary: 重读通道密钥文件并重新装配
+      description: |
+        手改过 `<数据根>/assistant-channels.json` 后不用重启：按「环境变量 + 文件」重新装配通道
+        （注销上一批 IM 通道再注册新的，回环通道不动），回与 `GET /assistant/channels` 同一份快照。
+        文件现在读不出来时按空清单装配，`config.problem` 会说清原因。
+      responses:
+        "200":
+          description: 重新装配后的快照（与 `GET /assistant/channels` 同形）。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantChannelsResponse"
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 
@@ -5939,6 +5965,188 @@ components:
         overwrite:
           type: boolean
           description: 现有 `mcp.json` 解析失败时，必须显式带 `true` 才允许整份覆盖。
+
+    AssistantChannelStatus:
+      type: object
+      required: [id, label, approvals, webhook, status]
+      properties:
+        id:
+          type: string
+          description: 通道 id（`loopback` / `feishu` / `webhook`）。
+        label:
+          type: string
+        approvals:
+          type: boolean
+          description: 能否把审批卡片送出去并把裁决送回来。
+        webhook:
+          type: boolean
+          description: 是否有 IM webhook 入站（有则 `/assistant/webhook/{id}` 可用）。
+        status:
+          type: object
+          additionalProperties:
+            type: [string, number, boolean]
+          description: 通道自己的状态（白名单条数、最近事件时刻、最近错误等；不含密钥）。
+
+    AssistantPendingChannel:
+      type: object
+      required: [id, label, reason]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        reason:
+          type: string
+          description: 给人看的缺项说明（环境变量名，或「面板里也能填」；不含密钥内容）。
+
+    AssistantChannelView:
+      type: object
+      description: 文件里一条通道的脱敏视图：密钥只回 `has*` 布尔值，值永不回显。
+      required:
+        [
+          id,
+          type,
+          enabled,
+          allowedSenders,
+          hasVerificationToken,
+          hasBotWebhook,
+          hasEncryptKey,
+          hasSignSecret,
+          hasInboundSecret,
+        ]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [feishu, webhook]
+        enabled:
+          type: boolean
+          description: "`false` = 用户主动停用：不注册，也不进 `pending`。"
+        allowedSenders:
+          type: array
+          items:
+            type: string
+        allowedChats:
+          type: array
+          items:
+            type: string
+          description: 只有飞书通道有。
+        outboundUrl:
+          type: string
+          description: 只有通用 webhook 有；不是密钥（面板要能看见它）。
+        hasVerificationToken:
+          type: boolean
+        hasBotWebhook:
+          type: boolean
+        hasEncryptKey:
+          type: boolean
+        hasSignSecret:
+          type: boolean
+        hasInboundSecret:
+          type: boolean
+
+    AssistantChannelsConfig:
+      type: object
+      required: [file, channels, overridden]
+      properties:
+        file:
+          type: string
+          description: "`assistant-channels.json` 的绝对路径。"
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantChannelView"
+        overridden:
+          type: object
+          required: [feishu, webhook]
+          description: 被环境变量覆盖（因此面板只读）的字段名，按通道类型分组。
+          properties:
+            feishu:
+              type: array
+              items:
+                type: string
+            webhook:
+              type: array
+              items:
+                type: string
+        problem:
+          type: string
+          description: 非空表示文件现在读不出来（不是合法 JSON / 清单不合规）；此时 `channels` 为空。
+
+    AssistantChannelsResponse:
+      type: object
+      required: [ok, channels, pending, config]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantChannelStatus"
+        pending:
+          type: array
+          description: 没起起来的通道（缺项说明）。
+          items:
+            $ref: "#/components/schemas/AssistantPendingChannel"
+        config:
+          $ref: "#/components/schemas/AssistantChannelsConfig"
+
+    AssistantChannelInput:
+      type: object
+      required: [id, type]
+      properties:
+        id:
+          type: string
+          description: 只允许小写字母、数字、`_` 与 `-`（1–32 位），不许重复，也不能是保留 id `loopback`。
+        type:
+          type: string
+          enum: [feishu, webhook]
+          description: 每种类型只能有一条（装配是一类一条）。
+        enabled:
+          type: boolean
+          default: true
+        verificationToken:
+          type: string
+          description: 飞书必填（配齐才注册）；不填则沿用同名旧条目的值。
+        botWebhook:
+          type: string
+          description: 飞书必填（http/https）；不填则沿用同名旧条目的值。
+        encryptKey:
+          type: string
+          description: 飞书可选；配了事件加密才填。
+        signSecret:
+          type: string
+          description: 飞书可选；开了机器人签名校验才填。
+        inboundSecret:
+          type: string
+          description: "通用 webhook 必填（`Authorization: Bearer` 的共享密钥）；不填则沿用同名旧条目的值。"
+        outboundUrl:
+          type: string
+          description: 通用 webhook 必填（http/https）；不填则沿用同名旧条目的值。
+        allowedSenders:
+          type: array
+          items:
+            type: string
+          description: 白名单；空且没开 `*_ALLOW_ALL` 时通道拒所有人（装配会把它写进 `pending`）。
+        allowedChats:
+          type: array
+          items:
+            type: string
+          description: 飞书可选；空 = 不限制会话，仍受发送者白名单约束。
+
+    AssistantChannelsRequest:
+      type: object
+      required: [channels]
+      properties:
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantChannelInput"
+        overwrite:
+          type: boolean
+          description: 现有 `assistant-channels.json` 解析失败时，必须显式带 `true` 才允许整份覆盖。
 
     ErrorResponse:
       type: object

@@ -125,3 +125,59 @@ describe('planChannels', () => {
     );
   });
 });
+
+describe('密钥文件 × 环境变量：环境变量优先', () => {
+  /** 文件里配齐的飞书通道。 */
+  const FEISHU_FILE = {
+    id: 'feishu',
+    type: 'feishu' as const,
+    enabled: true,
+    verificationToken: 'file-token',
+    botWebhook: 'https://file.test/hook',
+    allowedSenders: ['file_sender'],
+    allowedChats: ['file_chat'],
+  };
+
+  test('文件值足够时装配成功；环境变量非空覆盖同名字段', () => {
+    const fileOnly = feishuConfigFrom({}, FEISHU_FILE);
+    assert.equal(fileOnly.ok, true);
+    if (fileOnly.ok) {
+      assert.equal(fileOnly.config.verificationToken, 'file-token');
+      assert.deepEqual(fileOnly.config.allowedSenders, ['file_sender']);
+      assert.deepEqual(fileOnly.config.allowedChats, ['file_chat']);
+    }
+    const overridden = feishuConfigFrom(
+      {
+        DSH_PET_FEISHU_VERIFICATION_TOKEN: 'env-token',
+        DSH_PET_FEISHU_ALLOWED_SENDERS: 'env_sender, env_sender2',
+      },
+      FEISHU_FILE,
+    );
+    assert.equal(overridden.ok, true);
+    if (overridden.ok) {
+      assert.equal(overridden.config.verificationToken, 'env-token', '环境变量优先');
+      assert.deepEqual(overridden.config.allowedSenders, ['env_sender', 'env_sender2'], '白名单整份用环境变量');
+      assert.equal(overridden.config.botWebhook, 'https://file.test/hook', '没被覆盖的仍用文件值');
+    }
+  });
+
+  test('文件缺字段时 pending 说清缺什么；停用的通道不注册也不 pending', () => {
+    const partial = { ...FEISHU_FILE, botWebhook: undefined };
+    const plan = planChannels({}, [partial]);
+    assert.deepEqual(plan.channels, []);
+    assert.match(plan.pending[0]?.reason ?? '', /DSH_PET_FEISHU_BOT_WEBHOOK/);
+
+    // 停用的通道不注册、也不进 pending；另一种没配的照旧在 pending 里说清缺什么。
+    const disabled = planChannels({}, [{ ...FEISHU_FILE, enabled: false }]);
+    assert.deepEqual(disabled.channels, []);
+    assert.deepEqual(
+      disabled.pending.map((item) => item.id),
+      ['webhook'],
+    );
+  });
+
+  test('文件里没配时保持纯环境变量口径', () => {
+    const plan = planChannels({}, []);
+    assert.equal(plan.pending.length, 2, '两种通道都缺配置');
+  });
+});

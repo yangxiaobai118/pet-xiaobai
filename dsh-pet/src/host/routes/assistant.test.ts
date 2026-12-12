@@ -8,11 +8,12 @@
  */
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import { createApprovalGate } from '../agent/approval-gate.ts';
+import { createChannelConfig, type ChannelConfigService } from '../assistant/channel-config.ts';
 import { createAssistantSurface, type AssistantSurface } from '../assistant/surface.ts';
 import { handleAssistantRoutes } from './assistant.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
@@ -33,6 +34,7 @@ async function until(check: () => boolean, label: string, ms = 2_000): Promise<v
 
 let dir = '';
 let surface: AssistantSurface | undefined;
+let channelConfig: ChannelConfigService;
 let gate: ReturnType<typeof createApprovalGate>;
 
 /** 最近一次执行核收到的正文（假执行核回它）。 */
@@ -41,6 +43,7 @@ let lastText = '';
 beforeEach(() => {
   lastText = '';
   dir = mkdtempSync(join(tmpdir(), 'assistant-routes-'));
+  channelConfig = createChannelConfig({ file: join(dir, 'assistant-channels.json'), env: {} });
   let n = 0;
   gate = createApprovalGate({ timeoutMs: 5_000, newId: () => 'req-' + ++n });
   surface = createAssistantSurface({
@@ -70,7 +73,7 @@ afterEach(async () => {
  * 查询串留在 `url` 里），否则「带参」的用例测不到同一件事。
  */
 async function call(restWithQuery: string, method = 'GET', body?: string) {
-  const deps = { assistant: surface as AssistantSurface } as unknown as PetRouteDeps;
+  const deps = { assistant: surface as AssistantSurface, assistantChannels: channelConfig } as unknown as PetRouteDeps;
   const url = new URL('http://127.0.0.1/pet-xiaobai/' + restWithQuery);
   const rest = decodeURIComponent(url.pathname.slice('/pet-xiaobai/'.length));
   return handleAssistantRoutes(deps, {
@@ -118,6 +121,88 @@ describe('GET /assistant/channels 与 /assistant/sessions', () => {
       assert.equal((result as { status: number }).status, 405, rest);
       assert.equal(objOf(result).reason, 'method-not-allowed');
     }
+  });
+});
+
+describe('/assistant/channels —— 通道配置（面板表单）', () => {
+  const FEISHU = {
+    id: 'feishu',
+    type: 'feishu',
+    enabled: true,
+    verificationToken: 'vt-secret',
+    botWebhook: 'https://open.feishu.cn/open-apis/bot/v2/hook/secret',
+    allowedSenders: ['ou_a'],
+  };
+  const WEBHOOK = {
+    id: 'webhook',
+    type: 'webhook',
+    enabled: true,
+    inboundSecret: 'in-secret',
+    outboundUrl: 'https://example.test/assistant',
+    allowedSenders: ['alice'],
+  };
+
+  test('GET 带脱敏 config；PUT 写文件并重新装配；密钥值不回显', async () => {
+    const first = objOf(await call('assistant/channels'));
+    assert.equal(first.config !== undefined, true, 'GET 带配置视图');
+    assert.deepEqual((first.config as { channels: unknown[] }).channels, []);
+
+    const saved = objOf(await call('assistant/channels', 'PUT', JSON.stringify({ channels: [FEISHU, WEBHOOK] })));
+    assert.equal(saved.ok, true);
+    assert.deepEqual(
+      (saved.channels as Array<{ id: string }>).map((channel) => channel.id),
+      ['loopback', 'feishu', 'webhook'],
+      '保存后立刻重新装配',
+    );
+    const config = saved.config as { channels: Array<Record<string, unknown>> };
+    assert.deepEqual(
+      config.channels.map((one) => one.id),
+      ['feishu', 'webhook'],
+    );
+    assert.equal(config.channels[0]?.hasVerificationToken, true);
+    assert.equal(config.channels[1]?.hasInboundSecret, true);
+    const text = JSON.stringify(saved);
+    for (const secret of ['vt-secret', 'in-secret', 'hook/secret']) {
+      assert.equal(text.includes(secret), false, '密钥值不回显：' + secret);
+    }
+    assert.equal((surface as AssistantSurface).channels.get('webhook')?.id, 'webhook');
+  });
+
+  test('不合规整份拒绝：200 + bad-request + 逐条 issues，不写文件', async () => {
+    const body = objOf(
+      await call(
+        'assistant/channels',
+        'PUT',
+        JSON.stringify({ channels: [{ id: 'Bad Id', type: 'feishu', allowedSenders: ['a'] }] }),
+      ),
+    );
+    assert.equal(body.ok, false);
+    assert.equal(body.reason, 'bad-request');
+    assert.equal((body.issues as unknown[]).length, 1);
+    assert.equal(existsSync(join(dir, 'assistant-channels.json')), false);
+  });
+
+  test('现有文件坏了要显式覆盖；坏 JSON 400；POST 405', async () => {
+    writeFileSync(join(dir, 'assistant-channels.json'), '{oops', 'utf8');
+    const refused = objOf(await call('assistant/channels', 'PUT', JSON.stringify({ channels: [WEBHOOK] })));
+    assert.equal(refused.ok, false);
+    assert.equal(refused.needOverwrite, true);
+    const covered = objOf(
+      await call('assistant/channels', 'PUT', JSON.stringify({ channels: [WEBHOOK], overwrite: true })),
+    );
+    assert.equal(covered.ok, true);
+
+    assert.equal(((await call('assistant/channels', 'PUT', '{oops')) as { status: number }).status, 400);
+    assert.equal(((await call('assistant/channels', 'POST')) as { status: number }).status, 405);
+  });
+
+  test('POST /assistant/channels/reload 按文件重新装配', async () => {
+    assert.equal(channelConfig.save({ channels: [WEBHOOK] }).ok, true);
+    assert.equal((surface as AssistantSurface).channels.get('webhook'), undefined, '还没重建');
+    const body = objOf(await call('assistant/channels/reload', 'POST'));
+    assert.equal(body.ok, true);
+    assert.equal((surface as AssistantSurface).channels.get('webhook')?.id, 'webhook');
+    assert.equal(((await call('assistant/channels/reload', 'GET')) as { status: number }).status, 405);
   });
 });
 

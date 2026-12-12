@@ -64,6 +64,32 @@ function lowerHeaders(
   return out;
 }
 
+/** `GET|PUT /assistant/channels` 的公共应答：状态 + pending + 脱敏的密钥文件视图。 */
+function channelsPayload(deps: PetRouteDeps): {
+  channels: Array<{
+    id: string;
+    label: string;
+    approvals: boolean;
+    webhook: boolean;
+    status: Record<string, unknown>;
+  }>;
+  pending: ReturnType<PetRouteDeps['assistant']['pending']>;
+  config: ReturnType<PetRouteDeps['assistantChannels']['view']>;
+} {
+  return {
+    channels: deps.assistant.channels.list().map((channel) => ({
+      id: channel.id,
+      label: channel.label,
+      approvals: channel.capabilities.approvals,
+      // 真 IM 通道的 webhook 入站路径：面板把它当「去 IM 后台填这个地址」的原文。
+      webhook: channel.describe?.().webhook === true,
+      status: channel.describe?.() ?? {},
+    })),
+    pending: deps.assistant.pending(),
+    config: deps.assistantChannels.view(),
+  };
+}
+
 /** 助理领域：未命中返回 undefined，命中返回应答。 */
 export async function handleAssistantRoutes(deps: PetRouteDeps, input: RouteInput): Promise<RouteResult | undefined> {
   const { body, method, rest, url } = input;
@@ -71,20 +97,38 @@ export async function handleAssistantRoutes(deps: PetRouteDeps, input: RouteInpu
 
   // 通道清单：本机想知道「有哪些通道、支不支持审批卡片、有没有起来」。
   // `pending` 是配了一半的真 IM 通道（缺凭证/缺白名单）：列出来说明缺什么，比让它凭空消失强。
+  // `config` 是面板表单的数据源（密钥只回 has*；被环境变量覆盖的字段单独标出）。
   if (rest === 'assistant/channels') {
-    if (method !== 'GET') return methodNotAllowed();
-    return okResult({
-      ok: true,
-      channels: assistant.channels.list().map((channel) => ({
-        id: channel.id,
-        label: channel.label,
-        approvals: channel.capabilities.approvals,
-        // 真 IM 通道的 webhook 入站路径：面板把它当「去 IM 后台填这个地址」的原文。
-        webhook: channel.describe?.().webhook === true,
-        status: channel.describe?.() ?? {},
-      })),
-      pending: assistant.pending(),
-    });
+    if (method === 'GET') return okResult({ ok: true, ...channelsPayload(deps) });
+    // 面板「通道配置」保存：整份替换密钥文件 + 白名单重建 + 重新装配（不合规整份拒绝）。
+    if (method !== 'PUT') return methodNotAllowed();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body ?? 'null');
+    } catch {
+      return invalidJson('请求体必须是 JSON');
+    }
+    const overwrite =
+      parsed !== null &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      (parsed as { overwrite?: unknown }).overwrite === true;
+    const saved = deps.assistantChannels.save(parsed, { overwrite });
+    if (!saved.ok) {
+      return failResult('bad-request', saved.message, {
+        issues: saved.issues,
+        ...(saved.needOverwrite === true ? { needOverwrite: true } : {}),
+      });
+    }
+    deps.assistant.applyChannels(deps.assistantChannels.plan());
+    return okResult({ ok: true, ...channelsPayload(deps) });
+  }
+
+  // 重读密钥文件并按「环境变量 + 文件」重新装配（手改了文件时不用重启）。
+  if (rest === 'assistant/channels/reload') {
+    if (method !== 'POST') return methodNotAllowed();
+    deps.assistant.applyChannels(deps.assistantChannels.plan());
+    return okResult({ ok: true, ...channelsPayload(deps) });
   }
 
   // 会话映射清单：外部会话 ↔ 内部会话 id / 宠物 / 最近一轮。

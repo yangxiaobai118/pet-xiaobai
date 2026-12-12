@@ -65,6 +65,18 @@ export interface AssistantSurface {
   /** 没起起来的通道（缺项说明）。 */
   pending(): readonly PendingChannel[];
   /**
+   * 用一份新的装配结论换掉真 IM 通道（面板保存 / 重读密钥文件后调用）。
+   *
+   * 先注销上一批真 IM 通道再注册新的：注销会让 `webhook` 路由立刻返回 404，
+   * 所以「保存 → 重建」之间不会留下还能收消息的幽灵通道。回环通道不受影响。
+   *
+   * @param plan - `planChannels(env, 文件)` 的结论。
+   */
+  applyChannels(plan: {
+    readonly channels: readonly AssistantChannel[];
+    readonly pending: readonly PendingChannel[];
+  }): void;
+  /**
    * 处理一条来自 IM 的 webhook 请求。
    *
    * 鉴权与解析在通道内部完成；这里只把解析出来的消息送进与本机入站**同一个入口**
@@ -127,14 +139,31 @@ export function createAssistantSurface(deps: AssistantSurfaceDeps): AssistantSur
     ...(deps.limits ?? {}),
   });
   // 真 IM 通道先注册再 start：`start` 只给「主动拉」的通道挂钩子（webhook 由路由推进来）。
-  const extraUnregisters = (deps.extraChannels ?? []).map((channel) => channels.register(channel));
-  const stopInbound = bridge.start();
+  // 热重载（面板保存通道配置）时整批换掉：先注销旧的，再注册新的。
+  let extraUnregisters: Array<() => void> = [];
+  let pending: readonly PendingChannel[] = deps.pendingChannels ?? [];
+  let stopInbound: () => void = () => undefined;
+  const applyChannels = (plan: {
+    readonly channels: readonly AssistantChannel[];
+    readonly pending: readonly PendingChannel[];
+  }): void => {
+    for (const off of extraUnregisters) off();
+    extraUnregisters = plan.channels.map((channel) => channels.register(channel));
+    pending = plan.pending;
+    stopInbound();
+    stopInbound = bridge.start();
+  };
+  applyChannels({
+    channels: deps.extraChannels ?? [],
+    pending: deps.pendingChannels ?? [],
+  });
 
   return {
     channels,
     pending(): readonly PendingChannel[] {
-      return deps.pendingChannels ?? [];
+      return pending;
     },
+    applyChannels,
     async webhook(
       channelId: string,
       payload: unknown,

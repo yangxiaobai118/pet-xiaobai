@@ -16,6 +16,7 @@
  *   node scripts/dev/settings-shot.mjs --tab pets --seed-pack --entry weather-pack --click 导入  # 连点一次再拍
  *   node scripts/dev/settings-shot.mjs --tab plugins --seed-plugin  # 装一个代码插件并启用（看运行时状态）
  *   node scripts/dev/settings-shot.mjs --tab mcp --seed-mcp  # 预置 mcp.json 两台服务（看服务清单表单）
+ *   node scripts/dev/settings-shot.mjs --tab assistant --seed-assistant  # 预置通道密钥文件（看通道配置表单）
  *
  * 退出码：0 = 拍到图；非 0 = 起不来/拍失败（错误会打印独立模式的日志尾巴）。
  * @module pet-xiaobai/scripts/dev/settings-shot
@@ -38,6 +39,7 @@ function parseArgs(argv) {
     seedPack: false,
     seedPlugin: false,
     seedMcp: false,
+    seedAssistant: false,
     entry: '',
     click: '',
   };
@@ -58,6 +60,8 @@ function parseArgs(argv) {
       options.seedPlugin = true;
     } else if (key === '--seed-mcp') {
       options.seedMcp = true;
+    } else if (key === '--seed-assistant') {
+      options.seedAssistant = true;
     } else if (key === '--entry' && value !== undefined) {
       options.entry = value;
       i += 1;
@@ -155,6 +159,40 @@ if (options.seedMcp) {
             type: 'http',
             url: 'https://example.test/mcp',
             headers: { authorization: 'Bearer not-a-real-secret' },
+          },
+        ],
+      },
+      null,
+      2,
+    ) + '\n',
+    'utf8',
+  );
+}
+
+if (options.seedAssistant) {
+  // 「通道配置」卡要能拍到「文件里已有」的样子：预置一条飞书（启用）+ 一条通用 webhook（停用）。
+  // 密钥是假值，用来验证面板只显示「已保存（留空保持）」、不回显值。
+  writeFileSync(
+    join(dataDir, 'assistant-channels.json'),
+    JSON.stringify(
+      {
+        channels: [
+          {
+            id: 'feishu',
+            type: 'feishu',
+            enabled: true,
+            verificationToken: 'not-a-real-token',
+            botWebhook: 'https://open.feishu.cn/open-apis/bot/v2/hook/not-a-real-hook',
+            allowedSenders: ['ou_demo'],
+            allowedChats: ['oc_demo'],
+          },
+          {
+            id: 'webhook',
+            type: 'webhook',
+            enabled: false,
+            inboundSecret: 'not-a-real-secret',
+            outboundUrl: 'https://example.test/assistant',
+            allowedSenders: ['alice'],
           },
         ],
       },
