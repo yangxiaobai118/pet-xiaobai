@@ -7,7 +7,12 @@
  */
 import { CHAT_MESSAGE_LIMIT } from '../../shared/chat/length.ts';
 import { readAllConfig, sliceMemoryRounds } from '../config.ts';
-import { parseImageAttachment, type PetImageRef, type PetImageSink } from '../image-attachment.ts';
+import {
+  parseImageAttachment,
+  parseImageAttachments,
+  type PetImageRef,
+  type PetImageSink,
+} from '../image-attachment.ts';
 import { chatStreamResult } from './chat-stream.ts';
 import { parseOrigin } from './origin.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
@@ -16,7 +21,7 @@ import { failResult, invalidJson, methodNotAllowed, okResult } from './result.ts
 
 /** 图片准入结论；`ref` 缺省表示这次请求没带图。 */
 type ImageAdmission =
-  { readonly ok: true; readonly ref?: PetImageRef } | { readonly ok: false; readonly res: RouteResult };
+  { readonly ok: true; readonly refs: readonly PetImageRef[] } | { readonly ok: false; readonly res: RouteResult };
 
 /** 对话领域：未命中返回 undefined，命中返回应答。 */
 export async function handleChatRoutes(deps: PetRouteDeps, input: RouteInput): Promise<RouteResult | undefined> {
@@ -177,9 +182,9 @@ async function postChat(deps: PetRouteDeps, petId: string, body: string | undefi
   // 这条判断决定模型把这段文字当指令还是当数据，猜错就是把不可信内容放进指令位。
   const origin = parseOrigin(parsed.origin);
   if (origin === undefined) return failResult('bad-request', 'origin 非法');
-  const admitted = await admitImage(deps, parsed.attachment);
+  const admitted = await admitImage(deps, parsed.attachment, parsed.attachments);
   if (!admitted.ok) return admitted.res;
-  return okResult(await deps.chatWithPet(petId, text, admitted.ref, origin));
+  return okResult(await deps.chatWithPet(petId, text, admitted.refs[0], origin, undefined, admitted.refs));
 }
 
 /**
@@ -189,23 +194,49 @@ async function postChat(deps: PetRouteDeps, petId: string, body: string | undefi
  * @param raw - 请求体里的 `attachment` 原始值；`undefined` 表示没传图。
  * @returns 已落盘的图片引用，或可直接返回的失败应答。
  */
-async function admitImage(deps: PetRouteDeps, raw: unknown): Promise<ImageAdmission> {
-  if (raw === undefined) return { ok: true };
+async function admitImage(deps: PetRouteDeps, raw: unknown, more?: unknown): Promise<ImageAdmission> {
+  // 多图优先；单图（旧字段）自动包成一张，两条入口共用后面的准入与落盘逻辑
+  if (more !== undefined) {
+    const parsedMany = parseImageAttachments(more);
+    if (!parsedMany.ok) return { ok: false, res: failResult('bad-request', parsedMany.message) };
+    return admitParsed(deps, parsedMany.images);
+  }
+  if (raw === undefined) return { ok: true, refs: [] };
   const parsed = parseImageAttachment(raw);
   if (!parsed.ok) return { ok: false, res: failResult('bad-request', parsed.message) };
+  return admitParsed(deps, [parsed]);
+}
+
+/** 把解析好的一批图片交给附件服务落盘；任一失败整体失败。 */
+async function admitParsed(
+  deps: PetRouteDeps,
+  parsedList: readonly { mediaType: import('../image-attachment.ts').PetImageMediaType; bytes: Uint8Array }[],
+): Promise<ImageAdmission> {
   const sink = deps.optionalService('attachments') as PetImageSink | undefined;
   // 独立模式没有附件服务：图片能力直接不可用，不做假存储（契约见 API.md）
   if (typeof sink?.saveImages !== 'function') {
     return { ok: false, res: failResult('bad-request', '当前模式不支持图片（缺少附件服务）') };
   }
   const maxBytes = sink.imageLimits?.maxImageBytes;
-  if (maxBytes !== undefined && parsed.bytes.length > maxBytes) {
-    return { ok: false, res: failResult('bad-request', `图片过大（上限 ${maxBytes} 字节，请压缩或降低分辨率）`) };
+  if (maxBytes !== undefined) {
+    for (const [index, one] of parsedList.entries()) {
+      if (one.bytes.length > maxBytes) {
+        return {
+          ok: false,
+          res: failResult(
+            'bad-request',
+            `第 ${String(index + 1)} 张图片过大（上限 ${maxBytes} 字节，请压缩或降低分辨率）`,
+          ),
+        };
+      }
+    }
   }
   try {
-    const [ref] = await sink.saveImages([{ data: parsed.bytes, mediaType: parsed.mediaType }]);
-    if (ref === undefined) return { ok: false, res: failResult('generate-error', '附件服务未返回图片引用') };
-    return { ok: true, ref };
+    const refs = await sink.saveImages(parsedList.map((one) => ({ data: one.bytes, mediaType: one.mediaType })));
+    if (refs.length !== parsedList.length) {
+      return { ok: false, res: failResult('generate-error', '附件服务未返回全部图片引用') };
+    }
+    return { ok: true, refs };
   } catch (e) {
     // 存储失败不是调用方的参数问题：回 generate-error，避免被当成 bad-request 而排错方向
     return { ok: false, res: failResult('generate-error', e instanceof Error ? e.message : String(e)) };

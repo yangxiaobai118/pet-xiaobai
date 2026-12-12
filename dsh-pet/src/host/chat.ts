@@ -174,6 +174,11 @@ export interface ChatGenerateInput {
   /** 本轮附带的图片；缺省 = 纯文本请求，数据路径与加入图片前一致。 */
   readonly image?: PetImageRef;
   /**
+   * 本轮附带的图片（多图）：与 `image` 二选一，两个都给时用 `images`。
+   * 上限与格式由宿主准入层把关（一条最多 20 张，见 image-attachment）。
+   */
+  readonly images?: readonly PetImageRef[];
+  /**
    * 可用工具清单（`PetToolRuntime.catalog` 的正文）；缺省 / 空 = 本轮不提供任何工具。
    *
    * 注入的是**标记协议**的说明（`[工具:引用 {"参数":…}]`），不是原生 `tool_calls`：
@@ -260,7 +265,9 @@ function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
  * @returns 回复文本（+ 命中池内的配图名），或结构化失败（provider 缺失 / 生成错误）。
  */
 export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateDeps = {}): Promise<ChatGenerateResult> {
-  const { ctx, system, history, userText, preferred, image, origin } = input;
+  const { ctx, system, history, userText, preferred, image, images: imageList, origin } = input;
+  // 两个入口合成一个：`image` 是旧的单图写法，`images` 是多图；都空 = 纯文本
+  const images: readonly PetImageRef[] = imageList ?? (image === undefined ? [] : [image]);
   // 消息端口：DSH 里是真 dsh-llm（打身份、深冻结、认 delta），独立模式/单测是内核替身。
   const llmMessages = deps.messages ?? standaloneLlmMessages;
   // 表情包侧的读池 / 校验函数按可变数组签名；这里复制一份，避免把调用方数组的引用往下传
@@ -298,7 +305,7 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
       userText,
       pool,
       actions,
-      image,
+      images,
       ...(origin === undefined ? {} : { origin }),
       ...(input.tools === undefined ? {} : { tools: input.tools }),
       llmMessages,
@@ -331,7 +338,7 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
         userText,
         pool,
         actions,
-        image,
+        images,
         ...(origin === undefined ? {} : { origin }),
         ...(input.tools === undefined ? {} : { tools: input.tools }),
         llmMessages,
@@ -393,7 +400,8 @@ interface GenerateOnce {
   readonly userText: string;
   readonly pool: MemeEntry[];
   readonly actions: string[];
-  readonly image?: PetImageRef;
+  /** 本轮图片（0..n 张）；空数组 = 纯文本。 */
+  readonly images: readonly PetImageRef[];
   /** 用户输入来源（缺省 = 不包装，与引入来源标注前一致）。 */
   readonly origin?: Origin;
   /** 工具清单正文（空 = 本轮不提供工具）。 */
@@ -411,7 +419,7 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
     userText,
     pool,
     actions,
-    image,
+    images,
     origin,
     tools,
     llmMessages,
@@ -462,7 +470,8 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
     { type: 'text', text: instruction === '' ? userBody : userBody + instruction },
   ];
   // 图片块排在文本块之后：提示词先到、像素后到，模型更容易按提示去看图。
-  if (image !== undefined) content.push({ type: 'image', attachment: image });
+  // 多图：每张一个 image 块（顺序与用户选择顺序一致）
+  for (const one of images) content.push({ type: 'image', attachment: one });
   const options = {
     provider: sel.provider,
     model: sel.model,

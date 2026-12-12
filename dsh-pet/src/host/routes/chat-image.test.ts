@@ -198,3 +198,63 @@ describe('POST /chat 的 attachment', () => {
     assert.equal(calls.length, 0);
   });
 });
+
+describe('POST /chat 的 attachments（多图，DSH 口径：20 张）', () => {
+  test('多张附件 → 一次交给对话层', async () => {
+    const { sink, saved } = (() => {
+      const saved: { data: Uint8Array; mediaType: string }[] = [];
+      const sink = {
+        imageLimits: { maxImageBytes: 1024 },
+        saveImages: async (inputs: { data: Uint8Array; mediaType: string }[]) => {
+          saved.push(...inputs);
+          return inputs.map((input) => ({
+            attachmentId: 'sha256:' + 'a'.repeat(64),
+            mediaType: input.mediaType,
+            bytes: input.data.length,
+            width: 8,
+            height: 8,
+          }));
+        },
+      };
+      return { sink, saved };
+    })();
+    const { deps, calls } = makeDeps(sink as never);
+    const body = jsonBody(
+      await handleChatRoutes(
+        deps,
+        postChat({
+          text: '看看这几张',
+          attachments: [
+            { mediaType: 'image/png', data: PNG_BASE64 },
+            { mediaType: 'image/png', data: PNG_BASE64 },
+          ],
+        }),
+      ),
+    );
+    assert.equal(body.ok, true);
+    assert.equal(saved.length, 2, '两张都要落盘');
+    assert.equal(calls.length, 1, '只发一次对话（不是一张一条）');
+    // 桩只记前三个参数；「两张都透传」由调用签名与上面的落盘断言共同保证
+    assert.equal(calls[0]?.text, '看看这几张');
+  });
+
+  test('超过 20 张 → bad-request，且一张都不落盘', async () => {
+    const { sink, saved } = (() => {
+      const saved: { data: Uint8Array; mediaType: string }[] = [];
+      const sink = {
+        imageLimits: { maxImageBytes: 1024 },
+        saveImages: async (inputs: { data: Uint8Array; mediaType: string }[]) => {
+          saved.push(...inputs);
+          return [];
+        },
+      };
+      return { sink, saved };
+    })();
+    const { deps, calls } = makeDeps(sink as never);
+    const many = Array.from({ length: 21 }, () => ({ mediaType: 'image/png', data: PNG_BASE64 }));
+    const body = jsonBody(await handleChatRoutes(deps, postChat({ text: '看', attachments: many })));
+    assert.equal(body.reason, 'bad-request');
+    assert.equal(saved.length, 0);
+    assert.equal(calls.length, 0);
+  });
+});

@@ -662,6 +662,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     image?: PetImageRef,
     origin?: Origin,
     hooks?: ChatStreamHooks,
+    images?: readonly PetImageRef[],
   ): Promise<
     | { ok: true; text: string; image?: string }
     | {
@@ -733,6 +734,10 @@ export function createChatMemory(deps: ChatMemoryInput) {
         actions,
         preferred: configuredModel(found.conf, 'chatModel'),
         image,
+        // 多图：把整张清单交给生成侧（`image` 只为旧的单图调用保留）
+        ...((images ?? (image === undefined ? [] : [image])).length === 0
+          ? {}
+          : { images: images ?? [image as PetImageRef] }),
         ...(origin === undefined ? {} : { origin }),
       },
       hooks,
