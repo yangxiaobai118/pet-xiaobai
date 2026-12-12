@@ -59,4 +59,5 @@ export const pt: Record<Key, string> = {
   approvalsApprove: 'Aprovar',
   approvalsDeny: 'Recusar',
   approvalsExpired: 'Tempo esgotado, não executado',
+  toolRunning: 'Executando {tool}',
 };

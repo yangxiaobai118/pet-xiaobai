@@ -59,4 +59,5 @@ export const en: Record<Key, string> = {
   approvalsApprove: 'Approve',
   approvalsDeny: 'Deny',
   approvalsExpired: 'Timed out, not executed',
+  toolRunning: 'Running {tool}',
 };

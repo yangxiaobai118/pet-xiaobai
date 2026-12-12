@@ -458,6 +458,17 @@ export const PANEL_CSS = `
   border-color: var(--dsw-alias-state-business-primary);
 }
 
+/* 正在流式到达的回复（M4）：与历史气泡同宽，工具状态行在正文之上。 */
+.pet-chat-bubble-stream {
+  opacity: 0.92;
+}
+
+.pet-chat-tool-line {
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-tertiary);
+  margin-bottom: 2px;
+}
+
 /* 待确认的工具调用（M4-3）：贴在输入框上方，批准 / 拒绝两个按钮并排。 */
 .pet-chat-approvals {
   display: flex;

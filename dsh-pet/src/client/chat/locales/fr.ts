@@ -59,4 +59,5 @@ export const fr: Record<Key, string> = {
   approvalsApprove: 'Approuver',
   approvalsDeny: 'Refuser',
   approvalsExpired: 'Délai dépassé, non exécuté',
+  toolRunning: 'Exécution de {tool}',
 };

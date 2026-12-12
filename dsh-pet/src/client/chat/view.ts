@@ -71,6 +71,31 @@ function memoryLineNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'], roun
   });
 }
 
+/**
+ * 正在流式到达的这一句（M4：面板消费 `/chat/stream`）。
+ *
+ * 工具在跑时先显示「正在使用某工具」，正文到了再逐字追加——两者可以同时存在
+ * （工具写完、模型继续说话）。
+ *
+ * @param h - 建节点函数。
+ * @param t - 取文案函数。
+ * @param state - 面板状态（读 `streamText` / `streamTool`）。
+ * @returns 气泡节点。
+ */
+function streamNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'], state: ChatPanelState): unknown {
+  return h('div', {
+    className: 'pet-chat-bubble pet-chat-bubble-stream',
+    // 读屏不必逐字播报；用 polite 让它在停顿时念一次当前内容
+    'aria-live': 'polite',
+    children: [
+      ...(state.streamTool === undefined
+        ? []
+        : [h('div', { className: 'pet-chat-tool-line', children: t('toolRunning', { tool: state.streamTool }) })]),
+      ...(state.streamText === '' ? [] : [h('div', { className: 'pet-chat-text', children: state.streamText })]),
+    ],
+  });
+}
+
 /** 消息列表：加载更早 + 记忆边界 + 空态提示或按轮渲染。 */
 function listNode(rt: ChatPanelRuntime, state: ChatPanelState): unknown {
   const emptyText = state.loading ? rt.t('loading') : state.petId === '' ? rt.t('emptyNoPet') : rt.t('emptyNoChat');
@@ -81,6 +106,10 @@ function listNode(rt: ChatPanelRuntime, state: ChatPanelState): unknown {
   const cut = memoryBoundaryIndex(state.rounds.length, state.memoryRounds);
   if (cut !== null && state.memoryRounds !== undefined) {
     body.splice(cut, 0, memoryLineNode(rt.h, rt.t, state.memoryRounds));
+  }
+  // 正在流式到达的这一句排在末尾：它还没进历史（done 之后才重读），不显示就只剩「生成中」四个字
+  if (state.streamText !== '' || state.streamTool !== undefined) {
+    body.push(streamNode(rt.h, rt.t, state));
   }
   return rt.h('div', {
     className: 'pet-chat-list',

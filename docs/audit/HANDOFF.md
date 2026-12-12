@@ -195,6 +195,27 @@
     **仍属 M4 未做**：面板改成消费 `/chat/stream`（现在仍是整段 `POST /chat`）、原生 `tool_calls`、
     MCP / 插件工具加载器、审计摘要不含正文的规则调整。DSH 宿主侧未在真机验证。
 
+21. **M4 第五片：面板消费 `/chat/stream`（逐字显示 + 工具调用实时可见）**：
+    - 客户端流层 `src/shared/chat/stream.ts`：`streamChat` / `readEventStream` / `toChatStreamEvent`。
+      三件事分开做——发请求、**切帧**、按类型回调。切帧按 SSE 规范的最小子集（空行分帧、`data:` 取载荷、
+      其余字段忽略），并且处理了手写解析最容易漏的一处：**半帧跨块**（一条事件被切成两块到达）。
+      坏帧只丢那一帧、后面的照常处理；`error` 事件不进 `onEvent`，而是折成失败结论返回。
+    - 参数错误（空文本 / 非法 origin）宿主走的是普通 JSON：客户端按 `content-type` 分辨并读成
+      `bad-request`，不会把一次 400 当成「流式成功但没有内容」。
+    - 面板：纯文本改走 `/chat/stream`（**带图仍走整段 `POST /chat`**——流式端点不支持附件，
+      这是上一片的既有边界）；`text-delta` 逐字追加到 `streamText` 渲染成气泡，
+      `tool-call` / `tool-result` 控制「正在使用 {tool}」那一行；失败时保留已流出的半句并显式报错。
+    - i18n：新增 1 个键 × 8 种语言（`toolRunning`），`check:i18n` 通过。
+
+    **端到端实测（面板同一份实现打真实宿主，含工具与审批）**：`streamChat(..., 'user-pasted')` →
+    收到 `tool-call{builtin:file.write}` → `fetchApprovals` 拿到卡片（L2 需确认）→ `respondApproval('approved')`
+    → 流继续、正文汇总为 `"已经写好了"`、结论 `{"ok":true}`。
+
+    用例 13 条：`shared/chat/stream.test.ts`(12) + `view-node.test.ts` 流式气泡(1)。
+
+    **仍未验证 / 未做**：面板的**视觉呈现**（本机无浏览器，只验到节点形状、文案与真实 HTTP 链路）；
+    原生 `tool_calls`、MCP / 插件工具加载器、审计摘要不含正文的规则调整。DSH 宿主侧未在真机验证。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -264,7 +285,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3573 条单测
+pnpm test                           # 3586 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

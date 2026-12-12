@@ -20,6 +20,10 @@ export interface PanelData {
   readonly busy: boolean;
   readonly loading: boolean;
   readonly error: string;
+  /** 本轮正在流式到达的回复正文（空 = 没有在流）；生成结束时清空并交给历史。 */
+  readonly streamText: string;
+  /** 本轮正在用的工具（`builtin:file.write` 这类）；undefined = 当前没有工具在跑。 */
+  readonly streamTool: string | undefined;
   /** 待人工确认的工具调用（M4-3）：空 = 没有待办。 */
   readonly approvals: PendingApproval[];
   /** 勾选的轮（`ts`），删除按这个集合走。 */

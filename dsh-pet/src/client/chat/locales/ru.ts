@@ -59,4 +59,5 @@ export const ru: Record<Key, string> = {
   approvalsApprove: 'Разрешить',
   approvalsDeny: 'Отклонить',
   approvalsExpired: 'Время истекло, не выполнено',
+  toolRunning: 'Выполняется {tool}',
 };

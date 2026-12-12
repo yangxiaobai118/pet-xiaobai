@@ -71,6 +71,8 @@ function stateOf(overrides: Partial<ChatPanelState> = {}): ChatPanelState {
     busy: false,
     loading: false,
     error: '',
+    streamText: '',
+    streamTool: undefined,
     approvals: [],
     selected: [],
     selecting: false,
@@ -236,5 +238,22 @@ describe('approvalsNode —— 待确认的工具调用卡片（M4-3）', () => 
       if (item.props.className === 'pet-chat-approval') cards.push(item);
     });
     assert.equal(cards.length, 2);
+  });
+});
+
+describe('列表里的流式气泡（M4：面板消费 /chat/stream）', () => {
+  test('有流式正文时列表末尾多一个气泡，内容就是已到达的那几句', async () => {
+    const { buildPanel } = await import('./view.ts');
+    const rt = {
+      h,
+      t,
+      ui: undefined,
+    } as unknown as ChatPanelRuntime;
+    const node = buildPanel(rt, stateOf({ streamText: '你' }));
+    let bubble: Node | undefined;
+    walk(node, (one) => {
+      if (one.props.className === 'pet-chat-bubble pet-chat-bubble-stream') bubble = one;
+    });
+    assert.ok(bubble !== undefined, '应当渲染流式气泡');
   });
 });

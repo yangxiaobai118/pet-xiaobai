@@ -7,6 +7,8 @@
  */
 import { encodeImageFile } from '../../shared/chat/encode.ts';
 import type { ChatOrigin } from '../../shared/chat/send.ts';
+import { streamChat } from '../../shared/chat/stream.ts';
+import { ROUTE_PATH } from '../../shared/constants.ts';
 import {
   clearHistory,
   clearOrphans as clearOrphansApi,
@@ -76,19 +78,46 @@ export function createSendActions(ports: ActionPorts): {
       const data = ports.read();
       const text = data.draft.trim();
       if (text === '' || data.busy || data.petId === '') return;
-      ports.patch({ busy: true, error: '' });
+      const origin = ports.takeOrigin();
+      ports.patch({ busy: true, error: '', streamText: '', streamTool: undefined });
       void (async () => {
         try {
-          const attachment =
-            data.attachment === undefined
-              ? undefined
-              : { mediaType: data.attachment.mediaType, data: data.attachment.base64 };
-          const result = await sendMessage(data.petId, text, attachment, ports.takeOrigin());
-          if (!result.ok) {
-            ports.fail(result.message);
+          // 带图仍走整段的 POST /chat：流式端点不支持附件（图片要先落盘再进上下文）
+          if (data.attachment !== undefined) {
+            const result = await sendMessage(
+              data.petId,
+              text,
+              { mediaType: data.attachment.mediaType, data: data.attachment.base64 },
+              origin,
+            );
+            if (!result.ok) {
+              ports.fail(result.message);
+              return;
+            }
+            ports.patch({ draft: '', attachment: undefined });
+            await ports.reload(data.petId);
             return;
           }
-          ports.patch({ draft: '', attachment: undefined });
+          // 纯文本走事件流：边到边显示，工具调用实时可见
+          const url = ROUTE_PATH + '/chat/stream?pet=' + encodeURIComponent(data.petId) + '&surface=any';
+          let streamed = '';
+          const state = await streamChat(url, text, origin, {
+            onEvent: (event) => {
+              if (event.type === 'text-delta') {
+                streamed += event.delta;
+                ports.patch({ streamText: streamed });
+                return;
+              }
+              if (event.type === 'tool-call') ports.patch({ streamTool: event.tool });
+              else if (event.type === 'tool-result') ports.patch({ streamTool: undefined });
+            },
+          });
+          if (!state.ok) {
+            // 失败时保留已经流出来的半句正文让人看到「它刚才说到哪」，但把错误显式报出来
+            ports.fail(state.message ?? state.reason);
+            return;
+          }
+          ports.patch({ draft: '', attachment: undefined, streamText: '', streamTool: undefined });
           await ports.reload(data.petId);
         } catch (error) {
           ports.fail(error);

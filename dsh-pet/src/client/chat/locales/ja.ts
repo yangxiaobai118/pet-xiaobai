@@ -59,4 +59,5 @@ export const ja: Record<Key, string> = {
   approvalsApprove: '承認',
   approvalsDeny: '拒否',
   approvalsExpired: 'タイムアウトのため未実行',
+  toolRunning: '{tool} を実行中',
 };
