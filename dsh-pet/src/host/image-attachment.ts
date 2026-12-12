@@ -32,6 +32,16 @@ export interface PetImageSink {
   imageHostPath?(ref: PetImageLocator): string | undefined;
 }
 
+/**
+ * 一条消息最多带几张图：与 DSH 的 `@deepseek-ai/dsh-attachment-local` 一致（20 张）。
+ *
+ * 数值是从 DSH 实装里读出来的，不是我拍的：同模块还有 单图 50 MiB、整条消息合计 200 MiB。
+ */
+export const MAX_IMAGES_PER_MESSAGE = 20;
+
+/** 一条消息里所有图片的字节合计上限（与 DSH 一致：200 MiB）。 */
+export const MAX_MESSAGE_IMAGE_BYTES = 200 * 1024 * 1024;
+
 /** 解析结论；失败时 message 直接作为 bad-request 的文案。 */
 export type ParsedImage =
   | { readonly ok: true; readonly mediaType: PetImageMediaType; readonly bytes: Uint8Array }
@@ -42,6 +52,40 @@ const MEDIA_TYPES: readonly PetImageMediaType[] = ['image/png', 'image/jpeg', 'i
 
 /** base64 字符上限：5 MiB 解码后约 6,990,508 字符；请求体上限 10 MiB，余下留给 JSON 外壳与文字。 */
 const MAX_BASE64_CHARS = 7_000_000;
+
+/**
+ * 批量解析请求体里的 `attachments`（多图）。
+ *
+ * 三条上限一次检查完，错误文案直说「第几张」，否则用户不知道是哪张超了：
+ * 1. 数量 ≤ {@link MAX_IMAGES_PER_MESSAGE}；
+ * 2. 单张走 {@link parseImageAttachment}（媒体类型 / 规范 base64 / 单张长度）；
+ * 3. 合计字节 ≤ {@link MAX_MESSAGE_IMAGE_BYTES}。
+ *
+ * @param raw - 未经校验的原始值（必须是数组）。
+ * @returns 按顺序解析出的图片；任一条不合格就整体拒绝（不做"跳过坏的继续发"）。
+ */
+export function parseImageAttachments(raw: unknown): ParsedImages {
+  if (!Array.isArray(raw)) return { ok: false, message: 'attachments 必须是数组' };
+  if (raw.length === 0) return { ok: false, message: 'attachments 不能是空数组' };
+  if (raw.length > MAX_IMAGES_PER_MESSAGE) {
+    return { ok: false, message: `一条消息最多带 ${String(MAX_IMAGES_PER_MESSAGE)} 张图` };
+  }
+  const images: { mediaType: PetImageMediaType; bytes: Uint8Array }[] = [];
+  let total = 0;
+  for (const [index, one] of raw.entries()) {
+    const parsed = parseImageAttachment(one);
+    if (!parsed.ok) return { ok: false, message: `第 ${String(index + 1)} 张：${parsed.message}` };
+    total += parsed.bytes.byteLength;
+    if (total > MAX_MESSAGE_IMAGE_BYTES) return { ok: false, message: '图片总大小超出上限（请减少张数或压缩）' };
+    images.push({ mediaType: parsed.mediaType, bytes: parsed.bytes });
+  }
+  return { ok: true, images };
+}
+
+/** 多图解析结论。 */
+export type ParsedImages =
+  | { readonly ok: true; readonly images: readonly { mediaType: PetImageMediaType; bytes: Uint8Array }[] }
+  | { readonly ok: false; readonly message: string };
 
 /**
  * 解析请求体里的 `attachment`。

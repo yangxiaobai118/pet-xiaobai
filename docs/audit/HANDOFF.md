@@ -340,6 +340,12 @@
     `GET /chat` 回包 / 面板 `attachment` 都是单值，共 52 处引用，需要一次性改成数组
     （`images: readonly PetImageRef[]`），并保留旧的单值入参作为兼容别名。
 
+     **片 0（已做）**：`image-attachment.ts` 新增 DSH 同口径的三条上限
+     （`MAX_IMAGES_PER_MESSAGE = 20`、`MAX_MESSAGE_IMAGE_BYTES = 200 MiB`、单图 50 MiB）
+     与 `parseImageAttachments()` 批量解析（数量 / 单张 / 合计三关，报错带「第几张」），
+     用例 6 条。**下一步**：把 `parseImageAttachments` 接进 `POST /chat`（新增 `attachments[]`，
+     `attachment` 单值继续兼容），再动 `chatWithPet` / 记忆 / 面板。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -409,7 +415,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3619 条单测
+pnpm test                           # 3626 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

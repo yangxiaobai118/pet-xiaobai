@@ -9,7 +9,12 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseImageAttachment } from './image-attachment.ts';
+import {
+  MAX_IMAGES_PER_MESSAGE,
+  MAX_MESSAGE_IMAGE_BYTES,
+  parseImageAttachment,
+  parseImageAttachments,
+} from './image-attachment.ts';
 
 /** 最小 PNG 头（8 字节签名）：足够验证往返一致，不需要真图片。 */
 const PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -73,5 +78,50 @@ describe('parseImageAttachment', () => {
     const parsed = parseImageAttachment({ mediaType: 'image/png', data: 'A'.repeat(7_000_001) });
     assert.equal(parsed.ok, false);
     assert.match(parsed.ok ? '' : parsed.message, /过长/);
+  });
+});
+
+describe('parseImageAttachments —— 多图（对齐 DSH：20 张 / 合计 200 MiB）', () => {
+  /** 一张最小的合法 PNG（8 字节头）的 base64。 */
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64');
+
+  test('多张按顺序解析', () => {
+    const parsed = parseImageAttachments([
+      { mediaType: 'image/png', data: PNG },
+      { mediaType: 'image/gif', data: PNG },
+    ]);
+    assert.equal(parsed.ok, true);
+    assert.deepEqual(parsed.ok ? parsed.images.map((one) => one.mediaType) : [], ['image/png', 'image/gif']);
+  });
+
+  test('超过 20 张 → 报错且说清上限', () => {
+    const many = Array.from({ length: MAX_IMAGES_PER_MESSAGE + 1 }, () => ({ mediaType: 'image/png', data: PNG }));
+    const parsed = parseImageAttachments(many);
+    assert.equal(parsed.ok, false);
+    assert.match(parsed.ok === false ? parsed.message : '', /最多带 20 张图/);
+  });
+
+  test('恰好 20 张 → 通过（边界不算超）', () => {
+    const exact = Array.from({ length: MAX_IMAGES_PER_MESSAGE }, () => ({ mediaType: 'image/png', data: PNG }));
+    assert.equal(parseImageAttachments(exact).ok, true);
+  });
+
+  test('某一张坏了 → 报错里带「第几张」', () => {
+    const parsed = parseImageAttachments([
+      { mediaType: 'image/png', data: PNG },
+      { mediaType: 'image/bmp', data: PNG },
+    ]);
+    assert.equal(parsed.ok, false);
+    assert.match(parsed.ok === false ? parsed.message : '', /第 2 张/);
+  });
+
+  test('不是数组 / 空数组 → 明确报错', () => {
+    assert.equal(parseImageAttachments(undefined).ok, false);
+    assert.equal(parseImageAttachments([]).ok, false);
+  });
+
+  test('合计上限是 200 MiB（常量与 DSH 一致）', () => {
+    assert.equal(MAX_MESSAGE_IMAGE_BYTES, 200 * 1024 * 1024);
+    assert.equal(MAX_IMAGES_PER_MESSAGE, 20);
   });
 });
