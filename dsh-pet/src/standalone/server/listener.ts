@@ -11,7 +11,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { settingsPage, settingsScript, settingsStyle } from '../settings-page.ts';
 import { readChatPanelScript } from '../chat-panel-asset.ts';
 import { readSettingsIcon } from '../icon.ts';
-import { MAX_REQUEST_BYTES, MAX_SETTINGS_BYTES, boundedRequest } from '../request-body.ts';
+import { boundedRequest, limitForPath } from '../request-body.ts';
 import { type StandaloneLogger } from '../../core/host-api/context.ts';
 import { DEFAULT_STANDALONE_PORT, PORT_SCAN_LIMIT } from './options.ts';
 import type { StandaloneServer, StandaloneServerOptions } from './options.ts';
@@ -163,7 +163,7 @@ export function createRequestListener(
     const bodyMethod = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method ?? '');
     // 有正文或写方法都要先走有界读取，避免插件自己无限读。
     if ((hasBody || bodyMethod) && typeof req.on === 'function') {
-      const limit = pathname === '/standalone-ai/settings' ? MAX_SETTINGS_BYTES : MAX_REQUEST_BYTES;
+      const limit = limitForPath(pathname);
       void boundedRequest(req, res, limit, options.bodyTimeoutMs)
         .then((bounded) => {
           if (bounded) route(bounded, res, pathname);

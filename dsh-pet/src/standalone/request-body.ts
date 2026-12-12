@@ -11,6 +11,31 @@ import { rejectRequest } from './request-security.ts';
 
 /** 普通请求的字节上限。 */
 export const MAX_REQUEST_BYTES = 1024 * 1024;
+
+/**
+ * 带图对话的请求体上限（16 MiB）。
+ *
+ * 为什么单独放宽：普通请求只带 JSON 配置与指令，1 MiB 绰绰有余；而 `POST /chat` 要带
+ * **base64 图片**——base64 比原字节大 1/3，一张 1 MB 的截图就是 1.4 MB 的请求体。
+ * 用 1 MiB 卡它，用户看到的就是一句莫名其妙的 `bad-request`（真机上已经发生过）。
+ *
+ * 上限与宿主口径对齐即可：单图 50 MiB、一条消息最多 20 张，但本机设置页一次贴十几张已是极端，
+ * 16 MiB 足够且不至于让一个有恶意的页面把内存打满。
+ */
+export const MAX_CHAT_BYTES = 16 * 1024 * 1024;
+
+/**
+ * 按路径取请求体上限。
+ *
+ * @param pathname - 已解析的请求路径。
+ * @returns 该路径允许的最大字节数。
+ */
+export function limitForPath(pathname: string): number {
+  if (pathname === '/standalone-ai/settings') return MAX_SETTINGS_BYTES;
+  // 带图对话：独立模式的 `/pet-xiaobai/chat` 与兼容段都按较大上限
+  if (/\/chat$/.test(pathname)) return MAX_CHAT_BYTES;
+  return MAX_REQUEST_BYTES;
+}
 /** 设置提交的字节上限，比普通请求更紧。 */
 export const MAX_SETTINGS_BYTES = 16 * 1024;
 /** 单次读取的默认时限。 */

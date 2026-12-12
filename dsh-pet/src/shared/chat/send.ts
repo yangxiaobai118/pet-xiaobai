@@ -62,7 +62,12 @@ export async function sendChat(
   });
   const raw: unknown = await res.json().catch(() => null);
   if (!raw || typeof raw !== 'object') {
-    throw new Error('dsh-pet: 对话响应非法');
+    // 413 / 5xx 这类不是业务失败，而是请求本身被拒：原样报状态码，别糊成「响应非法」
+    throw new Error('dsh-pet: 对话响应非法（HTTP ' + String(res.status) + '）');
+  }
+  if (res.status === 413) {
+    // 带图时最可能是请求体超限：直说，用户才知道该少贴几张或压缩
+    return { ok: false, reason: 'bad-request', message: '这一次的图片太大或太多，请少发几张或压缩后再试' };
   }
   const o = raw as Record<string, unknown>;
   if (o.ok !== true) {
