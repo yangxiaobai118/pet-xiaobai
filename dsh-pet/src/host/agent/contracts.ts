@@ -168,6 +168,72 @@ export function toolOriginOf(ref: ToolRef): ToolOrigin | undefined {
   return prefix === 'builtin' || prefix === 'mcp' || prefix === 'plugin' ? prefix : undefined;
 }
 
+/** 一个工具的清单信息（方案 6.4 的 ToolInfo）。 */
+export interface ToolInfo {
+  /** 全局唯一引用，含来源前缀。 */
+  readonly ref: ToolRef;
+  /** 来源。 */
+  readonly origin: ToolOrigin;
+  /** 上游自有名字，仅展示与日志用。 */
+  readonly name: string;
+  /** 描述——**视为不可信文本**，不参与任何判定。 */
+  readonly description: string;
+  /** 入参的 JSON Schema。 */
+  readonly inputSchema: unknown;
+  /** 风险等级：由宿主裁定，不采信工具自述。 */
+  readonly riskLevel: RiskLevel;
+}
+
+/** 一次工具调用的控制面（方案 6.4 的 ToolContext）。 */
+export interface ToolContext {
+  /** 所属会话。 */
+  readonly sessionId: string;
+  /** 所属 run。 */
+  readonly runId: string;
+  /** 本次调用 id（与 ChatEvent 的 `tool-call.callId` 对应）。 */
+  readonly callId: string;
+  /** 代理 id；第一版恒为 `default`（6.4）。 */
+  readonly agentId: string;
+  /** 风险等级（宿主裁定后）。 */
+  readonly riskLevel: RiskLevel;
+  /** 取消传播：工具必须听它。 */
+  readonly signal: AbortSignal;
+  /** 超时时刻（epoch ms）：到点必须自行中止。 */
+  readonly deadline: number;
+  /** 需要人工确认时回调控制中心。 */
+  readonly approval: ApprovalGate;
+}
+
+/** 人工确认网关（方案 6.4 的 ApprovalGate）。 */
+export interface ApprovalGate {
+  /**
+   * 请求一次人工确认。
+   *
+   * @param request - 风险等级、工具、参数与理由（参数摘要会脱敏）。
+   * @returns `approved` / `denied` / `timeout`（30 秒无响应按 timeout，见 6.7）。
+   */
+  request(request: {
+    readonly riskLevel: RiskLevel;
+    readonly tool: ToolRef;
+    readonly args: unknown;
+    readonly reason: string;
+  }): Promise<'approved' | 'denied' | 'timeout'>;
+}
+
+/** 一次工具执行的结果（方案 6.4 的 ToolResult）。 */
+export interface ToolResult {
+  /** 是否成功。 */
+  readonly ok: boolean;
+  /** 返回正文（已按 {@link truncateToolResult} 截断）。 */
+  readonly content: string;
+  /** 是否被截断。 */
+  readonly truncated: boolean;
+  /** 耗时（ms）。 */
+  readonly durationMs: number;
+  /** 失败时的错误码。 */
+  readonly errorCode?: AgentErrorCode;
+}
+
 /**
  * 某风险等级要求的审批策略（8.4）。
  *

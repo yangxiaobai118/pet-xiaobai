@@ -40,13 +40,17 @@
 
 M3-1 不做工具、不做审批——但契约先冻结（方案 6.1 第 5 条：语义在 M3 前冻结）。
 
-### M3-2 工具与审批
+### M3-2 工具与审批（**已完成**）
 
-- `tool-registry.ts`：ref 命名（`builtin:<domain>.<action>` / `mcp:<serverId>:<tool>` / `plugin:<pluginId>.<tool>`）、
-  重名拒绝、`riskLevel` 由宿主清单裁定（工具自述只作建议）。
-- `tool-executor.ts`：单次超时 60s（MCP 首启 20s）、结果截断 8KB / 200 行、只读 4 路并发 / 写串行、
-  写操作不重试（6.6）。
-- `approval-gate.ts`：HTTP 侧人工确认（`POST /approval` + `GET /approval/:id`），30s 无响应视为 timeout。
+- `tool-registry.ts` **已落地**：ref 命名与合法性、**重名直接拒绝加载**（不覆盖）、
+  `riskLevel` 由宿主裁定（`RISK_FLOOR`：MCP / 插件至少 L2，可整体覆盖策略）、注册项被冻结。
+- `tool-executor.ts` **已落地**：单次超时 60s（MCP 首启 20s）、结果截断 8KB / 200 行并标记、
+  只读 4 路并发 / 写串行、**永不重试**、取消传播（含「排队等车道时被取消」）、
+  L2/L3 + 不可信来源强制审批（无人可确认 = 拒绝，fail closed）。
+- `approval-gate.ts` **已落地**：待确认队列 + 一次性回执（回应与超时竞争只生效一次）、
+  30s 超时、参数摘要**脱敏**（敏感键值 → `***`，两层以上结构降级，200 字上限）。
+- 未做（按计划留给后面）：HTTP 侧 `POST /approval` / `GET /approval/:id` 与审批 UI → M3-4；
+  审计落盘 → M3-3。
 
 ### M3-3 注入防护与审计
 
@@ -65,7 +69,7 @@ M3-1 不做工具、不做审批——但契约先冻结（方案 6.1 第 5 条�
 | 验收项 | 落点 | 何时可演示 |
 | --- | --- | --- |
 | 取消 1s 内生效且无残留 | `run-store` 的 `cancel` + 生成循环的 signal 检查 | **M3-1 已演示**（单测：取消后事件流 <1s 收到 `done{aborted}`；账本无残留 run） |
-| 超时 / 重试按 6.6 | `contracts.ts` 常量 + M3-2 执行器 | M3-2 |
+| 超时 / 重试按 6.6 | `contracts.ts` 常量 + M3-2 执行器 | **M3-2 已演示**（单测：20ms 预算掐掉 5s 实现；写操作串行、只读 ≤4 路；工具永不重试） |
 | 注入用例逐条可演示 | M3-3 的脚本化用例（六条硬规则各一条） | M3-3 |
 | 单轮 run 的 token 与耗时可从审计回溯 | `run-store` 的 usage + `onAudit` 回调 | **M3-1 已具备**（内存 + 回调；M3-3 换 JSONL 落盘时签名不变） |
 

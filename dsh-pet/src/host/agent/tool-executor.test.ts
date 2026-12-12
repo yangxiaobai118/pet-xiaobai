@@ -1,0 +1,278 @@
+/**
+ * 工具执行器（M3-2）的契约测试：超时、截断、并发、审批、取消。
+ *
+ * 这些是 6.6 的行为条款，全部用假实现 + 注入时钟/预算验证，不碰网络与磁盘。
+ */
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { withBudgets } from './contracts.ts';
+import { ToolRegistry } from './tool-registry.ts';
+import { createToolExecutor, type ToolHandler } from './tool-executor.ts';
+
+/** 造一份执行器：注册若干工具（ref → handler）并返回 execute。 */
+function harness(
+  tools: Record<string, { handler: ToolHandler; readOnly?: boolean; suggestedRisk?: 0 | 1 | 2 | 3 }>,
+  options: { budgets?: Parameters<typeof withBudgets>[0]; approval?: Parameters<typeof createToolExecutor>[0] } = {},
+) {
+  const registry = new ToolRegistry();
+  const implementations = new Map<string, { run: ToolHandler }>();
+  for (const [ref, def] of Object.entries(tools)) {
+    registry.register({
+      ref,
+      name: ref,
+      readOnly: def.readOnly === true,
+      suggestedRisk: def.suggestedRisk ?? 0,
+    });
+    implementations.set(ref, { run: def.handler });
+  }
+  const executor = createToolExecutor({
+    registry,
+    implementations,
+    ...(options.budgets === undefined ? {} : { budgets: withBudgets(options.budgets) }),
+  });
+  const call = (ref: string, extra: Record<string, unknown> = {}) =>
+    executor.execute({
+      ref,
+      args: {},
+      sessionId: 's1',
+      runId: 'r1',
+      callId: 'c1',
+      inputOrigin: 'user-typed',
+      signal: new AbortController().signal,
+      ...extra,
+    });
+  return { call, registry, executor };
+}
+
+describe('ToolExecutor —— 正常与失败', () => {
+  test('成功：内容原样返回、时长有值、不标记截断', async () => {
+    const { call } = harness({ 'builtin:echo.say': { handler: () => 'hi', readOnly: true } });
+    const result = await call('builtin:echo.say');
+    assert.deepEqual(
+      { ok: result.ok, content: result.content, truncated: result.truncated },
+      { ok: true, content: 'hi', truncated: false },
+    );
+    assert.equal(typeof result.durationMs, 'number');
+  });
+
+  test('未注册工具 / 无实现：TOOL_FAILED，不抛', async () => {
+    const registry = new ToolRegistry();
+    registry.register({ ref: 'builtin:ghost.tool', name: 'ghost' });
+    const executor = createToolExecutor({ registry, implementations: new Map() });
+    const result = await executor.execute({
+      ref: 'builtin:ghost.tool',
+      args: {},
+      sessionId: 's',
+      runId: 'r',
+      callId: 'c',
+      inputOrigin: 'user-typed',
+      signal: new AbortController().signal,
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.errorCode, 'TOOL_FAILED');
+
+    const { call } = harness({});
+    const unknown = await call('builtin:none.none');
+    assert.equal(unknown.errorCode, 'TOOL_FAILED');
+  });
+
+  test('实现抛错：TOOL_FAILED（工具问题不说成模型问题）', async () => {
+    const { call } = harness({
+      'builtin:boom.now': {
+        handler: () => {
+          throw new Error('disk on fire');
+        },
+      },
+    });
+    const result = await call('builtin:boom.now');
+    assert.equal(result.ok, false);
+    assert.equal(result.errorCode, 'TOOL_FAILED');
+  });
+});
+
+describe('ToolExecutor —— 6.6 预算', () => {
+  test('超时：到点中止并返回 TOOL_FAILED，不让调用方挂住', async () => {
+    const { call } = harness(
+      {
+        'builtin:slow.now': {
+          handler: (_args, ctx) =>
+            new Promise<string>((resolve) => {
+              // 听话的实现会看 signal；这里故意不看，验证执行器的兜底 race
+              void ctx;
+              setTimeout(() => resolve('too late'), 5_000);
+            }),
+        },
+      },
+      { budgets: { toolTimeoutMs: 20 } },
+    );
+    const result = await call('builtin:slow.now');
+    assert.equal(result.ok, false);
+    assert.equal(result.errorCode, 'TOOL_FAILED');
+    assert.ok(result.durationMs < 2_000, '应被 20ms 预算掐掉：' + result.durationMs);
+  });
+
+  test('实现能看到 signal 与 deadline（6.4 的 ToolContext）', async () => {
+    let seen: { aborted: boolean; deadline: number; agentId: string; riskLevel: number } | undefined;
+    const { call } = harness(
+      {
+        'builtin:peek.now': {
+          handler: (_args, ctx) => {
+            seen = {
+              aborted: ctx.signal.aborted,
+              deadline: ctx.deadline,
+              agentId: ctx.agentId,
+              riskLevel: ctx.riskLevel,
+            };
+            return 'ok';
+          },
+        },
+      },
+      { budgets: { toolTimeoutMs: 1_000 } },
+    );
+    await call('builtin:peek.now');
+    assert.ok(seen);
+    assert.equal(seen!.aborted, false);
+    assert.equal(seen!.agentId, 'default');
+    assert.ok(seen!.deadline > Date.now() - 1, 'deadline 是未来时刻');
+  });
+
+  test('结果按 8KB / 200 行截断并标记', async () => {
+    const lines = Array.from({ length: 300 }, (_, i) => 'line ' + i).join('\n');
+    const { call } = harness({ 'builtin:big.dump': { handler: () => lines, readOnly: true } });
+    const result = await call('builtin:big.dump');
+    assert.equal(result.truncated, true);
+    assert.equal(result.content.split('\n').length, 200);
+  });
+
+  test('MCP 工具用更宽的首启预算（20s）而不是常规 60s', async () => {
+    const seen: number[] = [];
+    const { call } = harness(
+      {
+        'mcp:fs:read': {
+          handler: (_args, ctx) => {
+            seen.push(ctx.deadline - Date.now());
+            return 'ok';
+          },
+        },
+      },
+      { budgets: { toolTimeoutMs: 60_000, mcpFirstStartMs: 20_000 } },
+    );
+    await call('mcp:fs:read');
+    assert.ok(seen[0]! <= 20_100, 'MCP 首启用 20s 预算：' + seen[0]);
+  });
+});
+
+describe('ToolExecutor —— 8.5 硬规则 2（审批）', () => {
+  test('L2 + 不可信来源：必须审批；被拒 → APPROVAL_REJECTED 且不执行', async () => {
+    let ran = false;
+    const { call } = harness({
+      'builtin:file.write': {
+        handler: () => {
+          ran = true;
+          return 'written';
+        },
+        suggestedRisk: 2,
+      },
+    });
+    const result = await call('builtin:file.write', {
+      inputOrigin: 'tool',
+      approval: { request: async () => 'denied' },
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.errorCode, 'APPROVAL_REJECTED');
+    assert.equal(ran, false, '被拒的调用不能执行');
+  });
+
+  test('L2 + 用户直接输入：不需要审批，直接执行', async () => {
+    let asked = 0;
+    const { call } = harness({
+      'builtin:file.write': { handler: () => 'written', suggestedRisk: 2 },
+    });
+    const result = await call('builtin:file.write', {
+      inputOrigin: 'user-typed',
+      approval: {
+        request: async () => {
+          asked += 1;
+          return 'denied';
+        },
+      },
+    });
+    assert.equal(result.ok, true);
+    assert.equal(asked, 0, 'trusted 输入发起的 L2 不该弹审批');
+  });
+
+  test('需要审批但无人可确认：fail closed（按拒绝处理）', async () => {
+    let ran = false;
+    const { call } = harness({
+      'builtin:file.write': {
+        handler: () => {
+          ran = true;
+          return 'x';
+        },
+        suggestedRisk: 3,
+      },
+    });
+    const result = await call('builtin:file.write', { inputOrigin: 'memory' });
+    assert.equal(result.errorCode, 'APPROVAL_REJECTED');
+    assert.equal(ran, false);
+  });
+
+  test('L0/L1 不受来源限制（硬规则 2 只管 L2/L3）', async () => {
+    const { call } = harness({ 'builtin:read.state': { handler: () => 'state', suggestedRisk: 1 } });
+    const result = await call('builtin:read.state', { inputOrigin: 'plugin' });
+    assert.equal(result.ok, true);
+  });
+});
+
+describe('ToolExecutor —— 取消与并发', () => {
+  test('调用前已取消：ABORTED，不执行', async () => {
+    let ran = false;
+    const controller = new AbortController();
+    controller.abort();
+    const { call } = harness({
+      'builtin:echo.say': {
+        handler: () => {
+          ran = true;
+          return 'x';
+        },
+      },
+    });
+    const result = await call('builtin:echo.say', { signal: controller.signal });
+    assert.equal(result.errorCode, 'ABORTED');
+    assert.equal(ran, false);
+  });
+
+  test('只读 4 路并发、写操作串行（6.6）', async () => {
+    let readPeak = 0;
+    let readNow = 0;
+    let writePeak = 0;
+    let writeNow = 0;
+    const hold = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
+    const { call } = harness({
+      'builtin:read.a': {
+        readOnly: true,
+        handler: async () => {
+          readNow += 1;
+          readPeak = Math.max(readPeak, readNow);
+          await hold();
+          readNow -= 1;
+          return 'r';
+        },
+      },
+      'builtin:write.a': {
+        handler: async () => {
+          writeNow += 1;
+          writePeak = Math.max(writePeak, writeNow);
+          await hold();
+          writeNow -= 1;
+          return 'w';
+        },
+      },
+    });
+    await Promise.all(Array.from({ length: 6 }, () => call('builtin:read.a')));
+    await Promise.all(Array.from({ length: 4 }, () => call('builtin:write.a')));
+    assert.ok(readPeak <= 4, '只读并发上限 4：实际 ' + readPeak);
+    assert.equal(writePeak, 1, '写操作必须串行');
+  });
+});

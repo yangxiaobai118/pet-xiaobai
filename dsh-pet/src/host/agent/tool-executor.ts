@@ -1,0 +1,269 @@
+/**
+ * 工具执行器（M3-2）：把「一次工具调用」做成一件事——限时、截断、可取消、要审批就审批。
+ *
+ * 方案 6.4 的 ToolExecutor 与 6.6 的预算规则在这里合成一处：
+ * - 单次超时（默认 60s；MCP 首启 20s）：到点 `AbortSignal` 中止，返回 `TOOL_FAILED`，**写操作不重试**；
+ * - 结果截断（8KB / 200 行）并置 `truncated`；
+ * - 并发：只读 4 路、写操作串行（避免竞态与上下文错乱）；
+ * - 审批：L2/L3 且输入不是 trusted 时必须走 {@link ApprovalGate}，被拒/超时都不执行。
+ *
+ * 不注册工具（归 ./tool-registry），不拼 prompt、不碰 HTTP：执行器只认「引用 + 参数 + 上下文」。
+ * @module pet-xiaobai/src/host/agent/tool-executor
+ */
+import {
+  DEFAULT_AGENT_BUDGETS,
+  mayRunWithoutApproval,
+  truncateToolResult,
+  type AgentBudgets,
+  type AgentErrorCode,
+  type ApprovalGate,
+  type Origin,
+  type RiskLevel,
+  type ToolContext,
+  type ToolRef,
+  type ToolResult,
+} from './contracts.ts';
+import { classifyModelFailure } from '../llm-failure.ts';
+import type { RegisteredTool, ToolRegistry } from './tool-registry.ts';
+
+/** 工具实现：拿到参数与上下文，返回正文（或抛错）。 */
+export type ToolHandler = (args: unknown, ctx: ToolContext) => Promise<string> | string;
+
+/** 执行器里注册的实现表：引用 → 处理函数。 */
+export interface ToolImplementation {
+  /** 实现体。 */
+  readonly run: ToolHandler;
+}
+
+/** 一次执行请求。 */
+export interface ExecuteInput {
+  /** 要调用的工具。 */
+  readonly ref: ToolRef;
+  /** 参数（形状由工具自己校验；执行器只保证超时/截断/并发/审批）。 */
+  readonly args: unknown;
+  /** 所属会话与 run。 */
+  readonly sessionId: string;
+  /** 所属 run。 */
+  readonly runId: string;
+  /** 本次调用 id（与事件里的 callId 对应）。 */
+  readonly callId: string;
+  /** 触发这次调用的输入来源（8.5 硬规则 2 靠它判要不要审批）。 */
+  readonly inputOrigin: Origin;
+  /** 取消信号：run 被取消时工具必须停。 */
+  readonly signal: AbortSignal;
+  /** 人工确认网关；缺省视为「无人可确认」——需要审批的调用会被拒。 */
+  readonly approval?: ApprovalGate;
+}
+
+/** 执行器的依赖。 */
+export interface ToolExecutorDeps {
+  /** 工具清单。 */
+  readonly registry: ToolRegistry;
+  /** 实现表：引用 → 处理函数。 */
+  readonly implementations: ReadonlyMap<ToolRef, ToolImplementation>;
+  /** 预算表；缺省 6.6 的默认值。 */
+  readonly budgets?: AgentBudgets;
+  /** 注入时钟（测试用）。 */
+  readonly now?: () => number;
+}
+
+/** 并发闸门：只读与写各一条队列。 */
+interface Lanes {
+  /** 只读在跑的数量。 */
+  readonly reads: { count: number; waiters: Array<() => void> };
+  /** 写操作串行链。 */
+  readonly writes: { busy: boolean; waiters: Array<() => void> };
+}
+
+/** 造执行器。 */
+export function createToolExecutor(deps: ToolExecutorDeps) {
+  const budgets = deps.budgets ?? DEFAULT_AGENT_BUDGETS;
+  const now = deps.now ?? Date.now;
+  const lanes: Lanes = {
+    reads: { count: 0, waiters: [] },
+    writes: { busy: false, waiters: [] },
+  };
+
+  /** 等一个只读车位。 */
+  const acquireRead = async (signal: AbortSignal): Promise<void> => {
+    if (lanes.reads.count < budgets.readConcurrency) {
+      lanes.reads.count += 1;
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      const waiter = () => {
+        signal.removeEventListener('abort', onAbort);
+        lanes.reads.count += 1;
+        resolve();
+      };
+      const onAbort = () => {
+        const index = lanes.reads.waiters.indexOf(waiter);
+        if (index >= 0) lanes.reads.waiters.splice(index, 1);
+        reject(new Error('aborted while waiting for a read slot'));
+      };
+      lanes.reads.waiters.push(waiter);
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+  };
+
+  /** 还一个只读车位，唤醒下一个。 */
+  const releaseRead = (): void => {
+    lanes.reads.count -= 1;
+    const next = lanes.reads.waiters.shift();
+    if (next) next();
+  };
+
+  /** 取写锁（串行）。 */
+  const acquireWrite = async (signal: AbortSignal): Promise<void> => {
+    if (!lanes.writes.busy) {
+      lanes.writes.busy = true;
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      const waiter = () => {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      const onAbort = () => {
+        const index = lanes.writes.waiters.indexOf(waiter);
+        if (index >= 0) lanes.writes.waiters.splice(index, 1);
+        reject(new Error('aborted while waiting for the write lane'));
+      };
+      lanes.writes.waiters.push(waiter);
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+  };
+
+  /** 放写锁。 */
+  const releaseWrite = (): void => {
+    const next = lanes.writes.waiters.shift();
+    if (next) {
+      next();
+      return;
+    }
+    lanes.writes.busy = false;
+  };
+
+  /**
+   * 执行一次工具调用。
+   *
+   * 失败语义：未注册 → `TOOL_FAILED`；需要审批但被拒 → `APPROVAL_REJECTED`（不执行）；
+   * 审批超时同样不执行；超时/取消/实现抛错 → `TOOL_FAILED`。**永不重试**（6.6：写操作不重试）。
+   *
+   * @param input - 调用请求。
+   * @returns 统一形状的执行结果。
+   */
+  async function execute(input: ExecuteInput): Promise<ToolResult> {
+    const startedAt = now();
+    const done = (patch: Partial<ToolResult> & Pick<ToolResult, 'ok' | 'content'>): ToolResult => ({
+      truncated: false,
+      durationMs: now() - startedAt,
+      ...patch,
+    });
+
+    const info: RegisteredTool | undefined = deps.registry.resolve(input.ref);
+    if (info === undefined) {
+      return done({ ok: false, content: '', errorCode: 'TOOL_FAILED' as AgentErrorCode });
+    }
+    const implementation = deps.implementations.get(input.ref);
+    if (implementation === undefined) {
+      return done({ ok: false, content: '', errorCode: 'TOOL_FAILED' as AgentErrorCode });
+    }
+
+    // 8.5 硬规则 2：L2/L3 且输入不可信 → 必须人工确认；无人可确认时按拒绝处理（fail closed）。
+    if (!mayRunWithoutApproval(info.riskLevel, input.inputOrigin)) {
+      const gate = input.approval;
+      if (gate === undefined) {
+        return done({ ok: false, content: '', errorCode: 'APPROVAL_REJECTED' as AgentErrorCode });
+      }
+      const verdict = await gate.request({
+        riskLevel: info.riskLevel,
+        tool: input.ref,
+        args: input.args,
+        reason: '该操作风险等级为 L' + String(info.riskLevel) + '，且不是用户直接输入发起的',
+      });
+      if (verdict !== 'approved') {
+        return done({ ok: false, content: '', errorCode: 'APPROVAL_REJECTED' as AgentErrorCode });
+      }
+    }
+
+    if (input.signal.aborted) return done({ ok: false, content: '', errorCode: 'ABORTED' as AgentErrorCode });
+
+    // 6.6 并发：只读 4 路、写操作串行。
+    const lane = info.readOnly ? 'read' : 'write';
+    try {
+      if (lane === 'read') await acquireRead(input.signal);
+      else await acquireWrite(input.signal);
+    } catch {
+      return done({ ok: false, content: '', errorCode: 'ABORTED' as AgentErrorCode });
+    }
+
+    const controller = new AbortController();
+    const onOuterAbort = (): void => controller.abort();
+    input.signal.addEventListener('abort', onOuterAbort, { once: true });
+    // 单次超时：MCP 首启比常规调用宽（6.6）。
+    const timeoutMs = info.origin === 'mcp' ? budgets.mcpFirstStartMs : budgets.toolTimeoutMs;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const ctx: ToolContext = {
+      sessionId: input.sessionId,
+      runId: input.runId,
+      callId: input.callId,
+      agentId: 'default',
+      riskLevel: info.riskLevel,
+      signal: controller.signal,
+      deadline: startedAt + timeoutMs,
+      approval: input.approval ?? { request: async () => 'denied' },
+    };
+
+    try {
+      const content = await Promise.race([
+        Promise.resolve(implementation.run(input.args, ctx)),
+        // 超时/取消时让实现自己也能看到 signal；这里的 race 只是兜底（实现不听话也不会挂住调用方）。
+        new Promise<never>((_resolve, reject) => {
+          const fail = (): void => reject(new Error(controller.signal.reason ?? 'aborted'));
+          if (controller.signal.aborted) fail();
+          else controller.signal.addEventListener('abort', fail, { once: true });
+        }),
+      ]);
+      const text = typeof content === 'string' ? content : String(content);
+      const cut = truncateToolResult(text, budgets);
+      return done({ ok: true, content: cut.text, truncated: cut.truncated });
+    } catch (error) {
+      const code = toolErrorCodeOf(error, controller.signal.aborted);
+      return done({ ok: false, content: '', errorCode: code });
+    } finally {
+      clearTimeout(timer);
+      input.signal.removeEventListener('abort', onOuterAbort);
+      if (lane === 'read') releaseRead();
+      else releaseWrite();
+    }
+  }
+
+  return { execute, budgets };
+}
+
+/**
+ * 工具失败 → 6.2 错误码。
+ *
+ * 与模型失败不同：工具层的超时/取消**一律 TOOL_FAILED**（6.6 的语义是「这次工具没成」），
+ * 只有实现自己抛出带鉴权语义的错误时才映射成上游错误码——避免把工具问题说成模型问题。
+ *
+ * @param error - 实现抛出的错误。
+ * @param aborted - 是否因超时/取消中止。
+ * @returns 6.2 错误码。
+ */
+function toolErrorCodeOf(error: unknown, aborted: boolean): AgentErrorCode {
+  if (aborted) return 'TOOL_FAILED';
+  const code = classifyModelFailure(error);
+  if (code === 'auth') return 'AUTH_INVALID';
+  if (code === 'rate-limit') return 'RATE_LIMIT';
+  return 'TOOL_FAILED';
+}
+
+/** 风险等级的中文标签（日志与审批卡片共用）。 */
+export const RISK_LABELS: Readonly<Record<RiskLevel, string>> = Object.freeze({
+  0: 'L0 只读',
+  1: 'L1 低风险',
+  2: 'L2 需确认',
+  3: 'L3 高风险',
+});
