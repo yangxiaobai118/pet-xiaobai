@@ -490,13 +490,20 @@ function mcpServersCard() {
             maxlength: 32,
             oninput: (event) => setMcpRow(index, 'name', event.target.value),
           })),
-          mcpField('类型（stdio / http）', make('input', {
-            id: id('type'),
-            type: 'text',
-            value: row.type,
-            list: 'mcp-types',
-            onchange: (event) => setMcpType(index, event.target.value),
-          })),
+          mcpField('类型', (function () {
+            // 用面板自己的下拉（overlay 的 createSelect）：原生 datalist 的箭头点了只筛出当前值，
+            // 看着像个坏掉的控件；这里只有两项，直接给可点的菜单。
+            const select = createSelect(
+              [
+                { value: 'stdio', label: 'stdio（本地命令）' },
+                { value: 'http', label: 'http（远程地址）' },
+              ],
+              row.type,
+              (picked) => setMcpType(index, picked),
+            );
+            select.root.id = id('type');
+            return select.root;
+          })()),
         ];
         if (row.type === 'http') {
           fields.push(mcpField('地址（http/https）', make('input', {
@@ -586,7 +593,6 @@ function mcpServersCard() {
     '服务清单（可编辑）',
     '保存会整份替换 mcp.json（其它顶层键保留）并立刻重连；命令须在 main.mcp.allowedRunners 里；env / headers 的值不回显——留空沿用文件里的，填了就替换。',
     [
-      make('datalist', { id: 'mcp-types' }, [make('option', { value: 'stdio' }), make('option', { value: 'http' })]),
       make('div', {}, head),
       make('div', { class: 'rowList' }, body),
       make('div', { class: 'testRow' }, actions),

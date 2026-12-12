@@ -439,6 +439,14 @@ test('MCP 服务清单表单：保存走新端点、密钥不回显、失败逐�
   assert.match(settingsScript, /headerKeys/, 'headers 只回键名');
   assert.match(settingsScript, /envKeys/, 'env 只回键名');
 
+  // 类型选择用面板自己的下拉（原生 datalist 的箭头只筛当前值，看着像坏控件）。
+  assert.equal(settingsScript.includes("'mcp-types'"), false, '不再挂原生候选列表');
+  const typeField = settingsScript.slice(
+    settingsScript.indexOf("mcpField('类型'"),
+    settingsScript.indexOf("mcpField('类型'") + 700,
+  );
+  assert.match(typeField, /createSelect\(/, '类型是两项的下拉菜单');
+
   // 草稿只从脱敏字段生成：任何地方都不能把 server.headers 的值读进表单。
   const draftFn = settingsScript.slice(
     settingsScript.indexOf('function mcpDraftFrom'),
