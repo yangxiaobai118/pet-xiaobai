@@ -20,6 +20,8 @@ export interface PanelData {
   readonly busy: boolean;
   readonly loading: boolean;
   readonly error: string;
+  /** 正在生成的 run 身份（`start` 事件给的）；undefined = 没有在生成。 */
+  readonly runningRunId: string | undefined;
   /**
    * 刚发出、还没写进历史的这一句（点发送即出现）。
    *
@@ -124,6 +126,8 @@ export interface ChatPanelState extends PanelData {
   readonly setDraft: (text: string) => void;
   /** 记一次「正文是粘进来的」：下一次发送会上报 `user-pasted`（硬规则 1 的来源判据）。 */
   readonly markPaste: () => void;
+  /** 停止当前这一轮生成（按钮在生成中变成「停止」）。 */
+  readonly stop: () => void;
   /** 回应一条待确认的工具调用（批准 / 拒绝）。 */
   readonly respondApproval: (id: string, verdict: 'approved' | 'denied') => void;
   /** 输入框按键：真回车且输入法没在组合时发送，其余原样交给输入框。 */

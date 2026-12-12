@@ -60,4 +60,5 @@ export const en: Record<Key, string> = {
   approvalsDeny: 'Deny',
   approvalsExpired: 'Timed out, not executed',
   toolRunning: 'Running {tool}',
+  composerStop: 'Stop',
 };

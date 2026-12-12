@@ -36,6 +36,7 @@ const INITIAL: PanelData = {
   busy: false,
   loading: true,
   error: '',
+  runningRunId: undefined,
   pendingUser: undefined,
   streamText: '',
   streamTool: undefined,
@@ -91,7 +92,15 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
 
     useChatEffects({ data, patch, fail, reload, listRef, draftRef, newestTs });
 
-    const ports = { read: () => data, patch, fail, reload, takeOrigin: () => pasteRef.current.takeOrigin() };
+    const generation = useRef({ current: 0 });
+    const ports = {
+      read: () => data,
+      patch,
+      fail,
+      reload,
+      takeOrigin: () => pasteRef.current.takeOrigin(),
+      generation: generation.current,
+    };
     const history = createHistoryActions(ports);
     const shell = createShellActions({ ports, history, listRef, pageRounds: PAGE_ROUNDS });
     const sendActions = createSendActions(ports);
@@ -152,6 +161,7 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
           selected: data.selected.includes(ts) ? data.selected.filter((one) => one !== ts) : [...data.selected, ts],
         }),
       setDraft: (draft: string) => patch({ draft }),
+      stop: sendActions.stop,
       markPaste: () => pasteRef.current.markPaste(),
       respondApproval: (id: string, verdict: 'approved' | 'denied') => {
         // 先把这张卡摘掉（点击即消失，不用等一次网络往返），失败再把它放回去并提示

@@ -60,4 +60,5 @@ export const ja: Record<Key, string> = {
   approvalsDeny: '拒否',
   approvalsExpired: 'タイムアウトのため未実行',
   toolRunning: '{tool} を実行中',
+  composerStop: '停止',
 };

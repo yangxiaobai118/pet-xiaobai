@@ -58,6 +58,7 @@ export const zh = {
   approvalsDeny: '拒绝',
   approvalsExpired: '已超时，未执行',
   toolRunning: '正在使用 {tool}',
+  composerStop: '停止',
 };
 
 export type Key = keyof typeof zh;

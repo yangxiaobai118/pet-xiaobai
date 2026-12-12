@@ -7,6 +7,7 @@
  */
 import { encodeImageFile } from '../../shared/chat/encode.ts';
 import type { ChatOrigin } from '../../shared/chat/send.ts';
+import { cancelRun } from '../../shared/chat/cancel.ts';
 import { streamChat } from '../../shared/chat/stream.ts';
 import { ROUTE_PATH } from '../../shared/constants.ts';
 import {
@@ -32,6 +33,13 @@ export interface ActionPorts {
   readonly reload: (petId: string) => Promise<void>;
   /** 取走本轮来源（粘贴 / 键盘），发送时如实上报给宿主。 */
   readonly takeOrigin: () => ChatOrigin;
+  /**
+   * 发送代次（跨渲染存活）：每次发送自增。
+   *
+   * 插话时旧的那次 send 还在 await 里，它回来时会看到代次已经变了——那时**不许**动状态
+   * （不能把新草稿清掉、不能把新消息撤掉），否则一次插话会把用户刚发的那句吞掉。
+   */
+  readonly generation: { current: number };
 }
 
 /** 记忆动作：按轮删除与清空整只。 */
@@ -71,13 +79,21 @@ export function createHistoryActions(ports: ActionPorts): {
 /** 发送动作：附图压缩、发送、成功后重读。 */
 export function createSendActions(ports: ActionPorts): {
   send: () => void;
+  stop: () => void;
   pickFile: (file: File) => void;
 } {
   return {
     send: (): void => {
       const data = ports.read();
       const text = data.draft.trim();
-      if (text === '' || data.busy || data.petId === '') return;
+      if (text === '' || data.petId === '') return;
+      // 生成中再发 = **插话**：先掐掉当前这一轮，再立刻把新的一句发出去。
+      // 不排队等它说完——用户敲下回车就是想接过话头，让他等等于忽略这次输入。
+      if (data.busy) {
+        const running = data.runningRunId;
+        if (running !== undefined) void cancelRun(running).catch(() => undefined);
+      }
+      const myGen = (ports.generation.current += 1);
       const origin = ports.takeOrigin();
       // 点发送就先清空输入框、把这一句显示出去，再等模型——不让用户盯着一个没变化的输入框
       // 猜「到底发出去没有」。失败时会把草稿放回去（见下面的 catch 分支）。
@@ -101,6 +117,7 @@ export function createSendActions(ports: ActionPorts): {
               { mediaType: attachment.mediaType, data: attachment.base64 },
               origin,
             );
+            if (ports.generation.current !== myGen) return;
             if (!result.ok) {
               ports.patch({ draft: text, pendingUser: undefined });
               ports.fail(result.message);
@@ -119,24 +136,48 @@ export function createSendActions(ports: ActionPorts): {
                 ports.patch({ streamText: streamed });
                 return;
               }
+              // run 身份一到就记下来：这一刻起「停止」按钮才有事可做
+              if (event.type === 'start') {
+                ports.patch({ runningRunId: event.runId });
+                return;
+              }
               if (event.type === 'tool-call') ports.patch({ streamTool: event.tool });
               else if (event.type === 'tool-result') ports.patch({ streamTool: undefined });
             },
           });
           if (!state.ok) {
-            // 失败：把这句话放回输入框（重试就是再点一次），已流出的半句留着让人看到「说到哪」
-            ports.patch({ draft: text, pendingUser: undefined });
-            ports.fail(state.message ?? state.reason);
+            // 已经被后来的插话顶掉：这一轮的状态不归我管了，别把新一轮的草稿/气泡清掉
+            if (ports.generation.current !== myGen) return;
+            // 被用户停止 / 失败：把这句话放回输入框（重试就是再点一次）。
+            // 取消还要**安静**收场——用户自己按的停止，不该再弹一条红字报错。
+            ports.patch({ draft: text, pendingUser: undefined, streamText: '', runningRunId: undefined });
+            if (state.reason !== 'aborted') ports.fail(state.message ?? state.reason);
             return;
           }
-          ports.patch({ streamText: '', streamTool: undefined, pendingUser: undefined });
+          if (ports.generation.current !== myGen) return;
+          ports.patch({
+            streamText: '',
+            streamTool: undefined,
+            pendingUser: undefined,
+            runningRunId: undefined,
+          });
           await ports.reload(data.petId);
         } catch (error) {
           ports.fail(error);
         } finally {
-          ports.patch({ busy: false });
+          // 只有「最后一次发送」才关 busy：插话时旧的那次收尾不该把新的一轮放成空闲
+          if (ports.generation.current === myGen) ports.patch({ busy: false, runningRunId: undefined });
         }
       })();
+    },
+    stop: (): void => {
+      const runId = ports.read().runningRunId;
+      // 没有 run 身份就没什么可停的（请求还没到宿主那一拍）
+      if (runId === undefined) return;
+      // 不清 runningRunId：等流自己收尾再清，否则按钮会瞬间变回「发送」而流还在收
+      void cancelRun(runId).catch(() => {
+        // 取消失败不打扰用户：流仍会在宿主超时后自己结束
+      });
     },
     pickFile: (file: File): void => {
       void (async () => {

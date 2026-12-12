@@ -71,6 +71,7 @@ function stateOf(overrides: Partial<ChatPanelState> = {}): ChatPanelState {
     busy: false,
     loading: false,
     error: '',
+    runningRunId: undefined,
     pendingUser: undefined,
     streamText: '',
     streamTool: undefined,
@@ -131,17 +132,17 @@ describe('toolsNode —— 记忆线与刷新入口', () => {
 });
 
 describe('composerNode —— 生成中的灰化与转圈', () => {
-  test('busy → 容器带 is-busy 与 aria-busy，发送键换成转圈', () => {
+  test('busy → 容器带 is-busy 与 aria-busy，发送键换成可点的「停止」', () => {
     const node = composerNode(h, t, stateOf({ busy: true }));
     const composer = node as Node;
     assert.match(String(composer.props.className), /is-busy/);
     assert.equal(composer.props['aria-busy'], 'true');
 
-    const spinner = byClass(node, 'pet-chat-send-spinner');
-    assert.ok(spinner !== undefined, '生成中应渲染转圈节点');
-    assert.equal(spinner?.tag, 'span');
-    const send = byClass(node, 'pet-chat-send is-busy');
-    assert.equal(send?.props.disabled, true, '生成中发送键应禁用');
+    // 生成中不再是纯转圈（那是旧行为：用户只能干等），而是可以随时掐断的停止键
+    const stop = byClass(node, 'pet-chat-send is-stop');
+    assert.ok(stop !== undefined, '生成中应是停止键');
+    assert.equal(stop?.props.disabled, undefined, '停止键必须可点');
+    assert.equal(byClass(node, 'pet-chat-send-spinner'), undefined, '不再渲染转圈');
   });
 
   test('非 busy → 没有灰化与转圈，发送键是可点的箭头', () => {
@@ -150,7 +151,7 @@ describe('composerNode —— 生成中的灰化与转圈', () => {
     assert.doesNotMatch(String(composer.props.className), /is-busy/);
     assert.equal(byClass(node, 'pet-chat-send-spinner'), undefined);
     const send = byClass(node, 'pet-chat-send');
-    assert.equal(send?.props.disabled, false);
+    assert.ok(send?.props.disabled !== true, '空闲时发送键可点');
     assert.equal((send?.props.children as Node).tag, 'svg', '空闲时是箭头图标');
   });
 });
@@ -275,5 +276,28 @@ describe('刚发出的一句（M4：点发送即显示，不等生成）', () =>
       if (one.props.className === 'pet-chat-msg is-me pet-chat-msg-pending') none = one;
     });
     assert.equal(none, undefined);
+  });
+});
+
+describe('发送按钮：生成中变成「停止」（参考 DSH 的交互）', () => {
+  test('生成中：按钮可点、文案是停止、点击走 stop', () => {
+    let stopped = 0;
+    const node = composerNode(h, t, stateOf({ busy: true, stop: () => (stopped += 1) }));
+    const btn = byClass(node, 'pet-chat-send is-stop');
+    assert.ok(btn !== undefined, '生成中要变成停止按钮');
+    assert.equal(btn?.props.disabled, undefined, '停止按钮必须可点（这正是它与纯转圈的区别）');
+    assert.equal(btn?.props['aria-label'], '停止');
+    (btn?.props.onClick as () => void)();
+    assert.equal(stopped, 1);
+  });
+
+  test('空闲：按钮是发送，点击走 send', () => {
+    let sent = 0;
+    const node = composerNode(h, t, stateOf({ busy: false, send: () => (sent += 1) }));
+    const btn = byClass(node, 'pet-chat-send');
+    assert.ok(btn !== undefined);
+    assert.equal(btn?.props['aria-label'], '发送');
+    (btn?.props.onClick as () => void)();
+    assert.equal(sent, 1);
   });
 });

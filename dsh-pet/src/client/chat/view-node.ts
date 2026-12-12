@@ -210,6 +210,17 @@ function previewNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'], state: 
 }
 
 /** 发送键里的箭头：与 DSH 输入框一致的圆形按钮造型。 */
+/** 停止图标：一个实心方块（与「发送」的箭头形成明确对照）。 */
+function stopIcon(h: ChatPanelRuntime['h']): unknown {
+  return h('svg', {
+    viewBox: '0 0 24 24',
+    width: 16,
+    height: 16,
+    'aria-hidden': 'true',
+    children: [h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 2, fill: 'currentColor', stroke: 'none' })],
+  });
+}
+
 function sendIcon(h: ChatPanelRuntime['h']): unknown {
   return h('svg', {
     viewBox: '0 0 24 24',
@@ -350,16 +361,15 @@ export function composerNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'],
             ],
           }),
           h('span', { className: 'pet-chat-composer-spacer' }),
+          // 生成中这个按钮变成「停止」：用户可以随时掐断这一轮，而不是干等它说完。
+          // 与「发送」共用一个位置，但**永远可点**——这正是它与纯转圈的全部差别。
           h('button', {
             type: 'button',
-            className: 'pet-chat-send' + (state.busy ? ' is-busy' : ''),
-            'aria-label': state.busy ? t('composerSending') : t('composerSend'),
-            onClick: () => state.send(),
-            disabled: state.busy,
-            // 生成中换转圈：箭头留着会让人以为还能点（按钮此时是 disabled）
-            children: state.busy
-              ? h('span', { className: 'pet-chat-send-spinner', 'aria-hidden': 'true' })
-              : sendIcon(h),
+            className: 'pet-chat-send' + (state.busy ? ' is-stop' : ''),
+            'aria-label': state.busy ? t('composerStop') : t('composerSend'),
+            title: state.busy ? t('composerStop') : undefined,
+            onClick: () => (state.busy ? state.stop() : state.send()),
+            children: state.busy ? stopIcon(h) : sendIcon(h),
           }),
         ],
       }),

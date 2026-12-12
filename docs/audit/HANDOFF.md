@@ -267,6 +267,15 @@
     （直接复制粘贴即可，不用再去翻 `standalone-runtime.json`）；客户端把 401/403 翻成
     「令牌已失效（服务重启会更换令牌）：请用启动时打印的「设置页」地址重新打开本页」。
 
+29. **真机反馈：生成中只能干等**（用户第四条实机反馈，并给出 DSH 的交互参考）。两件事：
+    - **停止按钮**：生成中发送键变成实心方块的「停止」，**始终可点**（不是转圈禁用）——点它走
+      `POST /agent/run/:id/cancel`；取消后安静收场（不弹红字），把这句话放回输入框可直接重发。
+      run 身份来自流的 `start` 事件，落在 `PanelData.runningRunId`。
+    - **插话**：生成中直接敲回车再发一句 = 掐掉当前这一轮并**立刻**发新的，不排队等它说完。
+      实现要点是「发送代次」：每次发送自增（`ports.generation`），旧的那次收尾回来发现代次变了
+      就**不碰状态**——否则一次插话会把用户刚发的那句吞掉、把 busy 关掉。
+    用例：`view-node.test.ts` 的停止键两条（可点 / 文案 / 回调）+ 旧的「转圈」两条改成新行为。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -336,7 +345,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3598 条单测
+pnpm test                           # 3600 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

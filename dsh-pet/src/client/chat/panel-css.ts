@@ -458,6 +458,13 @@ export const PANEL_CSS = `
   border-color: var(--dsw-alias-state-business-primary);
 }
 
+/* 生成中的「停止」键：位置上与发送键重合，但**始终可点**——它就是这一轮的刹车 */
+.pet-chat-send.is-stop {
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-bg-l1);
+  cursor: pointer;
+}
+
 /* 刚发出、还没进历史的那一句：视觉上略淡，暗示「已发送但还没落盘」 */
 .pet-chat-msg-pending {
   opacity: 0.75;
