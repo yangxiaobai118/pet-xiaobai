@@ -129,3 +129,49 @@ describe('sendChat 请求体', () => {
     }
   });
 });
+
+describe('sendChat 请求体 —— 多图', () => {
+  /** 用桩替换 fetch 并收集请求体。 */
+  function capture(): { bodies: string[]; restore: () => void } {
+    const bodies: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+      bodies.push(String(init?.body ?? ''));
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as typeof fetch;
+    return {
+      bodies,
+      restore: () => {
+        globalThis.fetch = original;
+      },
+    };
+  }
+
+  test('多图走 attachments[]，不再带旧的 attachment 字段', async () => {
+    const captured = capture();
+    try {
+      await sendChat('http://x/chat', '看这几张', undefined, undefined, [
+        { mediaType: 'image/png', data: 'AAA' },
+        { mediaType: 'image/png', data: 'BBB' },
+      ]);
+      const body = JSON.parse(captured.bodies[0] ?? '{}') as Record<string, unknown>;
+      assert.equal(Array.isArray(body.attachments), true);
+      assert.equal((body.attachments as unknown[]).length, 2);
+      assert.equal('attachment' in body, false, '多图时不该再发旧字段');
+    } finally {
+      captured.restore();
+    }
+  });
+
+  test('空数组 / 不传 → 回落到单图旧字段（旧调用方不受影响）', async () => {
+    const captured = capture();
+    try {
+      await sendChat('http://x/chat', '看图', { mediaType: 'image/png', data: 'AAA' }, undefined, []);
+      const body = JSON.parse(captured.bodies[0] ?? '{}') as Record<string, unknown>;
+      assert.deepEqual(body.attachment, { mediaType: 'image/png', data: 'AAA' });
+      assert.equal('attachments' in body, false);
+    } finally {
+      captured.restore();
+    }
+  });
+});

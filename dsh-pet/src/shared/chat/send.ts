@@ -43,12 +43,15 @@ export async function sendChat(
   text: string,
   attachment?: ChatAttachment,
   origin?: ChatOrigin,
+  /** 多图（与 `attachment` 二选一；给了它就忽略 `attachment`）。 */
+  attachments?: readonly ChatAttachment[],
 ): Promise<ChatSendState> {
   // 只在有非缺省来源时才加字段：不粘贴的那条路与加字段前逐字一致（回归测试钉的是这条）
   const withOrigin = origin !== undefined && origin !== 'user-typed';
+  // 多图走 `attachments`，单图还是老字段——两条路都保留，旧调用方一个字都不用改
   const body = {
     text,
-    ...(attachment ? { attachment } : {}),
+    ...(attachments !== undefined && attachments.length > 0 ? { attachments } : attachment ? { attachment } : {}),
     ...(withOrigin ? { origin } : {}),
   };
   const res = await fetch(baseUrl, {
