@@ -298,6 +298,12 @@
     报错同时带上**文件类型与大小**（`（image/webp，4 KB）`），免得只给一句「解不出图片」。
     用例 +3：`encode-load.test.ts` 用桩分别模拟「只放 blob:」「只放 data:」「两条都被拦」。
 
+33. **真机反馈：要能粘贴截图**。面板的 `onPaste` 原来只看 `clipboardData.files[0]`，而截图工具
+    （Win+Shift+S、QQ/微信截图）常把图放在 `items`（`kind: 'file'`）里 —— 表现就是「粘了没反应」。
+    改用既有 helper `firstImageFromClipboard`（先 files 再 items）；纯文本粘贴仍不拦截、照旧打
+    「粘贴来源」标记。用例 +2：`view-node.test.ts` 的「只在 items 里带图 → 仍收下并拦默认行为」
+    与「纯文本 → 不拦截、打标记」。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -367,7 +373,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3607 条单测
+pnpm test                           # 3609 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

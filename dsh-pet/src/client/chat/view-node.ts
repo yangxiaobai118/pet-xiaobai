@@ -6,6 +6,7 @@
  */
 import { claimFileDragOver, claimFileDrop, markDropTarget, unmarkDropTarget } from '../file-drop.ts';
 import type { DragLike, DropTargetLike } from '../file-drop.ts';
+import { firstImageFromClipboard } from '../../shared/chat/image-pick.ts';
 import type { Key } from './locales/index.ts';
 import type { ChatPanelRuntime } from './runtime.ts';
 import type { ChatPanelState, ConfirmKind, DraftKeyEvent } from './types.ts';
@@ -353,7 +354,8 @@ export function composerNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'],
         placeholder: t('composerPlaceholder'),
         onChange: (event: { target: { value: string } }) => state.setDraft(event.target.value),
         onPaste: (event: { clipboardData: DataTransfer | null; preventDefault: () => void }) => {
-          const file = event.clipboardData?.files?.[0];
+          // 截图工具与「复制图片」有的只填 items（kind=file），只看 files 会表现为「粘了没反应」
+          const file = firstImageFromClipboard(event.clipboardData);
           if (file === undefined) {
             // 纯文本粘贴照旧进输入框，但要记下来：这一段会被宿主当数据处理（硬规则 1）
             state.markPaste();

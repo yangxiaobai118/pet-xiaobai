@@ -320,3 +320,65 @@ describe('排队条（生成中回车排队 + Ctrl/Cmd+Enter 插话）', () => {
     assert.match(String(hint?.props.children), /Ctrl\/Cmd\+Enter/);
   });
 });
+
+describe('粘贴图片（截图 / 复制图片）', () => {
+  /** 造一个只填 items 的 clipboardData（截图工具常见形态）。 */
+  function clipboardWithItemsOnly(): {
+    clipboardData: unknown;
+    preventDefault: () => void;
+    prevented: () => boolean;
+  } {
+    const file = { type: 'image/png', size: 1024, name: 'image.png' } as unknown as File;
+    let prevented = false;
+    return {
+      clipboardData: { files: [], items: [{ kind: 'file', getAsFile: () => file }] },
+      preventDefault: () => {
+        prevented = true;
+      },
+      prevented: () => prevented,
+    };
+  }
+
+  test('剪贴板只在 items 里带图 → 仍然收下（不被当成纯文本）', () => {
+    const picked: File[] = [];
+    const marked: number[] = [];
+    const node = composerNode(
+      h,
+      t,
+      stateOf({
+        pickFile: (file: File) => picked.push(file),
+        markPaste: () => marked.push(1),
+      }),
+    );
+    const area = byClass(node, 'pet-chat-input') as Node;
+    const paste = clipboardWithItemsOnly();
+    (area.props.onPaste as (event: unknown) => void)(paste);
+    assert.equal(picked.length, 1, '应当把剪贴板里的图交给 pickFile');
+    assert.equal(paste.prevented(), true, '收下图后要拦掉默认粘贴（别把文件名塞进输入框）');
+    assert.equal(marked.length, 0, '不当成纯文本粘贴');
+  });
+
+  test('纯文本粘贴 → 不拦截，按「粘贴来源」打标记', () => {
+    const picked: File[] = [];
+    const marked: number[] = [];
+    const node = composerNode(
+      h,
+      t,
+      stateOf({
+        pickFile: (file: File) => picked.push(file),
+        markPaste: () => marked.push(1),
+      }),
+    );
+    const area = byClass(node, 'pet-chat-input') as Node;
+    let prevented = false;
+    (area.props.onPaste as (event: unknown) => void)({
+      clipboardData: { files: [], items: [{ kind: 'string', getAsFile: () => null }] },
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    assert.equal(picked.length, 0);
+    assert.equal(prevented, false, '纯文本要让浏览器照常插进输入框');
+    assert.equal(marked.length, 1);
+  });
+});
