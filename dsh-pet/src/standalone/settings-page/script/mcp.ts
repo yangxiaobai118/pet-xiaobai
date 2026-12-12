@@ -197,14 +197,21 @@ function setMcpType(index, value) {
   renderMcp();
 }
 
-/** 加一行空草稿。 */
+/** 加一行空草稿（加完把光标放到「名称」上：新行在列表末尾，不聚焦等于让人自己找）。 */
 function addMcpRow() {
   if (!Array.isArray(mcpView.draft)) mcpView.draft = [];
   mcpView.draft.push({ name: '', type: 'stdio', command: '', args: '', url: '', headers: '', headerKeys: [], envKeys: [] });
   mcpView.dirty = true;
   mcpView.probes = {};
   mcpView.probing = {};
+  mcpView.noteBad = false;
+  mcpView.note = '已加一台服务：填完名字与命令后点「保存并重连」才会真的连。';
   renderMcp();
+  const first = byId('mcp-name-' + String(mcpView.draft.length - 1));
+  if (first) {
+    if (typeof first.scrollIntoView === 'function') first.scrollIntoView({ block: 'center' });
+    if (typeof first.focus === 'function') first.focus();
+  }
 }
 
 /**
@@ -605,10 +612,12 @@ function mcpServersCard() {
       make('div', {}, head),
       liveLine,
       make('div', { class: 'testRow' }, actions),
-      make('div', { class: 'rowList' }, body),
+      // 「加一台」紧跟保存那一排：清单长了也不用滚到底，按钮也不是一行灰字（用户反馈同款问题）。
       make('div', { class: 'testRow' }, [
-        make('button', { class: 'btn ghost', type: 'button', text: '增加一台服务', onclick: () => addMcpRow() }),
+        make('button', { class: 'btn', type: 'button', text: '增加一台服务', onclick: () => addMcpRow() }),
+        make('span', { class: 'fieldHint', text: '加完填名字与命令，再点「保存并重连」。' }),
       ]),
+      make('div', { class: 'rowList' }, body),
     ],
   );
 }

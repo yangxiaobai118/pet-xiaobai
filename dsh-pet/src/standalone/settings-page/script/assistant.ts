@@ -10,6 +10,20 @@
 /** 生成助理分区片段。 */
 export function assistantScript(): string {
   return `
+/** 通道类型的中文名（卡片与「新增」下拉共用一份，免得两处叫法走偏）。 */
+function assistantTypeLabel(type) {
+  if (type === 'feishu') return '飞书';
+  if (type === 'telegram') return 'Telegram 机器人';
+  return '通用 webhook';
+}
+
+/** 这一行第一个该填的密钥框（新增后把光标放上去）。 */
+function assistantFirstKeyField(type) {
+  if (type === 'telegram') return 'botToken';
+  if (type === 'webhook') return 'inboundSecret';
+  return 'verificationToken';
+}
+
 /** 出站消息的种类说法。 */
 function outboundKindLabel(kind) {
   if (kind === 'reply') return '回复';
@@ -129,7 +143,7 @@ function assistantChannelDraft(config) {
   const list = config && Array.isArray(config.channels) ? config.channels : [];
   return list.map((one) => ({
     id: String(one.id || ''),
-    type: one.type === 'webhook' ? 'webhook' : 'feishu',
+    type: one.type === 'webhook' ? 'webhook' : one.type === 'telegram' ? 'telegram' : 'feishu',
     enabled: one.enabled !== false,
     allowedSenders: Array.isArray(one.allowedSenders) ? one.allowedSenders.join(', ') : '',
     allowedChats: Array.isArray(one.allowedChats) ? one.allowedChats.join(', ') : '',
@@ -229,7 +243,15 @@ function addAssistantChannel(type) {
   assistantChannelView.dirty = true;
   assistantChannelView.probes = {};
   assistantChannelView.probing = {};
+  assistantChannelView.noteBad = false;
+  assistantChannelView.note = '已加一条「' + assistantTypeLabel(type) + '」：填完点「保存并生效」才会真的注册。';
   renderAssistant();
+  // 新行在列表末尾：把光标放到这一行第一个密钥框上，省得自己找（列表长时尤其明显）。
+  const first = byId('assistant-ch-' + type + '-' + assistantFirstKeyField(type));
+  if (first) {
+    if (typeof first.scrollIntoView === 'function') first.scrollIntoView({ block: 'center' });
+    if (typeof first.focus === 'function') first.focus();
+  }
 }
 
 /**
@@ -405,8 +427,6 @@ function assistantChannelField(row, index, overridden, field, label, options) {
 function assistantChannelConfigCard(config, liveChannels) {
   const rows = Array.isArray(assistantChannelView.draft) ? assistantChannelView.draft : [];
   const types = ['feishu', 'telegram', 'webhook'].filter((type) => !rows.some((row) => row.type === type));
-  /** 类型的中文名（面板里只有这三处要用，不另建字典）。 */
-  const typeLabel = (type) => (type === 'feishu' ? '飞书' : type === 'telegram' ? 'Telegram 机器人' : '通用 webhook');
   const overriddenOf = (type) => {
     const block = config && config.overridden ? config.overridden[type] : null;
     return Array.isArray(block) ? block : [];
@@ -439,14 +459,12 @@ function assistantChannelConfigCard(config, liveChannels) {
           make('span', { class: 'rowCheckTitle', text: '启用这条通道（停用后不注册，也不报缺配置）' }),
         ]));
         if (row.type === 'telegram') {
-        const token = String(row.botToken || '').trim();
-        return Object.assign(
-          base,
-          { allowedChats: assistantListOf(row.allowedChats) },
-          token === '' ? {} : { botToken: token },
-        );
-      }
-      if (row.type === 'webhook') {
+          fields.push(assistantChannelField(row, index, overridden, 'botToken', 'Bot Token（@BotFather 给的那串）', {
+            password: true,
+            saved: row.hasBotToken,
+            placeholder: row.hasBotToken ? '' : '123456789:AAE...（只填这一项就能收消息）',
+          }));
+        } else if (row.type === 'webhook') {
           fields.push(assistantChannelField(row, index, overridden, 'inboundSecret', '入站共享密钥（Authorization: Bearer）', {
             password: true,
             saved: row.hasInboundSecret,
@@ -477,14 +495,25 @@ function assistantChannelConfigCard(config, liveChannels) {
             placeholder: '开了签名校验才填',
           }));
         }
+        const sendersPlaceholder = row.type === 'feishu'
+          ? 'ou_xxx, ou_yyy'
+          : row.type === 'telegram' ? '你的数字 user id，如 123456789' : 'alice, bob';
         fields.push(assistantChannelField(row, index, overridden, 'allowedSenders', '允许的发送者（逗号分隔）', {
-          placeholder: row.type === 'feishu' ? 'ou_xxx, ou_yyy' : 'alice, bob',
-          hint: '空 = 谁都不理（没配 ALLOW_ALL 时默认拒绝）。',
+          placeholder: sendersPlaceholder,
+          hint: row.type === 'telegram'
+            ? 'Telegram 的发送者 id 是一串数字（找 @userinfobot 要）。空 = 谁都不理。'
+            : '空 = 谁都不理（没配 ALLOW_ALL 时默认拒绝）。',
         }));
         if (row.type === 'feishu') {
           fields.push(assistantChannelField(row, index, overridden, 'allowedChats', '允许的会话（逗号分隔，可选）', {
             placeholder: 'oc_xxx',
             hint: '空 = 不限制会话，仍受发送者白名单约束。',
+          }));
+        }
+        if (row.type === 'telegram') {
+          fields.push(assistantChannelField(row, index, overridden, 'allowedChats', '允许的会话（逗号分隔，可选）', {
+            placeholder: '123456789 或群 -1001234567890',
+            hint: '空 = 不限制会话，仍受发送者白名单约束；群里要 @机器人 才算发给它。',
           }));
         }
         if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
@@ -502,7 +531,7 @@ function assistantChannelConfigCard(config, liveChannels) {
           make('div', { class: 'rowMain' }, [
             make('span', {
               class: 'rowTitle',
-              text: typeLabel(row.type) + '（' + row.id + '）',
+              text: assistantTypeLabel(row.type) + '（' + row.id + '）',
             }),
             make('span', {
               class: 'rowDesc',
@@ -524,18 +553,26 @@ function assistantChannelConfigCard(config, liveChannels) {
         ]);
       });
 
+  // 加一条：紧挨着保存按钮那一排（列表长了也不用滚到底去找），用实心按钮——灰字点起来像没反应。
   const addRow = [];
   if (types.length > 0) {
     const select = make('select', { id: 'assistant-channel-new' });
     for (const type of types) {
-      select.append(make('option', { value: type, text: typeLabel(type) }));
+      select.append(make('option', { value: type, text: assistantTypeLabel(type) }));
     }
-    addRow.push(select, make('button', {
-      class: 'btn ghost',
-      type: 'button',
-      text: '添加通道',
-      onclick: () => addAssistantChannel(select.value),
-    }));
+    addRow.push(
+      make('span', { class: 'fieldHint', text: '新增通道：' }),
+      select,
+      make('button', {
+        class: 'btn',
+        type: 'button',
+        text: '添加通道',
+        onclick: () => addAssistantChannel(select.value),
+      }),
+      make('span', { class: 'fieldHint', text: '每种类型一条；加完填密钥，再点「保存并生效」。' }),
+    );
+  } else {
+    addRow.push(make('span', { class: 'fieldHint', text: '三种通道都已加上了（每种类型一条）。' }));
   }
 
   const actions = [
@@ -590,8 +627,8 @@ function assistantChannelConfigCard(config, liveChannels) {
       head,
       [liveLine],
       [make('div', { class: 'testRow' }, actions)],
+      [make('div', { class: 'testRow' }, addRow)],
       [make('div', { class: 'rowList' }, body)],
-      addRow.length > 0 ? [make('div', { class: 'testRow' }, addRow)] : [],
     ),
   );
 }

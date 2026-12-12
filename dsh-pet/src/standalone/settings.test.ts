@@ -51,8 +51,10 @@ type FakeNode = {
   children: FakeNode[];
   listeners: Record<string, () => void>;
   classList: { toggle(): void };
+  /** 脚本 setAttribute 过的东西（下拉的 id、aria 状态都在这里，测试要按 id 找节点）。 */
+  attrs: Record<string, string>;
   append(...kids: unknown[]): void;
-  setAttribute(): void;
+  setAttribute(name: string, value: string): void;
   addEventListener(name: string, fn: () => void): void;
   removeEventListener(): void;
   remove(): void;
@@ -78,14 +80,46 @@ interface Page {
   lastAiBody(): Record<string, unknown>;
   /** 最近一次确认框的两个按钮；没弹过就是空数组。 */
   lastDialogActions(): FakeNode[];
+  /** 分区导航格（只有 setupPage({ assistantPanel: true }) 才有）：点它等于用户点侧边栏。 */
+  navCells: FakeNode[];
+  /** 假 DOM 树里所有节点（含文本节点），用来断言「画出来的是什么」。 */
+  nodesOf(id: string): FakeDOMNode[];
 }
+
+/** 假 DOM 树里的任意节点：只有脚本真的用到的那几个字段。 */
+type FakeDOMNode = {
+  textContent?: string;
+  className?: string;
+  attrs?: Record<string, string>;
+  children?: unknown[];
+  listeners?: Record<string, (event?: unknown) => unknown>;
+};
+
+/** 深度优先收集假 DOM 树（文本节点没有 children，照样收）。 */
+function walkAll(root: unknown, out: FakeDOMNode[] = []): FakeDOMNode[] {
+  if (!root || typeof root !== 'object') return out;
+  const node = root as FakeDOMNode;
+  out.push(node);
+  if (Array.isArray(node.children)) for (const kid of node.children) walkAll(kid, out);
+  return out;
+}
+
+/**
+ * 起页面的可选开关。
+ *
+ * 默认只跑到仪表盘那份数据（历史用法）：只有把「助理」分区打开时，导航格才会挂上，
+ * 启动后点一下就等于用户点了侧边栏——通道卡片才会真的画出来。
+ */
+type PageOptions = {
+  assistantPanel?: boolean;
+};
 
 /**
  * 起一份页面：假 DOM + 真脚本。
  *
  * 每个 test 都新建，避免用例之间互相污染——脚本在启动时会发请求、改元素状态。
  */
-async function setupPage(): Promise<Page> {
+async function setupPage(options: PageOptions = {}): Promise<Page> {
   const elements = new Map<string, FakeElement>();
   const element = (id: string): FakeElement => {
     if (!elements.has(id))
@@ -125,11 +159,14 @@ async function setupPage(): Promise<Page> {
       dataset: {} as Record<string, string>,
       children: [] as unknown[],
       listeners: {} as Record<string, () => void>,
+      attrs: {} as Record<string, string>,
       classList: { toggle() {} },
       append(...kids: unknown[]) {
         (el.children as unknown[]).push(...kids);
       },
-      setAttribute() {},
+      setAttribute(name: string, value: string) {
+        (el.attrs as Record<string, string>)[name] = String(value);
+      },
       addEventListener(name: string, fn: () => void) {
         (el.listeners as Record<string, () => void>)[name] = fn;
       },
@@ -149,6 +186,12 @@ async function setupPage(): Promise<Page> {
   };
 
   const body = node();
+  /** 侧边栏导航格：只有 assistantPanel 打开时才给一格「助理」，否则启动只切仪表盘。 */
+  const navCells: FakeNode[] = options.assistantPanel ? [node()] : [];
+  if (navCells[0]) {
+    navCells[0].dataset = { tab: 'assistant', title: '助理' };
+    navCells[0].className = 'navCell';
+  }
   const requests: RecordedRequest[] = [];
   let stripped = '';
   runInNewContext(settingsScript, {
@@ -162,7 +205,7 @@ async function setupPage(): Promise<Page> {
       createElement: node,
       createElementNS: node,
       createTextNode: (text: string) => ({ nodeType: 3, textContent: text }),
-      querySelectorAll: () => [],
+      querySelectorAll: () => navCells,
       addEventListener() {},
       removeEventListener() {},
       body,
@@ -185,6 +228,25 @@ async function setupPage(): Promise<Page> {
               { id: 'm-one', name: 'M One' },
               { id: 'm-two', name: 'm-two' },
             ],
+          }),
+        };
+      }
+      if (url.endsWith('/assistant/channels')) {
+        // 通道卡片要能画到三种类型：飞书（已配）、Telegram（已配）、webhook（还没加）。
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            channels: [{ id: 'loopback', label: '回环通道（本机自测）', approvals: true }],
+            pending: [],
+            config: {
+              channels: [
+                { id: 'feishu', type: 'feishu', enabled: true, hasVerificationToken: true, hasBotWebhook: true },
+                { id: 'telegram', type: 'telegram', enabled: true, hasBotToken: true },
+              ],
+              overridden: {},
+            },
           }),
         };
       }
@@ -244,6 +306,8 @@ async function setupPage(): Promise<Page> {
     element,
     requests,
     body,
+    navCells,
+    nodesOf: (id: string) => element(id).children.flatMap((kid) => walkAll(kid)),
     stripped: () => stripped,
     aiRequests,
     lastAiBody: () => {
@@ -560,6 +624,52 @@ test('助理通道支持 Telegram：填 bot token 即可（原生长轮询，不
   assert.match(settingsScript, /Telegram 机器人/, '类型文案');
   assert.match(settingsScript, /botToken/, '提交体带 botToken');
   assert.match(settingsScript, /DSH_PET_TELEGRAM_BOT_TOKEN/, '环境变量覆盖提示里带 token 变量');
+});
+
+test('助理通道卡：Telegram 行按类型画出来，「添加通道」点一下真的多一行（渲染跑一遍）', async () => {
+  // 回归：上一版把「提交体」那段代码误拼进了卡片渲染里，渲染 telegram 行时抛 ReferenceError，
+  // 表现就是「点添加通道没反应」。这条用例把卡片真的画一遍、真点一下，专抓这一类「拼串拼错」。
+  const page = await setupPage({ assistantPanel: true });
+  const cell = page.navCells[0];
+  assert.ok(cell && cell.listeners.click, '助理导航格要接到点击上');
+  await cell.listeners.click();
+  await settle();
+  await settle();
+
+  const texts = (): string[] => page.nodesOf('assistant-cards').map((node) => String(node.textContent || ''));
+  assert.ok(page.element('assistant-cards').children.length > 0, '通道卡片要画出来（渲染不能抛异常）');
+  assert.ok(texts().includes('Telegram 机器人（telegram）'), '文件里那条 telegram 要按 Telegram 画，不能错画成飞书');
+  assert.ok(texts().includes('飞书（feishu）'), '飞书行照常画');
+
+  const add = page.nodesOf('assistant-cards').find((node) => node.textContent === '添加通道');
+  assert.ok(add && add.listeners && add.listeners.click, '「添加通道」按钮要画出来、要能点');
+  // 真浏览器里 <select> 的默认值就是第一项；测试替身不会自动选，这里手动给上。
+  const select = page
+    .nodesOf('assistant-cards')
+    .find((node) => node.attrs && node.attrs.id === 'assistant-channel-new');
+  assert.ok(select, '「新增通道」下拉要画出来');
+  (select as unknown as { value: string }).value = 'webhook';
+  await add.listeners.click();
+  await settle();
+
+  const after = texts();
+  assert.ok(after.includes('通用 webhook（webhook）'), '点一下要真的多出一条（webhook 是唯一还没加的类型）');
+  assert.ok(
+    after.some((text) => text.indexOf('已加一条「通用 webhook」') >= 0),
+    '加完要给回执，不能点了没反应',
+  );
+
+  // MCP 服务清单是同一套「加一行」动作：按钮也要真的能点、点了要多一行并给回执。
+  const addServer = page.nodesOf('mcp-cards').find((node) => node.textContent === '增加一台服务');
+  assert.ok(addServer && addServer.listeners && addServer.listeners.click, '「增加一台服务」按钮要画出来、要能点');
+  await addServer.listeners.click();
+  await settle();
+  assert.ok(
+    page
+      .nodesOf('mcp-cards')
+      .some((node) => node.textContent === '已加一台服务：填完名字与命令后点「保存并重连」才会真的连。'),
+    'MCP 加一台也要给回执（不能点了没反应）',
+  );
 });
 
 test('配置卡片：保存按钮在顶部、保存后给回执、当前生效的通道/服务一眼可见', () => {
