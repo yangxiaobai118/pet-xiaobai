@@ -47,7 +47,9 @@
 14. **M3 起点（契约层）**：`docs/audit/M3-SCOPE.md` 给出方案第六章到本仓库现状的逐条差距与
     M3-1…M3-4 落位；`src/host/agent/contracts.ts` 已落地 6.2 的 7 类事件、6.3 的来源/信任与 untrusted 包裹、
     6.4 的工具引用规则、8.4 的权限分级、6.6 的预算表与退避/截断，以及 M2 失败码 → 6.2 错误码的映射
-    （18 条单测）。下一步是 `run-store.ts`（cancel/status/usage）与 `run.ts`（把一次性生成包成事件流）。
+    （18 条单测）。**M3-1 已完成**：`run-store.ts`（runId 账本：状态机 / 取消信号 / 用量 / 终态不可改 / 上限 200）
+    与 `run.ts`（单轮事件流：`start → text-delta* → usage → done|error`，取消与超时都在 1s 内收尾，
+    `onAudit` 给出耗时与用量），再加 16 条单测。下一步是 M3-2（工具注册与执行 + ApprovalGate）。
 
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 

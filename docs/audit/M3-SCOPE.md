@@ -28,15 +28,15 @@
 
 ## 二、M3 分阶段落位
 
-### M3-1 契约层 + 单轮 run（进行中：契约层已落地）
+### M3-1 契约层 + 单轮 run（**已完成**）
 
 新目录 `src/host/agent/`，只放内核，不碰 UI 与 HTTP：
 
 | 文件 | 内容 | 验收 |
 | --- | --- | --- |
 | `contracts.ts` **已落地** | `ChatEvent`（7 类）/ `AgentErrorCode`（9 个）/ `Origin`·`Trust`·`trustOf` / `ToolRef` 规则与 `toolOriginOf` / `RiskLevel`·`approvalPolicyFor`·`mayRunWithoutApproval` / 6.6 预算表与 `retryDelayMs` / `truncateToolResult` / `ModelFailureCode → AgentErrorCode` 映射 | 18 条单测：来源信任、包裹、引用合法性、权限分级、预算表、退避抖动、截断、错误码映射 |
-| `run-store.ts`（下一步） | runId → `{ status, model, startedAt, usage }`；`cancel(runId)`、`getStatus`、`finish` | 取消幂等；状态迁移表 |
-| `run.ts`（下一步） | 把一次性生成包成事件流：`start → text-delta* → usage → done`；失败走 `error`（用 M2 的失败码映射） | 7 类事件里至少 5 类可产出；取消 1s 内结束 |
+| `run-store.ts` **已落地** | runId → `{ status, sessionId, model, startedAt/endedAt, usage, finishReason, errorCode, abortReason }`；`start/get/list/cancel/timeout/clear`；每轮自带 `AbortSignal`；终态不可改；账本上限 200 | 取消幂等且 signal 立刻 abort；终态写入被忽略；超时与取消原因分开 |
+| `run.ts` **已落地** | 把一次性生成包成 6.2 事件流：`start → text-delta* → usage → done/error`；单轮预算到点由 `timeout` 中止；`onAudit` 终止回调给出「谁/结果/耗时/用量」 | 取消与超时都在 1s 内收尾；超时发 `error{TIMEOUT}`、用户取消发 `done{aborted}`；取消发生在首次取块前也不会进生产者（防挂死） |
 
 M3-1 不做工具、不做审批——但契约先冻结（方案 6.1 第 5 条：语义在 M3 前冻结）。
 
@@ -64,10 +64,10 @@ M3-1 不做工具、不做审批——但契约先冻结（方案 6.1 第 5 条�
 
 | 验收项 | 落点 | 何时可演示 |
 | --- | --- | --- |
-| 取消 1s 内生效且无残留 | `run-store` 的 `cancel` + 生成循环的 signal 检查 | M3-1 |
+| 取消 1s 内生效且无残留 | `run-store` 的 `cancel` + 生成循环的 signal 检查 | **M3-1 已演示**（单测：取消后事件流 <1s 收到 `done{aborted}`；账本无残留 run） |
 | 超时 / 重试按 6.6 | `contracts.ts` 常量 + M3-2 执行器 | M3-2 |
 | 注入用例逐条可演示 | M3-3 的脚本化用例（六条硬规则各一条） | M3-3 |
-| 单轮 run 的 token 与耗时可从审计回溯 | `run-store` 的 usage + 审计行 | M3-1（内存）→ M3-3（持久） |
+| 单轮 run 的 token 与耗时可从审计回溯 | `run-store` 的 usage + `onAudit` 回调 | **M3-1 已具备**（内存 + 回调；M3-3 换 JSONL 落盘时签名不变） |
 
 ## 四、与方案拓扑的差异（必须提前定案）
 
