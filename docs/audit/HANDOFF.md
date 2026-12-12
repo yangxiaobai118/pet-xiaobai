@@ -415,7 +415,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3776 条单测（1 条既有 skip）
+pnpm test                           # 3796 条单测（1 条既有 skip）
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自测（假模型 + 临时数据根）
@@ -506,7 +506,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 
 # 七、续接轮交接（MCP / 原生 tool_calls / 多图 收口）
 
-> 最新 HEAD：`d572b44`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3776**）。
+> 最新 HEAD：`d35d507`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3796**）。
 > 本节前半是「三件技术债收口」（MCP / 原生 tool_calls / 多图），后半是**助理 P0**（回环通道 +
 > 会话映射 + 审批转发）。**新开对话先读本节，再回看 6.3 的环境坑**；助理的决策与不变量另见
 > `docs/audit/ASSISTANT-P0.md`（代码里只留摘要，别在注释里抄第二份）。
@@ -560,6 +560,11 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 | --- | --- |
 | `d572b44` | 四分区导航 + `script/overview.ts` 两个只读页（仪表盘：当前宠物主卡 + 模型/语音/环境/节奏/待办五卡；集成：连接状态清单 + 状态胶囊，下面接原来的模型设置表单）；「模型连接」从桌宠分区挪走，两套保存各归各的分区。数据全取自现成端点，不新增后端。识别实现三处统一走 `HIDDEN_SPEECH_IDS`。新增离屏截图工具 `scripts/dev/settings-shot.mjs`（`shots/` 已进 .gitignore） |
 
+**控制面板 P1（九分区）**（`d35d507`，方案见 `docs/audit/PANEL-IA.md`）
+| 提交 | 内容 |
+| --- | --- |
+| `d35d507` | 九分区导航（首页/聊天/助理/模型/MCP/插件/宠物/记忆/设置）；只读数据层 `script/overview.ts` + `dash/assistant/memory` 三个渲染器；后端新增 `GET /agent/stats`（计数，`PollStateStore` 一个写入观察者收口）与 `GET /memory/overview`（每宠物概览，不含正文）。MCP/插件为只读占位（写明 P2 / P4），设置里的启动项标 P3。截图工具加 `--seed` 与页面控制台日志。**九区截图**：`node scripts/dev/settings-shot.mjs --tab <dash|chat|assistant|model|mcp|plugins|pets|memory|settings> --seed` |
+
 ## 7.2 没做的 / 待验证
 
 1. **助理 P1（真 IM 适配器）**：P0 的四层已通（见 7.1），`assistant/channel.ts` 的契约就是 P1 的落点——
@@ -569,6 +574,8 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 2. **真实服务商的原生 function calling**：本机只验证了假流；需要支持 function calling 的模型 + 真机。
 3. **真实 MCP server（飞书/TG）**：需要用户填 `mcp.json` 后实测。
 4. **DSH 宿主侧**：仍未真机验证（插件装在 DSH 里的一切行为，与 6.4 同）。
+   控制面板 P2（`GET /agent/history` + MCP 只读）、P3（权限白名单 + 独立模式自启）、
+   P4（插件宿主，先定形态）都还没开始，见 `PANEL-IA.md` 第三节。
    设置页视觉已于本轮验证，见 7.1。
 
 ## 7.3 新增的环境/实现注意点
