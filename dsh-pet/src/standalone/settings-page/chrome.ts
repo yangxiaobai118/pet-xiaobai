@@ -29,7 +29,7 @@ export const settingsPage = `<!doctype html>
 <section class="panel" id="panel-config" role="tabpanel" aria-labelledby="tab-config" hidden>
 <div class="scroll">
 <div id="pet-cards"><p class="empty">正在读取本机配置…</p></div>
-<div class="footer"><p class="status" id="pet-status" role="status" aria-live="polite"></p><button class="btn primary" id="pet-save" type="button" disabled>保存</button></div>
+<div class="footer"><p class="status" id="pet-status" role="status" aria-live="polite"></p><button class="btn primary" id="pet-save" type="button" disabled>保存桌宠配置</button></div>
 <form id="settings" aria-describedby="privacy">
 <div class="card"><div class="cardHead"><h2 class="cardTitle">模型连接</h2></div>
 <p class="cardHint">独立模式自己连服务商，不经过 DSH；所有配置只保存在当前机器。</p>
@@ -45,7 +45,7 @@ export const settingsPage = `<!doctype html>
 <div class="testRow"><button id="test-btn" class="btn" type="button">测试连接</button><span id="test-result" class="status" role="status" aria-live="polite"></span></div>
 </div>
 <p id="privacy" class="fineprint">所有配置与密钥仅保存在当前机器。</p>
-<div class="footer"><p class="status" id="status" role="status" aria-live="polite">正在读取本机设置…</p><button id="save" class="btn primary" type="submit" disabled>保存</button></div>
+<div class="footer"><p class="status" id="status" role="status" aria-live="polite">正在读取本机设置…</p><button id="save" class="btn primary" type="submit" disabled>保存模型设置</button></div>
 </form>
 </div>
 </section>

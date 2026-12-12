@@ -3,12 +3,16 @@
  *
  * 全部读写 state.globals（main 条目的全局字段），由 ./pets 的保存一并提交。
  * 卡片按 builder 数组返回，渲染时机由 ./pets 决定——这里不自己找容器。
+ * 这个页面只由独立模式提供（没有 DSH），所以列实现时要剔掉只在 DSH 里可用的那些。
  * @module pet-xiaobai/src/standalone/settings-page/script/globals
  */
+
+import { DSH_SPEECH_PROVIDER_ID } from '../../../host/voice/builtin-dsh.ts';
 
 /** 生成全局卡片片段。 */
 export function globalsScript(): string {
   return `
+const HIDDEN_SPEECH_IDS = ${JSON.stringify([DSH_SPEECH_PROVIDER_ID])};
 function globalCards() {
   return [globalFlagsCard, voiceCard, balanceCard, fontCard, physicsCard, motionCard, modelCard, memoryCard, environmentCard, advancedCard];
 }
@@ -83,7 +87,13 @@ function voiceCard() {
   const voices = state.voiceOptions && state.voiceOptions.length > 0
     ? state.voiceOptions
     : VOICES.map((voice) => ({ id: voice.id, name: voice.name, tag: voice.tag, provider: voice.provider }));
-  const speechProviders = state.speechProviders || [];
+  // 独立模式没有 DSH 宿主：「DSH 语音插件」在这里永远不可用，不把它列进选项里。
+  // 配置里还存着它时按「未选择」显示——不悄悄改写已保存的值，也不让一个死选项装成能用。
+  const speechProviders = (state.speechProviders || []).filter((item) => HIDDEN_SPEECH_IDS.indexOf(item.id) < 0);
+  const speechOptions = speechProviders.map((item) => ({ value: item.id, label: item.name }));
+  if (speechOptions.length === 0) speechOptions.push({ value: '', label: '（没有可用的识别实现）' });
+  else speechOptions.unshift({ value: '', label: '未选择' });
+  const speechSelected = speechProviders.some((item) => item.id === g.speechProvider) ? g.speechProvider : '';
   return card('语音', '四类语音各一个开关，互不从属；音色、识别实现与音量共用。', [
     toggleRow('g-voice', '手动播报', '右键菜单与斜杠命令触发的碎碎念、对话回复念出来。', g.voiceEnabled, (value) => setGlobal('voiceEnabled', value)),
     selectField('g-voice-name', '音色', g.voiceName, voices.map((voice) => ({ value: voice.id, label: voice.name + (voice.tag ? ' · ' + voice.tag : ''), group: voice.provider })), (value) => setGlobal('voiceName', value)),
@@ -91,7 +101,7 @@ function voiceCard() {
     toggleRow('g-voice-whisper', '周期碎碎念也念出来', '定时生成的那句碎碎念念出来。', g.voiceWhisperEnabled, (value) => setGlobal('voiceWhisperEnabled', value)),
     toggleRow('g-voice-todo', '待办提醒也念出来', '到点的待办提醒念出来。', g.voiceTodoEnabled, (value) => setGlobal('voiceTodoEnabled', value)),
     toggleRow('g-voice-notify', '通知播报', '任务完成、出错、等你确认时念一句配置的工作状态文案；页面被藏起来也照样念。', g.voiceNotifyEnabled, (value) => setGlobal('voiceNotifyEnabled', value)),
-    selectField('g-speech-provider', '语音识别', g.speechProvider, speechProviders.map((item) => ({ value: item.id, label: item.name })), (value) => setGlobal('speechProvider', value), '按住录音后交给哪个实现转写。装了对应插件才会出现多个选项；选中的实现不可用时识别会明确报错，不会自动换一个。'),
+    selectField('g-speech-provider', '语音识别', speechSelected, speechOptions, (value) => setGlobal('speechProvider', value), '按住录音后交给哪个实现转写。独立模式只有内置识别（Azure / DeepSeek 语音，各需自己的密钥）；DSH 插件里的识别只在 DSH 内可用，所以不列在这里。'),
   ]);
 }
 

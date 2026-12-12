@@ -321,7 +321,7 @@ function wireSave(form, save, status) {
     byId('azureSpeechKey').value = '';
     try {
       populateAi(await aiRequest('POST', input));
-      setStatus(status, '已保存到本机。', 'ok');
+      setStatus(status, '已保存模型设置。', 'ok');
     } catch (error) {
       setStatus(status, error && error.message ? error.message : String(error), 'error');
     } finally {

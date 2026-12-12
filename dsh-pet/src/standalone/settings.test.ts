@@ -348,6 +348,24 @@ test('settings shell is accessible, self contained, and never saves browser secr
   assert.match(settingsStyle, /focus-visible/);
 });
 
+test('同一页两套保存：按钮与回执都说清「保存什么」，不让人点错', () => {
+  // 宠物配置与模型/密钥是两条独立的写入口，按钮文案不能都叫「保存」。
+  assert.match(settingsPage, /id="pet-save"[^>]*>保存桌宠配置</);
+  assert.match(settingsPage, /id="save"[^>]*>保存模型设置</);
+  assert.match(settingsScript, /'已保存桌宠配置。'/);
+  assert.match(settingsScript, /'已保存模型设置。'/);
+  assert.doesNotMatch(settingsScript, /'已保存到本机。'/, '回执不能再含糊到分不清是哪一套写成功了');
+});
+
+test('语音识别：独立模式不列「DSH 语音插件」，当前值不可用时显示「未选择」', () => {
+  // 隐藏清单来自 DSH provider 的常量（不手写第二份 "dsh"）
+  assert.match(settingsScript, /const HIDDEN_SPEECH_IDS = \["dsh"\];/);
+  assert.match(settingsScript, /HIDDEN_SPEECH_IDS\.indexOf\(item\.id\) < 0/);
+  assert.match(settingsScript, /value: '', label: '未选择'/);
+  // 反向：不能再把宿主给的实现列表原样递给下拉
+  assert.doesNotMatch(settingsScript, /'语音识别', g\.speechProvider,/);
+});
+
 test('启动：地址片段被清掉，密钥框清空并显示已保存', async () => {
   const page = await setupPage();
   assert.equal(page.stripped(), '/standalone-ai/');

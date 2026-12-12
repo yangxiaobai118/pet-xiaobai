@@ -220,7 +220,7 @@ async function savePets() {
     initDrafts(merged);
     markDirty(false);
     renderPetsPanel();
-    setStatus(status, '已保存到本机。', 'ok');
+    setStatus(status, '已保存桌宠配置。', 'ok');
   } catch (error) {
     setStatus(status, error && error.message ? error.message : String(error), 'error');
   } finally {
