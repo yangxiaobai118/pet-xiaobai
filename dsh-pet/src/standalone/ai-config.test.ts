@@ -89,7 +89,7 @@ test('服务商：默认自定义，内置三家的协议与地址由名录回�
 test('密钥按服务分栏：换服务不覆盖别家，切回来还是原来那把', async () => {
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-keys-'));
   try {
-    const store = createAiConfig(home);
+    const store = await createAiConfig(home);
     const saved = await store.save({ keys: { CUSTOM_API_KEY: 'custom-key' }, profiles: configured.profiles });
     assert.equal(saved.hasKey, true);
     assert.deepEqual(saved.savedKeys, ['CUSTOM_API_KEY']);
@@ -111,7 +111,7 @@ test('密钥按服务分栏：换服务不覆盖别家，切回来还是原来�
 test('profile 按服务分栏：地址与模型各自保留，换服务不互相污染', async () => {
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-profiles-'));
   try {
-    const store = createAiConfig(home);
+    const store = await createAiConfig(home);
     await store.save({
       service: 'custom',
       profiles: { custom: { protocol: 'anthropic', baseUrl: 'https://mine.test/v1', model: 'mine' } },
@@ -169,7 +169,7 @@ test('旧配置迁移：地址命中某家就认那家，否则保留自定义�
 test('语音密钥独立于对话密钥：单独保存、单独清空、互不影响', async () => {
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-speech-'));
   try {
-    const store = createAiConfig(home);
+    const store = await createAiConfig(home);
     assert.equal(store.publicSettings().hasDeepseekKey, false, '默认没有语音密钥');
     const saved = await store.save({ ...configured, deepseekApiKey: 'speech-secret' });
     assert.equal(saved.hasDeepseekKey, true);
@@ -191,7 +191,7 @@ test('语音密钥独立于对话密钥：单独保存、单独清空、互不�
 test('Azure 配置：密钥不回显、区域回显、可单独清空，重载后仍在', async () => {
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-azure-'));
   try {
-    const store = createAiConfig(home);
+    const store = await createAiConfig(home);
     assert.equal(store.publicSettings().hasAzureSpeechKey, false, '默认没有 Azure 密钥');
     assert.equal(store.publicSettings().azureSpeechRegion, '', '默认没有区域');
 
@@ -211,7 +211,7 @@ test('Azure 配置：密钥不回显、区域回显、可单独清空，重载�
     assert.equal(store.current().azureSpeechKey, 'azure-secret-2');
 
     // 重载（新进程视角）后两项都还在
-    const reloaded = createAiConfig(home);
+    const reloaded = await createAiConfig(home);
     assert.equal(reloaded.current().azureSpeechKey, 'azure-secret-2');
     assert.equal(reloaded.publicSettings().azureSpeechRegion, 'chinaeast2');
 
@@ -265,7 +265,7 @@ test('清空与写入同时出现时拒绝，意图不明', () => {
 test('persists only in isolated home, redacts keys, supports keep and clear, reloads offline', async () => {
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-'));
   try {
-    const store = createAiConfig(home);
+    const store = await createAiConfig(home);
     assert.equal(store.publicSettings().hasKey, false);
     const saved = await store.save(configured);
     assert.equal(saved.hasKey, true);
@@ -275,7 +275,7 @@ test('persists only in isolated home, redacts keys, supports keep and clear, rel
     assert.equal(saved.whisperIntervalSec, 300);
     // 空串表示「这次没填」，保留已存的那把
     assert.equal((await store.save({ keys: { CUSTOM_API_KEY: '' }, automaticWhispers: true })).hasKey, true);
-    assert.equal(createAiConfig(home).publicSettings().model, 'chosen-model');
+    assert.equal((await createAiConfig(home)).publicSettings().model, 'chosen-model');
     const raw = readFileSync(join(home, 'dsh-pet', 'standalone-ai.json'), 'utf8');
     assert.match(raw, /test-secret/);
     assert.equal(raw.includes('"apiKey"'), false, '落盘只存分栏，不存派生字段');
@@ -284,11 +284,11 @@ test('persists only in isolated home, redacts keys, supports keep and clear, rel
     assert.equal('enabled' in forced, false);
     assert.match(readFileSync(join(home, 'dsh-pet', 'standalone-ai.json'), 'utf8'), /"enabled":true/);
     assert.equal((await store.save({ clearKey: true })).hasKey, false);
-    assert.equal(createAiConfig(home).publicSettings().hasKey, false);
+    assert.equal((await createAiConfig(home)).publicSettings().hasKey, false);
     writeFileSync(join(home, 'dsh-pet', 'standalone-ai.json'), '{broken');
     // 坏内容现在是分好类的失败：调用方据此给可操作提示，且提示里不含文件内容。
-    assert.throws(
-      () => createAiConfig(home),
+    await assert.rejects(
+      createAiConfig(home),
       (error: unknown) => error instanceof SecretStorageError && error.failure === 'invalid-content',
     );
   } finally {
@@ -307,15 +307,26 @@ const testCipher: SecretCipher = {
   },
 };
 
+/** 同一套「加密」，只是两个方向都返回 Promise：钉住 Promise 形式的接缝也不破坏落盘格式。 */
+const asyncTestCipher: SecretCipher = {
+  id: 'test-cipher-v1',
+  encrypt: async (plain) => Buffer.from('enc:' + plain, 'utf8').toString('base64'),
+  async decrypt(payload) {
+    const text = Buffer.from(payload, 'base64').toString('utf8');
+    if (!text.startsWith('enc:')) throw new Error('bad payload');
+    return text.slice(4);
+  },
+};
+
 test('有 cipher 时落盘为密文；旧的明文文件在加载时自动改写为密文且内容不变', async () => {
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-cipher-'));
   try {
     const path = join(home, 'dsh-pet', 'standalone-ai.json');
     // 升级前的形态：明文文件（CLI 写的，或有 cipher 之前的版本写的）
-    writeAiSettings(home, { ...persistedSettings(DEFAULT_AI_SETTINGS), deepseekApiKey: 'plain-speech' });
+    await writeAiSettings(home, { ...persistedSettings(DEFAULT_AI_SETTINGS), deepseekApiKey: 'plain-speech' });
     assert.match(readFileSync(path, 'utf8'), /plain-speech/, '前置：这份文件此刻确实是明文');
 
-    const store = createAiConfig(home, testCipher);
+    const store = await createAiConfig(home, testCipher);
     assert.equal(store.publicSettings().hasDeepseekKey, true, '迁移不能丢配置');
     const migrated = readFileSync(path, 'utf8');
     assert.equal(migrated.includes('plain-speech'), false, '加载即改写为密文');
@@ -323,13 +334,39 @@ test('有 cipher 时落盘为密文；旧的明文文件在加载时自动改写
 
     await store.save({ azureSpeechKey: 'azure-secret' });
     assert.equal(readFileSync(path, 'utf8').includes('azure-secret'), false, '保存同样写密文');
-    assert.equal(createAiConfig(home, testCipher).current().azureSpeechKey, 'azure-secret', '重载能解回');
+    assert.equal((await createAiConfig(home, testCipher)).current().azureSpeechKey, 'azure-secret', '重载能解回');
 
     // 同一份密文文件在没有 cipher 的形态（独立 CLI）下必须明确失败，而不是当成空配置
-    assert.throws(
-      () => createAiConfig(home),
+    await assert.rejects(
+      createAiConfig(home),
       (error: unknown) => error instanceof SecretStorageError && error.failure === 'needs-cipher',
     );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('异步 cipher：加载迁移/保存/重载都等加密兑现，落盘格式与同步实现互通', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'pet-ai-async-cipher-'));
+  try {
+    const path = join(home, 'dsh-pet', 'standalone-ai.json');
+    // 前置：升级前的明文文件（还没有 cipher 的版本写的）
+    await writeAiSettings(home, { ...persistedSettings(DEFAULT_AI_SETTINGS), deepseekApiKey: 'plain-speech' });
+    assert.match(readFileSync(path, 'utf8'), /plain-speech/, '前置：这份文件此刻确实是明文');
+
+    // 工厂是 async 的：返回时迁移写回必须已经落盘完成，否则这里读到的是明文。
+    const store = await createAiConfig(home, asyncTestCipher);
+    assert.equal(store.publicSettings().hasDeepseekKey, true, '迁移不能丢配置');
+    const migrated = readFileSync(path, 'utf8');
+    assert.equal(migrated.includes('plain-speech'), false, '加载即改写为密文，不等后续操作');
+    assert.equal((JSON.parse(migrated) as { cipher?: unknown }).cipher, 'test-cipher-v1', 'cipher 标识不变');
+
+    await store.save({ azureSpeechKey: 'azure-secret' });
+    assert.equal(readFileSync(path, 'utf8').includes('azure-secret'), false, '保存同样写密文');
+    // 异步接口写出的文件，同步 cipher 也解得出：格式与编码没被异步化改掉。
+    const reloaded = await createAiConfig(home, testCipher);
+    assert.equal(reloaded.current().azureSpeechKey, 'azure-secret');
+    assert.equal(reloaded.publicSettings().hasDeepseekKey, true);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -354,7 +391,7 @@ test('旧配置文件缺后加字段：铺默认值后仍可读，不因 strict 
         timeoutMs: 30000,
       }),
     );
-    const store = createAiConfig(home);
+    const store = await createAiConfig(home);
     assert.equal(store.publicSettings().model, 'legacy-model');
     assert.equal(store.publicSettings().hasKey, true);
     assert.equal(store.publicSettings().service, 'custom', '地址不是内置三家，保持自定义');

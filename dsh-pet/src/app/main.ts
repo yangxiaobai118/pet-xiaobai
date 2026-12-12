@@ -234,7 +234,9 @@ async function boot(): Promise<void> {
       // 明确告知运行形态：用户与排障脚本据此判断密钥是「系统加密」还是「仅文件权限」。
       // 只写模式，不写任何密钥/路径内容。
       log('密钥存储：' + (cipher === undefined ? '文件权限保护（系统加密不可用）' : '系统加密 ' + cipher.id));
-      aiSlot.current = createStandaloneAi(dshHomeDir(), logger, cipher === undefined ? {} : { cipher });
+      // 装配要等密钥文件读完（加密接缝可能是异步的）：await 在原来就异步的这条链里，
+      // HTTP 服务早已起来，加载 AI 存储不会阻塞它；失败照旧由下面的 catch 按「不启动」处理。
+      aiSlot.current = await createStandaloneAi(dshHomeDir(), logger, cipher === undefined ? {} : { cipher });
     })
     .catch((error: unknown) => {
       // 装配失败（密钥文件损坏 / 解不开 / 权限不安全）按「不启动」处理，与之前的 fail-closed 一致；

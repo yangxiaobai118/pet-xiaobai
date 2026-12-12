@@ -79,20 +79,24 @@ function discoveryUrl(settings: Readonly<StandaloneAiSettings>, input: ModelDisc
 
 /**
  * 创建独立模式 AI 服务。
+ *
+ * 为什么是异步工厂：设置存储的加载要 `await`（密钥文件的加密接缝可能是异步的，见 ai-storage），
+ * 而加载失败必须以**拒绝**收场——调用方据此 fail-closed，而不是拿到一个半残的服务。
+ *
  * @param home - DSH_HOME。
  * @param logger - 日志出口。
  * @param dependencies - 测试注入的传输与时钟。
- * @returns AI 服务。
+ * @returns AI 服务（Promise）。
  * @throws 设置无法安全读取时抛出。
  */
-export function createStandaloneAi(
+export async function createStandaloneAi(
   home: string,
   logger: StandaloneLogger,
   dependencies: StandaloneAiDependencies = {},
-): StandaloneAiService {
+): Promise<StandaloneAiService> {
   let store: AiStore;
   try {
-    store = createAiConfig(home, dependencies.cipher);
+    store = await createAiConfig(home, dependencies.cipher);
   } catch (error) {
     // 只把「失败类型」写进日志与异常：文件内容、密钥、密文都不许出现。
     const kind = error instanceof SecretStorageError ? ' (' + error.failure + ')' : '';

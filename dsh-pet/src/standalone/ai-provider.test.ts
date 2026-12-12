@@ -39,7 +39,7 @@ const collect = async (stream: AsyncIterable<{ text: string }>) => {
 test('disabled model selection cannot be overridden; metadata and saves make no API calls', async () => {
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-'));
   let calls = 0;
-  const ai = createStandaloneAi(home, silent, {
+  const ai = await createStandaloneAi(home, silent, {
     fetch: async () => {
       calls++;
       throw new Error('must not call');
@@ -72,7 +72,7 @@ test('official OpenAI SDK extracts fragmented text once, maps text history and p
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-'));
   let request: RequestInit | undefined;
   let address = '';
-  const ai = createStandaloneAi(home, silent, {
+  const ai = await createStandaloneAi(home, silent, {
     fetch: async (url, init) => {
       address = String(url);
       request = init;
@@ -107,12 +107,12 @@ test('official OpenAI SDK extracts fragmented text once, maps text history and p
 });
 
 async function fixture(
-  run: (ai: ReturnType<typeof createStandaloneAi>, home: string) => Promise<void>,
+  run: (ai: Awaited<ReturnType<typeof createStandaloneAi>>, home: string) => Promise<void>,
   fetcher: typeof fetch,
   protocol: 'openai-compatible' | 'anthropic' = 'openai-compatible',
 ) {
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-'));
-  const ai = createStandaloneAi(home, silent, { fetch: fetcher });
+  const ai = await createStandaloneAi(home, silent, { fetch: fetcher });
   try {
     await ai.saveSettings(profilePatch({ protocol }));
     await run(ai, home);
@@ -387,7 +387,7 @@ test('redirects are disabled and unexpected SDK endpoints are rejected; custom A
 
 test('设置页保存的 Azure 语音配置经服务交给宿主：保存即可读到，清空后回空串', async () => {
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-azure-'));
-  const ai = createStandaloneAi(home, silent, {
+  const ai = await createStandaloneAi(home, silent, {
     fetch: async () => {
       throw new Error('must not call');
     },

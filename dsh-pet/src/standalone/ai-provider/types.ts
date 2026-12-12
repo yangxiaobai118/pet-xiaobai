@@ -11,8 +11,13 @@ import { type AiFetch } from '../ai-transport.ts';
 import { type StandaloneLogger } from '../../core/host-api/context.ts';
 import { type BalanceResult } from '../../host/balance/index.ts';
 
-/** 设置存储：`createAiConfig` 的返回形状。 */
-export type AiStore = ReturnType<typeof createAiConfig>;
+/**
+ * 设置存储：`createAiConfig` 的返回形状。
+ *
+ * `createAiConfig` 是异步工厂（磁盘加密接缝可能是异步的），所以这里取 `Awaited`——
+ * 消费方拿到的仍是那个 `current / publicSettings / save` 门面，不是 Promise。
+ */
+export type AiStore = Awaited<ReturnType<typeof createAiConfig>>;
 
 /** 「测试连接」的输入：任一项缺省则沿用当前设置。 */
 export interface TestConnectionInput {

@@ -53,7 +53,8 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
   // 用可替换的转发器解耦，让服务构造时只拿到「将来会是谁」。
   let forwardShutdown: (reason: string) => void = () => {};
   const portRef = { value: options.port };
-  const ai = createStandaloneAi(home, logger);
+  // 设置加载要等磁盘（加密接缝可能是异步的）：await 它，失败就在这里整体失败，不半启动。
+  const ai = await createStandaloneAi(home, logger);
   const security = createRequestSecurity();
   const context = createStandaloneContext({
     port: () => portRef.value,

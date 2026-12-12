@@ -393,15 +393,18 @@ export interface AiConfigStore {
 /**
  * 从本机配置创建设置存储。
  *
+ * 为什么是异步工厂：磁盘那一层的加密接缝可能是异步的（Electron 45+ 的 `safeStorage`
+ * 异步接口，见 ai-storage），加载与迁移写回都得 `await`。对外形状（AiConfigStore）不变。
+ *
  * @param home - DSH_HOME。
  * @param cipher - 可选的加密实现（Electron 应用传 safeStorage）；给了就按密文读写。
- * @returns 设置存储。
+ * @returns 设置存储（Promise）。
  * @throws {SecretStorageError} 文件加密、权限或内容无法确认时。
  */
-export function createAiConfig(home: string, cipher?: SecretCipher): AiConfigStore {
+export async function createAiConfig(home: string, cipher?: SecretCipher): Promise<AiConfigStore> {
   let settings: Readonly<StandaloneAiSettings> = DEFAULT_AI_SETTINGS;
   try {
-    const loaded = readAiSettings(home, cipher);
+    const loaded = await readAiSettings(home, cipher);
     // 旧配置文件没有后加的字段，先迁移旧形状、再铺默认值；否则升级后 strict 校验会拒绝整个文件。
     if (loaded !== undefined) {
       const migrated = migrateLegacySettings(loaded.value);
@@ -420,7 +423,7 @@ export function createAiConfig(home: string, cipher?: SecretCipher): AiConfigSto
       // 失败不影响这次启动（下次保存还会再写一次），但绝不因此把明文删掉或重置配置。
       if (!loaded.encrypted && cipher !== undefined) {
         try {
-          writeAiSettings(home, persistedSettings(settings), cipher);
+          await writeAiSettings(home, persistedSettings(settings), cipher);
         } catch {
           /* 迁移失败留待下次保存 */
         }
@@ -437,7 +440,7 @@ export function createAiConfig(home: string, cipher?: SecretCipher): AiConfigSto
     async save(input) {
       const next = validateSettings(input, settings);
       try {
-        writeAiSettings(home, persistedSettings(next), cipher);
+        await writeAiSettings(home, persistedSettings(next), cipher);
       } catch {
         throw new Error('Cannot securely save standalone AI settings.');
       }

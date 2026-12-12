@@ -10,6 +10,9 @@
  *
  * 必须始终成立：写入先在空临时文件上收紧权限再原子替换；读取拒绝符号链接、超限文件与过宽的 ACL；
  * 加密文件在没有 cipher 时**明确失败**，绝不静默重置成默认配置（那等于悄悄丢掉用户的密钥）。
+ *
+ * 读写 API 是异步的，只因为加密接缝可能是异步的（Electron 45+ 的 `safeStorage` 异步接口，
+ * 同步那条每次调用都会打一条 deprecation 警告）；盘上形态与失败分类不因此改变。
  * @module pet-xiaobai/src/standalone/ai-storage
  */
 import { execFileSync } from 'node:child_process';
@@ -56,17 +59,23 @@ export interface SecretCipher {
   readonly id: string;
   /**
    * 加密一段明文。
+   *
+   * 允许返回 Promise：Electron 45+ 的 `safeStorage.encryptStringAsync` 是异步的，而同步那条
+   * 每次调用都会打一条 deprecation 警告。存储层不替实现决定同步还是异步，但**必须始终成立**：
+   * 调用方一律 `await` 结果，绝不假设它已经是字符串。
    * @param plain - 待加密的 JSON 文本。
-   * @returns 可直接进 JSON 文件的字符串（通常是 base64）。
+   * @returns 可直接进 JSON 文件的字符串（通常是 base64），或它的 Promise。
    */
-  encrypt(plain: string): string;
+  encrypt(plain: string): string | Promise<string>;
   /**
    * 解密一段密文。
+   *
+   * 与 {@link encrypt} 同一口径：可能是 Promise，调用方必须 `await`。
    * @param payload - {@link encrypt} 交出的字符串。
-   * @returns 原始 JSON 文本。
-   * @throws 密钥换了、文件被改过或换了机器时抛出。
+   * @returns 原始 JSON 文本，或它的 Promise。
+   * @throws 密钥换了、文件被改过或换了机器时抛出（异步实现以 Promise 拒绝的形式抛出）。
    */
-  decrypt(payload: string): string;
+  decrypt(payload: string): string | Promise<string>;
 }
 
 /** 失败类型：只用于日志与诊断，绝不含文件内容。 */
@@ -154,12 +163,16 @@ function configPath(home: string): string {
  * 安全口径：先做路径 / 大小 / ACL 检查并收紧权限，再读内容；加密文件在没有 cipher 时
  * **明确失败**——静默当空文件处理会让用户以为密钥丢了，进而覆盖掉还没备份的那份。
  *
+ * 为什么是异步的：解密接缝允许异步（Electron 45+ 的 `safeStorage.decryptStringAsync`），
+ * 而同步那条每次读加密配置都会打一条 deprecation 警告。除了 `await` 解密结果，盘上逻辑
+ * （检查、收紧权限、打开方式）与失败分类一律不变。
+ *
  * @param home - DSH_HOME。
  * @param cipher - 可选的解密实现（Electron 应用传 safeStorage）。
  * @returns 配置值与「是否加密」；文件不存在时返回 undefined。
  * @throws {SecretStorageError} 路径、大小、权限不安全，或加密文件无法解密时。
  */
-export function readAiSettings(home: string, cipher?: SecretCipher): SecretFileReading | undefined {
+export async function readAiSettings(home: string, cipher?: SecretCipher): Promise<SecretFileReading | undefined> {
   const path = configPath(home);
   if (!existsSync(path)) return undefined;
   const stat = lstatSync(path);
@@ -196,7 +209,7 @@ export function readAiSettings(home: string, cipher?: SecretCipher): SecretFileR
   if (parsed.cipher !== cipher.id) throw new SecretStorageError('decrypt-failed');
   let plain: string;
   try {
-    plain = cipher.decrypt(parsed.data);
+    plain = await cipher.decrypt(parsed.data);
   } catch {
     throw new SecretStorageError('decrypt-failed');
   }
@@ -211,12 +224,16 @@ export function readAiSettings(home: string, cipher?: SecretCipher): SecretFileR
 /**
  * 原子写入 AI 配置。
  *
+ * 为什么是异步的：加密接缝允许异步（Electron 45+ 的 `safeStorage.encryptStringAsync`），
+ * 而同步那条每次保存都会打一条 deprecation 警告。除了 `await` 加密结果，信封结构与编码
+ * （`cipher` 标识 + base64 的 `data`）必须一字不动：已存在的密钥文件要照样解得开。
+ *
  * @param home - DSH_HOME。
  * @param settings - 待持久化的成品配置。
  * @param cipher - 可选的加密实现；给了就写信封密文，不给就写明文 JSON（独立 CLI）。
  * @throws {SecretStorageError} 目录或权限不安全，或加密失败时。
  */
-export function writeAiSettings(home: string, settings: unknown, cipher?: SecretCipher): void {
+export async function writeAiSettings(home: string, settings: unknown, cipher?: SecretCipher): Promise<void> {
   const path = configPath(home);
   if (cipher === undefined) {
     writePrivateJson(path, settings);
@@ -224,7 +241,7 @@ export function writeAiSettings(home: string, settings: unknown, cipher?: Secret
   }
   let data: string;
   try {
-    data = cipher.encrypt(JSON.stringify(settings));
+    data = await cipher.encrypt(JSON.stringify(settings));
   } catch {
     // 加密失败（系统密钥不可用等）绝不能退回明文——那等于悄悄降级了安全承诺。
     throw new SecretStorageError('decrypt-failed');
