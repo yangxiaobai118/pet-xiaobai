@@ -114,7 +114,7 @@ function emitUtterance(event: VoiceUtteranceEvent): void {
 
 /**
  * 换掉接口基址；桌面端在模块加载时调一次（`file://` 页面不能用相对路径）。
- * @param base - 已含前缀的地址，如 `dsh-pet-bridge://dsh-pet/dsh-pet-7340`。
+ * @param base - 已含前缀的地址，如 `dsh-pet-bridge://dsh-pet/pet-xiaobai`。
  */
 export function setVoiceBase(base: unknown): void {
   if (typeof base === 'string' && base) voiceBase = base;

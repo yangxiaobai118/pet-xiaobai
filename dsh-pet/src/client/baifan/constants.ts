@@ -7,7 +7,7 @@
  */
 
 /** 接口基址（与页面同源）。 */
-export const ROUTE = '/dsh-pet-7340';
+export const ROUTE = '/pet-xiaobai';
 
 /** 菜单 owner：与原扩展同名，装过老扩展的用户升级后不会多出一份重复项。 */
 export const OWNER = 'dsh-pet-baifan';

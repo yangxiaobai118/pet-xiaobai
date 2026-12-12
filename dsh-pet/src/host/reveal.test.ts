@@ -32,7 +32,7 @@ function depsWith(log: RevealLogger): PetRouteDeps {
 
 /** 构造一次路由输入。 */
 function input(rest: string, method: string): RouteInput {
-  return { url: new URL(`http://127.0.0.1/dsh-pet-7340/${rest}`), rest, method };
+  return { url: new URL(`http://127.0.0.1/pet-xiaobai/${rest}`), rest, method };
 }
 
 describe('revealCommand —— 经 shell 打开唤起协议', () => {

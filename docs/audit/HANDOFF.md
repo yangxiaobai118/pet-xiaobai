@@ -8,7 +8,7 @@
 | 工作分支 | `independent-main`（上游 `main` 保存在 remote `upstream`） |
 | 上游基线 | `PC2005-cloud/dsh-pet` @ `7446334`，tag `baseline-v0.4.13` |
 | 包目录 | `dsh-pet/`（**目录名仍是 dsh-pet，是有意保留**，见「不要做的事」） |
-| 当前进度 | M1 收口完成；M2 已开工：**T1（凭据端口化）、T2（动画 fps 埋点）、T3-Azure 设置页均已闭环**，下一件是 T3 剩余项（路由前缀迁移 / R-21 用例） |
+| 当前进度 | M1 收口完成；M2 已开工：**T1（凭据端口化）、T2（动画 fps 埋点）、T3-Azure 设置页、T3 路由前缀迁移、R-21 均已闭环**，交接单上的任务清空 |
 
 ## 一、这个仓库现在是什么
 
@@ -69,7 +69,10 @@
 ### T3 其它（低优先）
 
 - ~~Azure 的可视化配置~~ —— **已完成（`ec61953`）**：设置页「模型连接」卡里填「Azure 语音密钥 / 资源区域」，保存进受控密钥文件 `standalone-ai.json`（0600/icacls，密钥不回显、可单独删除）；宿主解析优先级 = 设置页 → 凭据通道 → 环境变量（逐字段回落）。实现：`src/standalone/ai-config.ts`（字段与校验）、`settings-page/{chrome,script/ai}.ts`（表单）、`src/host/voice/azure.ts` 的 `createAzureConfigResolver({ credentials, local })`。
-- 路由前缀 `/dsh-pet-7340` → 带兼容别名迁移（286 处、54 个测试，单独提交）。
+- ~~路由前缀 `/dsh-pet-7340` → 带兼容别名迁移~~ —— **已完成**：正式段改为 `/pet-xiaobai`，旧段保留为兼容别名
+  （`shared/constants.ts` 的 `ROUTE_SEGMENTS`；HTTP 前缀路由两段都注册、共用同一个 handler；`handlePetRoute`
+  按命中的段切 `rest`；`request-security` 的免令牌判定也按段常量判，不再用 `dsh-pet-<n>` 正则）。
+  **`docs/audit/*` 里的旧前缀是历史事实，保持不动**；旧段仍可用，所以按旧路径复测照样成立。
 - 发版前把 `release-app.yml` 改成只构建 Windows（省分钟）——**已完成**（`8ecfcf2`，`build-linux` / `build-macos` 各加 `if: false`）。
 - ~~`powercontext.test.ts` 的负载敏感用例（R-21）~~ —— **已闭环**（`ef6905c`）：根因是本机 CRUD 超时 1s 在全量并发时被拖过，recall 提前收尾、根本没发检索请求。四项超时已可注入（生产默认值不动），单测注入宽松预算。同类若再出现，照这个思路「先分清是断言时机还是预算」再动手。
 

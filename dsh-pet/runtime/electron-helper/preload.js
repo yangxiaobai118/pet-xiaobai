@@ -31,7 +31,7 @@ contextBridge.exposeInMainWorld('petBridge', {
     });
   },
   // 帧率埋点：渲染端数 rAF（主进程采不到渲染帧），按采样周期上报一格；主进程转发给宿主，
-  // 由 `GET /dsh-pet-7340/fps` 读出。丢一格不影响桌宠。
+  // 由 `GET /pet-xiaobai/fps` 读出。丢一格不影响桌宠。
   reportFps(fps) {
     ipcRenderer.send('pet:fps', { fps });
   },

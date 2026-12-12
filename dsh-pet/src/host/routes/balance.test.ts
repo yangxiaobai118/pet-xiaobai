@@ -43,7 +43,7 @@ function makeDeps(overrides: Partial<PetRouteDeps> = {}): { deps: PetRouteDeps; 
 
 /** 一次 POST /balance。 */
 function post(query = '', method = 'POST'): RouteInput {
-  return { url: new URL('http://127.0.0.1/dsh-pet-7340/balance' + query), rest: 'balance', method };
+  return { url: new URL('http://127.0.0.1/pet-xiaobai/balance' + query), rest: 'balance', method };
 }
 
 /** 取应答的 JSON 体。 */

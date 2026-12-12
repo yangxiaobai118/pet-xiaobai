@@ -2,8 +2,8 @@
  * 渲染端帧率（fps）现场：桌面 Helper 的渲染进程按窗口上报，宿主只做聚合，不落盘。
  *
  * 为什么要在渲染端采样：webm 解码、视频合成与 requestAnimationFrame 都在渲染进程里，主进程
- * 采不到（M1-GATE 第四节）。唯一写入方是 `POST /dsh-pet-7340/fps`（渲染端 → `pet:fps` IPC →
- * Helper 主进程 → 宿主），读取方是 `GET /dsh-pet-7340/fps` 与排障。
+ * 采不到（M1-GATE 第四节）。唯一写入方是 `POST /pet-xiaobai/fps`（渲染端 → `pet:fps` IPC →
+ * Helper 主进程 → 宿主），读取方是 `GET /pet-xiaobai/fps` 与排障。
  *
  * 必须始终成立：样本只进内存、按宠物分栏、每栏只留最近 {@link FPS_SAMPLE_WINDOW} 个——
  * 桌宠是常驻进程，留着全部历史等于慢慢泄漏。异常值不在这里判（协议层判），
@@ -38,7 +38,7 @@ export interface FpsPetReading {
   readonly updatedAt: number;
 }
 
-/** 全量读数：`GET /dsh-pet-7340/fps` 的响应实体。 */
+/** 全量读数：`GET /pet-xiaobai/fps` 的响应实体。 */
 export interface FpsSnapshot {
   /** 按宠物 id 分栏的读数；键为空串表示未标注宠物的上报。 */
   readonly pets: Record<string, FpsPetReading>;

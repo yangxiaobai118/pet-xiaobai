@@ -33,7 +33,7 @@ function makeDeps(
 
 /** 造一次路由输入。 */
 function input(rest: string, method: string, body?: string) {
-  return { url: new URL(`http://127.0.0.1:1/dsh-pet-7340/${rest}`), rest, method, body };
+  return { url: new URL(`http://127.0.0.1:1/pet-xiaobai/${rest}`), rest, method, body };
 }
 
 test('GET /voice/hear-providers：返回识别实现目录', async () => {

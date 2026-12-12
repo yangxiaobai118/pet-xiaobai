@@ -13,7 +13,7 @@ import { handleFocusBrowserRoutes } from './focus-browser.ts';
 const deps = {} as PetRouteDeps;
 
 function input(rest: string, method: string): RouteInput {
-  return { url: new URL('http://127.0.0.1/dsh-pet-7340/' + rest), rest, method };
+  return { url: new URL('http://127.0.0.1/pet-xiaobai/' + rest), rest, method };
 }
 
 test('非本领域路径：返回 undefined，不拦截其他路由', async () => {

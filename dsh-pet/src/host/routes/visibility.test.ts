@@ -24,7 +24,7 @@ function harness() {
   } as unknown as PetRouteDeps;
   const call = (method: string, body?: string, rest = 'page-visible') =>
     handleVisibilityRoutes(deps, {
-      url: new URL('http://127.0.0.1/dsh-pet-7340/' + rest),
+      url: new URL('http://127.0.0.1/pet-xiaobai/' + rest),
       rest,
       method,
       body,

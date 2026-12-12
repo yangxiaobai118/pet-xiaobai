@@ -53,6 +53,11 @@ pnpm run dist                       # → dist-app/win-unpacked（asar + 免安�
 
 配置里残留的旧前缀 `edge/<音色>` 会在启动时自动映射到 `azure/<音色>`，老配置不必改写。Azure 的密钥按「设置页 → DSH 凭据通道 → 环境变量」逐字段回落，密钥落在受控的本机密钥文件里（`standalone-ai.json`，仅当前用户可读），不进 `main-config.jsonc`、不回显。
 
+## HTTP 前缀
+
+宿主向 DSH 的 Web 服务注册 `/pet-xiaobai`（`/dsh-pet-7340` 是改名前的旧段，仍然可用，两段共用同一份实现）。
+接口一览见 [API.md](API.md)，完整契约见 [openapi.yaml](openapi.yaml)。
+
 ## 目录结构
 
 ```

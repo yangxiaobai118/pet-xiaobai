@@ -9,6 +9,8 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
+import { ROUTE_SEGMENTS } from '../shared/constants.ts';
+
 /** 请求安全门面。 */
 export interface RequestSecurity {
   /** 进程能力令牌，只写入本机启动清单，绝不进 HTTP 响应或日志。 */
@@ -26,13 +28,32 @@ export function rejectRequest(res: ServerResponse, status: number, error: string
   return false;
 }
 
+/**
+ * 路径落在某个生效的插件路由段下时，返回去掉该段后的剩余部分；否则 undefined。
+ *
+ * 用常量判而不是正则：路由段改过名，正则里的 `dsh-pet-<n>` 会悄悄失效（新段不再免令牌），
+ * 而这种失效只会表现为「设置页与桌宠都拿到 401」，很难一眼看出是鉴权把路由漏了。
+ *
+ * @param path - 已解码的请求路径。
+ * @returns 剩余路径（可能是空串）；不在插件路由下时 undefined。
+ */
+function restUnderRoute(path: string): string | undefined {
+  for (const segment of ROUTE_SEGMENTS) {
+    if (path === segment) return '';
+    if (path.startsWith(segment + '/')) return path.slice(segment.length + 1);
+  }
+  return undefined;
+}
+
 /** 无需令牌的只读路径；写操作与敏感路径必须带令牌。 */
 function publicRead(req: IncomingMessage): boolean {
   // 插件在分发前会解码路径，鉴权必须用同一种拼写判断。
   const path = decodeURIComponent(new URL(req.url ?? '/', 'http://127.0.0.1').pathname);
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   if (['/standalone-ai/settings', '/shutdown'].includes(path)) return false;
-  if (/^\/dsh-pet-\d+\/(?:whisper|chat)(?:\/|$)/.test(path)) return false;
+  const routeRest = restUnderRoute(path);
+  // 对话与碎碎念会带上模型调用：它们是插件路由里唯二需要令牌的读路径。
+  if (routeRest !== undefined && /^(?:whisper|chat)(?:\/|$)/.test(routeRest)) return false;
   return (
     [
       '/',
@@ -42,7 +63,7 @@ function publicRead(req: IncomingMessage): boolean {
       '/standalone-ai/settings.css',
       '/standalone-ai/chat-panel.js',
       '/standalone-ai/icon.png',
-    ].includes(path) || /^\/dsh-pet-\d+\//.test(path)
+    ].includes(path) || routeRest !== undefined
   );
 }
 

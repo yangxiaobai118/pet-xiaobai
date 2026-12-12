@@ -166,7 +166,7 @@ export function createLock(transport: Transport, petId: string, alive: () => boo
       if (navigator.sendBeacon !== undefined) {
         const body = JSON.stringify({ lockId: lease });
         navigator.sendBeacon(
-          '/dsh-pet-7340/lock/release?pet=' + encodeURIComponent(petId),
+          '/pet-xiaobai/lock/release?pet=' + encodeURIComponent(petId),
           new Blob([body], { type: 'application/json' }),
         );
         return;

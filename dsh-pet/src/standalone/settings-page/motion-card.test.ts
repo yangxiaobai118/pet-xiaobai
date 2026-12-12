@@ -68,7 +68,7 @@ function probe(): Probe {
     addEventListener() {},
   };
   const script = [
-    coreScript('/dsh-pet-7340', {
+    coreScript('/pet-xiaobai', {
       voices: [],
       defaultVoice: 'edge/zh-CN-XiaoyiNeural',
       fonts: [],

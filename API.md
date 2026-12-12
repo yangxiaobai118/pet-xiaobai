@@ -1,10 +1,12 @@
 # pet-xiaobai 对外 HTTP 接口一览
 
-pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀路由** `/dsh-pet-7340`，浏览器端、
+pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀路由** `/pet-xiaobai`，浏览器端、
 桌面端、设置页与第三方插件全都访问同一份实现。本文只做**功能预览**（接口名 + 一句话），
 完整契约——参数、响应体、字段含义、错误码与示例——见根目录的 [`openapi.yaml`](openapi.yaml)。
 
-- **基址**：`http://127.0.0.1:<port>/dsh-pet-7340`，`<port>` 是 DSH Web 服务实际监听的端口
+- **基址**：`http://127.0.0.1:<port>/pet-xiaobai`，`<port>` 是 DSH Web 服务实际监听的端口
+- **旧前缀仍可用**：`/dsh-pet-7340` 是改名前的路由段，宿主同时注册两段、共用同一份实现。
+  新代码请写 `/pet-xiaobai`；旧段只为老文档、老书签与已缓存的桌面 Helper 配置保留
 - **只监听 127.0.0.1，且没有鉴权**：任何能访问本机该端口的进程都能调用，请勿转发到公网
 
 ---
@@ -13,20 +15,20 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 
 | 接口 | 功能 |
 | --- | --- |
-| `GET /dsh-pet-7340/state` | **轮询唯一数据源**：所有状态位都在这里，支持长轮询 |
-| `GET /dsh-pet-7340/config` | 读合并后的成品配置（内置默认 + 用户层） |
-| `GET /dsh-pet-7340/config/defaults` | 读**内置默认**配置（不合并用户层） |
-| `GET /dsh-pet-7340/config/meta` | 配置、日志与各类数据的落盘位置 |
-| `GET /dsh-pet-7340/models` | 可用服务商与模型清单（与 DSH 模型选择器同源） |
-| `GET /dsh-pet-7340/chat?pet=` | 读某只桌宠最近的对话记忆窗口 |
-| `GET /dsh-pet-7340/pose?pet=` | 读**桌面端**宠物的实况（位置 + 朝向） |
+| `GET /pet-xiaobai/state` | **轮询唯一数据源**：所有状态位都在这里，支持长轮询 |
+| `GET /pet-xiaobai/config` | 读合并后的成品配置（内置默认 + 用户层） |
+| `GET /pet-xiaobai/config/defaults` | 读**内置默认**配置（不合并用户层） |
+| `GET /pet-xiaobai/config/meta` | 配置、日志与各类数据的落盘位置 |
+| `GET /pet-xiaobai/models` | 可用服务商与模型清单（与 DSH 模型选择器同源） |
+| `GET /pet-xiaobai/chat?pet=` | 读某只桌宠最近的对话记忆窗口 |
+| `GET /pet-xiaobai/pose?pet=` | 读**桌面端**宠物的实况（位置 + 朝向） |
 
 ## 二、占用锁
 
 | 接口 | 功能 |
 | --- | --- |
-| `POST /dsh-pet-7340/lock?pet=` | **占用锁**：联动演出期间独占这只宠物 |
-| `POST /dsh-pet-7340/lock/release?pet=` | **释放占用**（用户接管时由渲染端调） |
+| `POST /pet-xiaobai/lock?pet=` | **占用锁**：联动演出期间独占这只宠物 |
+| `POST /pet-xiaobai/lock/release?pet=` | **释放占用**（用户接管时由渲染端调） |
 
 **锁占用期间，桌宠完全静止**：它自己不动、也不弹气泡——余额、碎碎念、工作状态这些全都让路。
 
@@ -45,54 +47,54 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 
 | 接口 | 功能 |
 | --- | --- |
-| `POST /dsh-pet-7340/whisper?pet=` | 让桌宠**生成**一句碎碎念并写进气泡 |
-| `POST /dsh-pet-7340/broadcast?pet=` | **第三方投喂**（需锁）：把给定文本写进气泡 |
-| `POST /dsh-pet-7340/bubble/clear?pet=` | **清空气泡**（需锁） |
-| `POST /dsh-pet-7340/chat?pet=` | 对桌宠说一句话并生成回复，同时写入对话记忆 |
-| `DELETE /dsh-pet-7340/chat?pet=` | **删除对话记忆** |
-| `GET /dsh-pet-7340/chat/memory` | 列出**已删宠物**残留的对话历史 |
-| `DELETE /dsh-pet-7340/chat/memory` | 清空这些残留历史 |
-| `GET /dsh-pet-7340/memory/providers` | 记忆实现目录（配置项 `main.memoryProvider` 的取值来源） |
-| `GET /dsh-pet-7340/balance/providers` | 余额服务商目录（配置项 `main.balanceProvider` 的取值来源） |
-| `POST /dsh-pet-7340/balance` | 立即刷新一次余额并弹气泡（可带 `?provider=` 临时改用某一家服务商） |
-| `POST /dsh-pet-7340/environment` | **查环境**：城市 + 天气 |
-| `POST /dsh-pet-7340/page-visible` | 渲染端上报页面是否可见（**内部通道**） |
+| `POST /pet-xiaobai/whisper?pet=` | 让桌宠**生成**一句碎碎念并写进气泡 |
+| `POST /pet-xiaobai/broadcast?pet=` | **第三方投喂**（需锁）：把给定文本写进气泡 |
+| `POST /pet-xiaobai/bubble/clear?pet=` | **清空气泡**（需锁） |
+| `POST /pet-xiaobai/chat?pet=` | 对桌宠说一句话并生成回复，同时写入对话记忆 |
+| `DELETE /pet-xiaobai/chat?pet=` | **删除对话记忆** |
+| `GET /pet-xiaobai/chat/memory` | 列出**已删宠物**残留的对话历史 |
+| `DELETE /pet-xiaobai/chat/memory` | 清空这些残留历史 |
+| `GET /pet-xiaobai/memory/providers` | 记忆实现目录（配置项 `main.memoryProvider` 的取值来源） |
+| `GET /pet-xiaobai/balance/providers` | 余额服务商目录（配置项 `main.balanceProvider` 的取值来源） |
+| `POST /pet-xiaobai/balance` | 立即刷新一次余额并弹气泡（可带 `?provider=` 临时改用某一家服务商） |
+| `POST /pet-xiaobai/environment` | **查环境**：城市 + 天气 |
+| `POST /pet-xiaobai/page-visible` | 渲染端上报页面是否可见（**内部通道**） |
 
 ## 四、让它做动作
 
 | 接口 | 功能 |
 | --- | --- |
-| `POST /dsh-pet-7340/anim?pet=` | **点播动画**（需锁） |
-| `GET /dsh-pet-7340/playback/{id}` | **播放回执**：查那次点播的真实状态 |
-| `POST /dsh-pet-7340/playback/{id}/report` | 渲染端上报播放状态（**内部通道**） |
-| `POST /dsh-pet-7340/pose/report?pet=` | 桌面渲染端上报实况（**内部通道**） |
-| `POST /dsh-pet-7340/position?pet=` | **位置控制**（需锁，不碰动画） |
-| `POST /dsh-pet-7340/throw?pet=` | **原生抛掷**（需锁） |
-| `POST /dsh-pet-7340/sleep?pet=` | **让它睡下**（睡着期间拒绝打扰） |
-| `POST /dsh-pet-7340/wake?pet=` | **叫醒**（幂等） |
-| `POST /dsh-pet-7340/focus-session` | **跳会话**：让页面切到指定会话 |
-| `POST /dsh-pet-7340/reveal` | **把 DSH 窗口叫回前台**（**内部通道**） |
-| `POST /dsh-pet-7340/fps` | 桌面渲染端上报帧率（**内部通道**，约 2s 一拍） |
-| `GET /dsh-pet-7340/fps` | 读帧率聚合（按宠物分栏，最近 30 个样本；M1「动画 60 fps」的取数口） |
+| `POST /pet-xiaobai/anim?pet=` | **点播动画**（需锁） |
+| `GET /pet-xiaobai/playback/{id}` | **播放回执**：查那次点播的真实状态 |
+| `POST /pet-xiaobai/playback/{id}/report` | 渲染端上报播放状态（**内部通道**） |
+| `POST /pet-xiaobai/pose/report?pet=` | 桌面渲染端上报实况（**内部通道**） |
+| `POST /pet-xiaobai/position?pet=` | **位置控制**（需锁，不碰动画） |
+| `POST /pet-xiaobai/throw?pet=` | **原生抛掷**（需锁） |
+| `POST /pet-xiaobai/sleep?pet=` | **让它睡下**（睡着期间拒绝打扰） |
+| `POST /pet-xiaobai/wake?pet=` | **叫醒**（幂等） |
+| `POST /pet-xiaobai/focus-session` | **跳会话**：让页面切到指定会话 |
+| `POST /pet-xiaobai/reveal` | **把 DSH 窗口叫回前台**（**内部通道**） |
+| `POST /pet-xiaobai/fps` | 桌面渲染端上报帧率（**内部通道**，约 2s 一拍） |
+| `GET /pet-xiaobai/fps` | 读帧率聚合（按宠物分栏，最近 30 个样本；M1「动画 60 fps」的取数口） |
 
 ## 五、改配置与重载
 
 | 接口 | 功能 |
 | --- | --- |
-| `PUT /dsh-pet-7340/config` | 保存用户层配置（白名单重建，手写的精调字段保留） |
-| `POST /dsh-pet-7340/config` | 用内置默认整份覆盖，即「恢复默认」 |
-| `POST /dsh-pet-7340/pet-display` | **改单只宠物的显示位置** |
-| `POST /dsh-pet-7340/pet-config` | **按种类写回全部实例**（白名单重建） |
-| `POST /dsh-pet-7340/reload` | 重载桌面端（按最新配置重建窗口） |
+| `PUT /pet-xiaobai/config` | 保存用户层配置（白名单重建，手写的精调字段保留） |
+| `POST /pet-xiaobai/config` | 用内置默认整份覆盖，即「恢复默认」 |
+| `POST /pet-xiaobai/pet-display` | **改单只宠物的显示位置** |
+| `POST /pet-xiaobai/pet-config` | **按种类写回全部实例**（白名单重建） |
+| `POST /pet-xiaobai/reload` | 重载桌面端（按最新配置重建窗口） |
 
 ## 六、第三方菜单项
 
 | 接口 | 功能 |
 | --- | --- |
-| `POST /dsh-pet-7340/menu/item` | **注册菜单项**（该 `owner` 的项整体覆盖） |
-| `DELETE /dsh-pet-7340/menu/item?owner=` | **清除菜单项**（幂等） |
-| `GET /dsh-pet-7340/menu/events?owner=&wait=` | **查询触发**（读取即清空，可长轮询） |
-| `POST /dsh-pet-7340/menu/click` | 渲染端上报点击（**内部通道**） |
+| `POST /pet-xiaobai/menu/item` | **注册菜单项**（该 `owner` 的项整体覆盖） |
+| `DELETE /pet-xiaobai/menu/item?owner=` | **清除菜单项**（幂等） |
+| `GET /pet-xiaobai/menu/events?owner=&wait=` | **查询触发**（读取即清空，可长轮询） |
+| `POST /pet-xiaobai/menu/click` | 渲染端上报点击（**内部通道**） |
 
 第三方菜单项统一收在右键菜单的**「更多」**下。`label` 在全部第三方项里唯一时直接平铺
 （`更多 / 弹弓`）；`label` 重名时，每个 `owner` 在「更多」下各占一个子菜单（`更多 / owner / label`），
@@ -102,38 +104,38 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 
 | 接口 | 功能 |
 | --- | --- |
-| `GET /dsh-pet-7340/thumb/{petId}/{file}` | 动画素材（按宠物归属） |
-| `GET /dsh-pet-7340/font/{file}` | 字体文件 |
-| `GET /dsh-pet-7340/pic/{file}` | 通知图标与表情包 |
-| `GET /dsh-pet-7340/attachment?id=` | **取图**：把对话记忆里的附件换回图片 |
-| `GET /dsh-pet-7340/logo?root=` | 宠物头像（缺省回插件 logo） |
-| `GET /dsh-pet-7340/character?root=` | **角色参考图**：按素材根回一张官方设定图 |
-| `POST /dsh-pet-7340/pet-avatar?root=` | **上传头像**（内置 `main` 被拒） |
+| `GET /pet-xiaobai/thumb/{petId}/{file}` | 动画素材（按宠物归属） |
+| `GET /pet-xiaobai/font/{file}` | 字体文件 |
+| `GET /pet-xiaobai/pic/{file}` | 通知图标与表情包 |
+| `GET /pet-xiaobai/attachment?id=` | **取图**：把对话记忆里的附件换回图片 |
+| `GET /pet-xiaobai/logo?root=` | 宠物头像（缺省回插件 logo） |
+| `GET /pet-xiaobai/character?root=` | **角色参考图**：按素材根回一张官方设定图 |
+| `POST /pet-xiaobai/pet-avatar?root=` | **上传头像**（内置 `main` 被拒） |
 
 ## 八、工作状态（外部写入）
 
 | 接口 | 功能 |
 | --- | --- |
-| `POST /dsh-pet-7340/work-status` | **外部写入工作状态**（最后写入者生效） |
-| `DELETE /dsh-pet-7340/work-status` | **清空外部槽**回空闲（幂等） |
+| `POST /pet-xiaobai/work-status` | **外部写入工作状态**（最后写入者生效） |
+| `DELETE /pet-xiaobai/work-status` | **清空外部槽**回空闲（幂等） |
 
 ## 九、语音
 
 | 接口 | 功能 |
 | --- | --- |
-| `POST /dsh-pet-7340/voice/speak` | 合成并返回音频（命中缓存不再合成） |
-| `POST /dsh-pet-7340/voice/hear` | 识别音频回文字 |
-| `GET /dsh-pet-7340/voice/voices` | 音色目录（按 provider 分组） |
-| `GET /dsh-pet-7340/voice/hear-providers` | 识别实现目录 |
+| `POST /pet-xiaobai/voice/speak` | 合成并返回音频（命中缓存不再合成） |
+| `POST /pet-xiaobai/voice/hear` | 识别音频回文字 |
+| `GET /pet-xiaobai/voice/voices` | 音色目录（按 provider 分组） |
+| `GET /pet-xiaobai/voice/hear-providers` | 识别实现目录 |
 
 ## 十、待办事项
 
 | 接口 | 功能 |
 | --- | --- |
-| `GET /dsh-pet-7340/todos` | 读取待办清单（未完成在前） |
-| `POST /dsh-pet-7340/todos` | 新建一条 |
-| `PATCH /dsh-pet-7340/todos/{id}` | 修改一条（至少给一个字段） |
-| `DELETE /dsh-pet-7340/todos/{id}` | 删除一条（幂等） |
+| `GET /pet-xiaobai/todos` | 读取待办清单（未完成在前） |
+| `POST /pet-xiaobai/todos` | 新建一条 |
+| `PATCH /pet-xiaobai/todos/{id}` | 修改一条（至少给一个字段） |
+| `DELETE /pet-xiaobai/todos/{id}` | 删除一条（幂等） |
 
 - `GET /todos` 的每条待办会带一个 `noteCount`（关联的笔记篇数）。它由宿主与笔记清单 join 得出，不落盘；`POST` / `PATCH` 的响应里没有它。删除待办时会自动把关联的笔记解绑（笔记本身保留）。
 - 数据落在 `$DSH_HOME/dsh-pet/todos.json`，一份用户级清单、不分宠物。
@@ -142,10 +144,10 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 
 | 接口 | 功能 |
 | --- | --- |
-| `GET /dsh-pet-7340/notes` | 读取笔记清单（含正文；置顶在前，其余按最近修改倒序） |
-| `POST /dsh-pet-7340/notes` | 新建一篇（所有字段可选） |
-| `PATCH /dsh-pet-7340/notes/{id}` | 修改一篇（至少给一个字段） |
-| `DELETE /dsh-pet-7340/notes/{id}` | 删除一篇（幂等，物理删除无回收站） |
+| `GET /pet-xiaobai/notes` | 读取笔记清单（含正文；置顶在前，其余按最近修改倒序） |
+| `POST /pet-xiaobai/notes` | 新建一篇（所有字段可选） |
+| `PATCH /pet-xiaobai/notes/{id}` | 修改一篇（至少给一个字段） |
+| `DELETE /pet-xiaobai/notes/{id}` | 删除一篇（幂等，物理删除无回收站） |
 
 - 字段：`title`（trim 后 1–160 个码点，空输入回落「未命名笔记」）、`body`（Markdown 源码，不 trim，≤ 100 000 个码点）、`category`（单层自由文本，≤ 40 个码点，`null` = 未分类）、`isPinned`、`isArchived`、`todoId`（关联的待办，`null` = 未关联）。
 - `PATCH` 里 `category` / `todoId` 显式传 `null`（或空串）表示清空，与「没传」区分开。
@@ -182,15 +184,15 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 
 ## 独立模式（不打开 DSH）
 
-不启动 DSH 时，同一份 `/dsh-pet-7340` 契约由本机服务提供，另外多出三个**挂在服务根上**的端点
-（**不在 `/dsh-pet-7340` 前缀下**）：
+不启动 DSH 时，同一份 `/pet-xiaobai` 契约由本机服务提供，另外多出三个**挂在服务根上**的端点
+（**不在 `/pet-xiaobai` 前缀下**）：
 
 | 接口 | 功能 |
 | --- | --- |
 | `GET /`、`GET /health` | 服务与插件信息 |
 | `POST /shutdown` | 优雅停机 |
 
-`/dsh-pet-7340` 下的端点形状不变，依赖 DSH 会话与账号的接口**明确降级**（结构化失败，不假装成功）：
+`/pet-xiaobai` 下的端点形状不变，依赖 DSH 会话与账号的接口**明确降级**（结构化失败，不假装成功）：
 `POST /whisper`、`POST /chat` 回 `reason: 'provider-missing'`；`POST /balance` 按配置
 `main.balanceProvider` 查（空则跟随对话服务商），不可用时说明原因。
 

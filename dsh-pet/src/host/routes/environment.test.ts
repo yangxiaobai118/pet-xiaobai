@@ -64,7 +64,7 @@ function makeDeps(overrides: Partial<PetRouteDeps> = {}): {
 
 /** 一次 POST /environment。 */
 function post(query = '', method = 'POST'): RouteInput {
-  return { url: new URL('http://127.0.0.1/dsh-pet-7340/environment' + query), rest: 'environment', method };
+  return { url: new URL('http://127.0.0.1/pet-xiaobai/environment' + query), rest: 'environment', method };
 }
 
 /** 取应答的 JSON 体。 */

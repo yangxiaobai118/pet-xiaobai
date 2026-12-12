@@ -26,7 +26,19 @@ export const PET_REF_WIDTH = 462;
  * 宿主注册的路由段：服务端路径，永远不带浏览器挂载前缀。
  * 路由注册、匹配与桌面/独立模式拼地址都用它；带了前缀的地址在服务端是错的路由。
  */
-export const ROUTE_SEGMENT = '/dsh-pet-7340';
+export const ROUTE_SEGMENT = '/pet-xiaobai';
+
+/**
+ * 改名前的路由段：**仍然有效**，注册与匹配都认它。
+ *
+ * 为什么要留：这是插件的 HTTP 面，改名之前发布过的文档、书签、第三方脚本与缓存过的
+ * 桌面 Helper 配置里都是这条路径；直接断掉等于让它们 404。新代码一律用
+ * {@link ROUTE_SEGMENT}，这里只做兼容，等确认外部调用方都换过再删。
+ */
+export const LEGACY_ROUTE_SEGMENTS = ['/dsh-pet-7340'] as const;
+
+/** 全部生效的路由段（新的在前）。 */
+export const ROUTE_SEGMENTS = [ROUTE_SEGMENT, ...LEGACY_ROUTE_SEGMENTS] as const;
 
 /**
  * 从文档基准地址取出挂载前缀（baseURI 的目录部分）。
@@ -52,7 +64,7 @@ export function mountPrefixOf(baseURI: string | undefined): string {
  * 一处算出浏览器侧地址：挂载前缀 + 路由段，供模块加载与单测共用。
  *
  * @param baseURI - 文档基准地址；缺省时按无前缀处理。
- * @returns 请求与素材的公共前缀，形如 `/app/x/dsh-pet-7340`。
+ * @returns 请求与素材的公共前缀，形如 `/app/x/pet-xiaobai`。
  */
 export function routePathOf(baseURI: string | undefined): string {
   return mountPrefixOf(baseURI) + ROUTE_SEGMENT;

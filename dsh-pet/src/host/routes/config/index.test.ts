@@ -24,7 +24,7 @@ const deps = (defaultFile: string): PetRouteDeps =>
 /** 调一次该分支；`defaultFile` 换掉即模拟内置默认缺失。 */
 function call(method: string, defaultFile = DEFAULT_FILE): Promise<RouteResult | undefined> {
   return handleConfigRoutes(deps(defaultFile), {
-    url: new URL('http://localhost/dsh-pet-7340/config/defaults'),
+    url: new URL('http://localhost/pet-xiaobai/config/defaults'),
     rest: 'config/defaults',
     method,
   });

@@ -1,5 +1,5 @@
 /**
- * 路由级回归测试：`/dsh-pet-7340/thumb/<petId>/<file>` 的路径安全与素材归属。
+ * 路由级回归测试：`/pet-xiaobai/thumb/<petId>/<file>` 的路径安全与素材归属。
  *
  * 为什么单独有这一层：`petId` 是该路由里唯一直接进文件路径的用户输入，必须套用 resolveAsset——
  * Windows 上 `%5C` 解出的反斜杠不会被 `rest.split('/')` 切开，否则 `..\..\` 能越出用户根读盘。
@@ -138,7 +138,7 @@ before(() => {
       },
     },
   });
-  assert.ok(handler, 'apply() 应注册 /dsh-pet-7340 prefix handler'); // 注册失败则整份测试无意义
+  assert.ok(handler, 'apply() 应注册 /pet-xiaobai prefix handler'); // 注册失败则整份测试无意义
 
   call = (url: string, method = 'GET', body?: string) =>
     new Promise<Result>((done) => {
@@ -179,9 +179,25 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+describe('路由段兼容 —— 改名前的 /dsh-pet-7340 仍然可用', () => {
+  test('同一份 handler 按旧前缀也能正确切出 rest（不按固定长度切片）', async () => {
+    // 新段 12 字节、旧段 13 字节：如果 rest 是按 ROUTE_SEGMENT.length 硬切，旧前缀会多切掉一个字符，
+    // 表现为 404 或落到素材兜底。这条用例钉的就是「按命中的那一段切」。
+    const viaNew = await call('/pet-xiaobai/state');
+    const viaOld = await call('/dsh-pet-7340/state');
+    assert.equal(viaOld.status, viaNew.status, '两段的应答状态码必须一致');
+    assert.equal(viaOld.body, viaNew.body, '两段必须落到同一个领域处理器、给出同一份实体');
+  });
+
+  test('旧前缀下的未知路径仍按未知处理（别名不等于放开兜底）', async () => {
+    const unknown = await call('/dsh-pet-7340/no-such-endpoint');
+    assert.equal(unknown.status, 400, '素材兜底对未知路径回 400，与旧前缀无关');
+  });
+});
+
 describe('/models 路由 —— 设置页「AI 模型」下拉框的数据源', () => {
   test('每个服务商连同它名下的模型一起返回（与 DSH 模型选择器同源）', async () => {
-    const r = await call('/dsh-pet-7340/models');
+    const r = await call('/pet-xiaobai/models');
     assert.equal(r.status, 200);
     const body = JSON.parse(r.body) as {
       providers: Array<{ id: string; name: string; models: Array<{ id: string; name: string }> }>;
@@ -194,21 +210,21 @@ describe('/models 路由 —— 设置页「AI 模型」下拉框的数据源', 
   });
 
   test('单个服务商列不出模型 → 只让它空着，不拖垮整张清单', async () => {
-    const r = await call('/dsh-pet-7340/models');
+    const r = await call('/pet-xiaobai/models');
     const body = JSON.parse(r.body) as { providers: Array<{ id: string; models: unknown[] }> };
     assert.equal(body.providers.length, 2, '一个服务商列不出模型不得让整个清单变空');
     assert.deepEqual(body.providers[1].models, []);
   });
 
   test('非 GET → 405（只读端点）', async () => {
-    const r = await call('/dsh-pet-7340/models', 'POST');
+    const r = await call('/pet-xiaobai/models', 'POST');
     assert.equal(r.status, 405);
   });
 });
 
 describe('/state + /balance —— 轮询统一状态与余额动作端点', () => {
   test('GET /state 返回 { sections, pets }（初始叶子 counter=0 / data=null）', async () => {
-    const r = await call('/dsh-pet-7340/state');
+    const r = await call('/pet-xiaobai/state');
     assert.equal(r.status, 200);
     const body = JSON.parse(r.body) as {
       sections: Record<string, { counter: number; data: unknown }>;
@@ -230,12 +246,12 @@ describe('/state + /balance —— 轮询统一状态与余额动作端点', () 
   });
 
   test('非 GET → 405（只读端点）', async () => {
-    assert.equal((await call('/dsh-pet-7340/state', 'POST')).status, 405);
+    assert.equal((await call('/pet-xiaobai/state', 'POST')).status, 405);
   });
 
   test('只传 since / 只传 timeout → 200 + bad-request（成对必填，与 /playback 的 wait/timeout 同一套约定）', async () => {
     for (const q of ['since=0', 'timeout=1000']) {
-      const r = await call('/dsh-pet-7340/state?' + q);
+      const r = await call('/pet-xiaobai/state?' + q);
       assert.equal(r.status, 200, q);
       const body = JSON.parse(r.body) as { ok: boolean; reason: string };
       assert.equal(body.ok, false);
@@ -250,7 +266,7 @@ describe('/state + /balance —— 轮询统一状态与余额动作端点', () 
       'since=0&timeout=99999',
       'since=0&timeout=1.5',
     ]) {
-      const r = await call('/dsh-pet-7340/state?' + q);
+      const r = await call('/pet-xiaobai/state?' + q);
       assert.equal(r.status, 200, q);
       const body = JSON.parse(r.body) as { ok: boolean; reason: string };
       assert.equal(body.ok, false, q);
@@ -259,7 +275,7 @@ describe('/state + /balance —— 轮询统一状态与余额动作端点', () 
   });
 
   test('since 与当前版本不同 → 立刻返回全量（不挂起）', async () => {
-    const r = await call('/dsh-pet-7340/state?since=12345&timeout=10000');
+    const r = await call('/pet-xiaobai/state?since=12345&timeout=10000');
     assert.equal(r.status, 200);
     const body = JSON.parse(r.body) as { counter: number; sections: Record<string, unknown> };
     assert.equal(typeof body.counter, 'number', '响应必须带顶层 counter（调用方拿它当下一拍的 since）');
@@ -267,16 +283,16 @@ describe('/state + /balance —— 轮询统一状态与余额动作端点', () 
   });
 
   test('since 与当前版本相同 + timeout=0 → 走挂起分支但下一拍就醒（等价"立刻返回"）', async () => {
-    const first = JSON.parse((await call('/dsh-pet-7340/state')).body) as { counter: number };
-    const r = await call('/dsh-pet-7340/state?since=' + first.counter + '&timeout=0');
+    const first = JSON.parse((await call('/pet-xiaobai/state')).body) as { counter: number };
+    const r = await call('/pet-xiaobai/state?since=' + first.counter + '&timeout=0');
     assert.equal(r.status, 200);
     assert.equal((JSON.parse(r.body) as { counter: number }).counter, first.counter, '没人写过 → 版本号不变');
   });
 
   test('since 与当前版本相同 → **真的挂起**，到点才返回（长轮询的核心行为）', async () => {
-    const first = JSON.parse((await call('/dsh-pet-7340/state')).body) as { counter: number };
+    const first = JSON.parse((await call('/pet-xiaobai/state')).body) as { counter: number };
     const t0 = Date.now();
-    const r = await call('/dsh-pet-7340/state?since=' + first.counter + '&timeout=200');
+    const r = await call('/pet-xiaobai/state?since=' + first.counter + '&timeout=200');
     const elapsed = Date.now() - t0;
     assert.equal(r.status, 200);
     // 没人写叶子 → 只能等超时。这条用例存在的意义就是证明"挂起"不是空话：
@@ -285,17 +301,17 @@ describe('/state + /balance —— 轮询统一状态与余额动作端点', () 
   });
 
   test('POST /balance 是动作端点：只回 { ok: true }，不返回余额数据', async () => {
-    const r = await call('/dsh-pet-7340/balance', 'POST');
+    const r = await call('/pet-xiaobai/balance', 'POST');
     assert.equal(r.status, 200);
     assert.deepEqual(JSON.parse(r.body), { ok: true }, '动作端点不得把余额数据塞进响应');
   });
 
   test('GET /balance 已删除 → 405（数据只有 /state 一个出口）', async () => {
-    assert.equal((await call('/dsh-pet-7340/balance', 'GET')).status, 405);
+    assert.equal((await call('/pet-xiaobai/balance', 'GET')).status, 405);
   });
 
   test('GET /balance/providers：返回服务商目录，内置按登记顺序排在前', async () => {
-    const r = await call('/dsh-pet-7340/balance/providers');
+    const r = await call('/pet-xiaobai/balance/providers');
     assert.equal(r.status, 200);
     const body = JSON.parse(r.body) as { ok: boolean; providers: Array<{ id: string; name: string }> };
     assert.equal(body.ok, true);
@@ -307,12 +323,12 @@ describe('/state + /balance —— 轮询统一状态与余额动作端点', () 
     for (const entry of body.providers) {
       assert.deepEqual(Object.keys(entry).sort(), ['id', 'name'], '目录项只带 id 与 name');
     }
-    assert.equal((await call('/dsh-pet-7340/balance/providers', 'POST')).status, 405, '只读端点不接受写');
+    assert.equal((await call('/pet-xiaobai/balance/providers', 'POST')).status, 405, '只读端点不接受写');
   });
 
   test('POST /balance 之后：余额出现在 S 里，且带 manual 标记（前端据此必弹文字说明）', async () => {
-    await call('/dsh-pet-7340/balance', 'POST');
-    const r = await call('/dsh-pet-7340/state');
+    await call('/pet-xiaobai/balance', 'POST');
+    const r = await call('/pet-xiaobai/state');
     const leaf = (JSON.parse(r.body) as { sections: { balance: { counter: number; data: Record<string, unknown> } } })
       .sections.balance;
     assert.ok(leaf.counter > 0, '动作必须推进 counter（否则前端不会渲染）');
@@ -322,7 +338,7 @@ describe('/state + /balance —— 轮询统一状态与余额动作端点', () 
   });
 
   test('旧的 /balance/trigger 已删除 → 不再是一个端点（落到素材兜底 → 404）', async () => {
-    const r = await call('/dsh-pet-7340/balance/trigger');
+    const r = await call('/pet-xiaobai/balance/trigger');
     assert.notEqual(r.status, 200, '触发计数端点应已删除');
   });
 });
@@ -331,7 +347,7 @@ describe('轮询统一后删掉的旧端点 —— 不得复活', () => {
   // 这些端点已全部并入 GET /state，不再有独立的客户端轮询循环，旧端点不得复活。
   // 保留这条守卫是为了防止"顺手又加回一个 /xxx 轮询端点"（那正是这次要消灭的东西）。
   // 注意 /broadcast 不在此列：它是 POST 写入端点（见下方专门的分组），这里的守卫只要求它不再是一个 GET 读端点。
-  for (const path of ['/dsh-pet-7340/notify']) {
+  for (const path of ['/pet-xiaobai/notify']) {
     test(`${path} 已删除（GET 不再是端点）`, async () => {
       const r = await call(path);
       assert.notEqual(r.status, 200, `${path} 应已并入 /state`);
@@ -339,19 +355,19 @@ describe('轮询统一后删掉的旧端点 —— 不得复活', () => {
   }
 
   test('/work-status 的 GET 读端点已删除（现在是 POST/DELETE 写端点）', async () => {
-    assert.equal((await call('/dsh-pet-7340/work-status')).status, 405);
+    assert.equal((await call('/pet-xiaobai/work-status')).status, 405);
   });
 
   test('/broadcast 的 GET 读端点已删除（数据只有 /state 一个出口）', async () => {
-    assert.equal((await call('/dsh-pet-7340/broadcast')).status, 405);
+    assert.equal((await call('/pet-xiaobai/broadcast')).status, 405);
   });
 
   test('/whisper 只接受 POST（读端点已删，GET 不再返回文本）', async () => {
-    assert.equal((await call('/dsh-pet-7340/whisper?pet=main', 'GET')).status, 405);
+    assert.equal((await call('/pet-xiaobai/whisper?pet=main', 'GET')).status, 405);
   });
 
   test('/whisper/trigger 已删除（手动碎碎念并入 POST /whisper）', async () => {
-    const r = await call('/dsh-pet-7340/whisper/trigger?pet=main');
+    const r = await call('/pet-xiaobai/whisper/trigger?pet=main');
     assert.notEqual(r.status, 200);
   });
 });
@@ -363,7 +379,7 @@ describe('/broadcast —— 第三方投喂（POST 写入端点，issue #76）',
   // 这里只钉路由层的行为契约：方法、JSON 解析、短路顺序、配置不可达时的显式失败。
 
   test('POST 空文本 → HTTP 200 + ok:false/bad-request（不读配置就能判定的失败先短路）', async () => {
-    const r = await call('/dsh-pet-7340/broadcast?pet=main', 'POST', JSON.stringify({ text: '   ' }));
+    const r = await call('/pet-xiaobai/broadcast?pet=main', 'POST', JSON.stringify({ text: '   ' }));
     assert.equal(r.status, 200, '业务失败走 200 + ok:false，与 /chat 同一口径');
     const body = JSON.parse(r.body) as { ok: boolean; reason: string };
     assert.equal(body.ok, false);
@@ -372,20 +388,20 @@ describe('/broadcast —— 第三方投喂（POST 写入端点，issue #76）',
 
   test('text 非字符串（数字/对象/缺字段）→ 同样 bad-request', async () => {
     for (const payload of [{ text: 123 }, { text: {} }, { text: null }, {}]) {
-      const r = await call('/dsh-pet-7340/broadcast?pet=main', 'POST', JSON.stringify(payload));
+      const r = await call('/pet-xiaobai/broadcast?pet=main', 'POST', JSON.stringify(payload));
       assert.equal(r.status, 200);
       assert.equal((JSON.parse(r.body) as { reason: string }).reason, 'bad-request', JSON.stringify(payload));
     }
   });
 
   test('请求体不是合法 JSON → 400（与 /config 的解析失败同一处理）', async () => {
-    const r = await call('/dsh-pet-7340/broadcast?pet=main', 'POST', '{ 不是 json');
+    const r = await call('/pet-xiaobai/broadcast?pet=main', 'POST', '{ 不是 json');
     assert.equal(r.status, 400);
     assert.match(r.body, /invalid JSON body/);
   });
 
   test('配置不可达时不静默：显式 ok:false/generate-error（不假装投喂成功）', async () => {
-    const r = await call('/dsh-pet-7340/broadcast?pet=main', 'POST', JSON.stringify({ text: '该喝水了' }));
+    const r = await call('/pet-xiaobai/broadcast?pet=main', 'POST', JSON.stringify({ text: '该喝水了' }));
     assert.equal(r.status, 200);
     const body = JSON.parse(r.body) as { ok: boolean; reason: string };
     assert.equal(body.ok, false, '读不到配置绝不能回 ok:true——否则调用方以为气泡已投喂');
@@ -396,7 +412,7 @@ describe('/broadcast —— 第三方投喂（POST 写入端点，issue #76）',
     // 与本文件里"配置不可达"这一前提配合：若 duration 校验被放到读配置之后，
     // 这几条会变成 generate-error——断言 reason 就同时钉住了短路顺序。
     for (const duration of [-1, -0.5, '3000', {}, [], true]) {
-      const r = await call('/dsh-pet-7340/broadcast?pet=main', 'POST', JSON.stringify({ text: '该喝水了', duration }));
+      const r = await call('/pet-xiaobai/broadcast?pet=main', 'POST', JSON.stringify({ text: '该喝水了', duration }));
       assert.equal(r.status, 200, `duration=${JSON.stringify(duration)}`);
       assert.equal(
         (JSON.parse(r.body) as { reason: string }).reason,
@@ -413,16 +429,16 @@ describe('/bubble/clear —— 清空气泡（POST 写入端点，issue #122 第
   // 这里只钉路由层契约：方法、无请求体、失败口径。
 
   test('GET → 405（清空是动作端点，不是读端点）', async () => {
-    assert.equal((await call('/dsh-pet-7340/bubble/clear?pet=main')).status, 405);
+    assert.equal((await call('/pet-xiaobai/bubble/clear?pet=main')).status, 405);
   });
 
   test('无请求体也照常受理（不像 /broadcast 那样要求 JSON body）', async () => {
-    const r = await call('/dsh-pet-7340/bubble/clear?pet=main', 'POST');
+    const r = await call('/pet-xiaobai/bubble/clear?pet=main', 'POST');
     assert.notEqual(r.status, 400, '本端点不解析请求体，不该因为"没给 body"而 400');
   });
 
   test('配置不可达时不静默：显式 ok:false/generate-error（不假装气泡已清空）', async () => {
-    const r = await call('/dsh-pet-7340/bubble/clear?pet=main', 'POST');
+    const r = await call('/pet-xiaobai/bubble/clear?pet=main', 'POST');
     assert.equal(r.status, 200);
     const body = JSON.parse(r.body) as { ok: boolean; reason: string };
     assert.equal(body.ok, false, '读不到配置绝不能回 ok:true——否则调用方以为气泡已收起');
@@ -436,17 +452,17 @@ describe('/anim —— 点播动画（POST 写入端点）', () => {
   // 的决策层单测覆盖）。这里只钉路由层契约：方法、JSON 解析、失败口径。
 
   test('GET → 405（点播是动作端点，不是读端点）', async () => {
-    assert.equal((await call('/dsh-pet-7340/anim?pet=main')).status, 405);
+    assert.equal((await call('/pet-xiaobai/anim?pet=main')).status, 405);
   });
 
   test('请求体不是合法 JSON → 400', async () => {
-    const r = await call('/dsh-pet-7340/anim?pet=main', 'POST', '{ 不是 json');
+    const r = await call('/pet-xiaobai/anim?pet=main', 'POST', '{ 不是 json');
     assert.equal(r.status, 400);
     assert.match(r.body, /invalid JSON body/);
   });
 
   test('配置不可达时不静默：显式 ok:false/generate-error（不假装已点播）', async () => {
-    const r = await call('/dsh-pet-7340/anim?pet=main', 'POST', JSON.stringify({ name: '东张西望' }));
+    const r = await call('/pet-xiaobai/anim?pet=main', 'POST', JSON.stringify({ name: '东张西望' }));
     assert.equal(r.status, 200);
     const body = JSON.parse(r.body) as { ok: boolean; reason: string };
     assert.equal(body.ok, false, '读不到配置绝不能回 ok:true——否则调用方以为动画已点播');
@@ -460,13 +476,13 @@ describe('/position + /throw —— 位置与抛掷指令（POST 写入端点）
   // 与宠物解析由 motion-cue.test.ts 的决策层单测覆盖）。这里只钉路由层契约：方法、JSON 解析、失败口径。
 
   test('GET → 405（两条都是动作端点，不是读端点）', async () => {
-    assert.equal((await call('/dsh-pet-7340/position?pet=main')).status, 405);
-    assert.equal((await call('/dsh-pet-7340/throw?pet=main')).status, 405);
+    assert.equal((await call('/pet-xiaobai/position?pet=main')).status, 405);
+    assert.equal((await call('/pet-xiaobai/throw?pet=main')).status, 405);
   });
 
   test('请求体不是合法 JSON → 400', async () => {
     for (const path of ['position', 'throw']) {
-      const r = await call(`/dsh-pet-7340/${path}?pet=main`, 'POST', '{ 不是 json');
+      const r = await call(`/pet-xiaobai/${path}?pet=main`, 'POST', '{ 不是 json');
       assert.equal(r.status, 400, path);
       assert.match(r.body, /invalid JSON body/);
     }
@@ -474,7 +490,7 @@ describe('/position + /throw —— 位置与抛掷指令（POST 写入端点）
 
   test('配置不可达时不静默：显式 ok:false/generate-error（不假装已挪位 / 已抛出）', async () => {
     const pos = await call(
-      '/dsh-pet-7340/position?pet=main',
+      '/pet-xiaobai/position?pet=main',
       'POST',
       JSON.stringify({ x: 0.5, y: 0.5, mode: 'spring' }),
     );
@@ -483,7 +499,7 @@ describe('/position + /throw —— 位置与抛掷指令（POST 写入端点）
     assert.equal(posBody.ok, false, '读不到配置绝不能回 ok:true——否则调用方以为宠物已经挪过去了');
     assert.equal(posBody.reason, 'generate-error');
 
-    const thr = await call('/dsh-pet-7340/throw?pet=main', 'POST', JSON.stringify({ angle: 45, power: 1 }));
+    const thr = await call('/pet-xiaobai/throw?pet=main', 'POST', JSON.stringify({ angle: 45, power: 1 }));
     assert.equal(thr.status, 200);
     const thrBody = JSON.parse(thr.body) as { ok: boolean; reason: string };
     assert.equal(thrBody.ok, false, '读不到配置绝不能回 ok:true——否则调用方以为宠物已经飞出去了');
@@ -491,7 +507,7 @@ describe('/position + /throw —— 位置与抛掷指令（POST 写入端点）
   });
 
   test('空请求体（不是对象）→ 不抛，走失败口径', async () => {
-    const r = await call('/dsh-pet-7340/position?pet=main', 'POST', 'null');
+    const r = await call('/pet-xiaobai/position?pet=main', 'POST', 'null');
     assert.equal(r.status, 200);
     assert.equal((JSON.parse(r.body) as { ok: boolean }).ok, false);
   });
@@ -499,26 +515,26 @@ describe('/position + /throw —— 位置与抛掷指令（POST 写入端点）
 
 describe('thumb 路由 —— 合法路径照常（修复不得误杀）', () => {
   test('pet pack 自己的素材：中文名 petId 正常返回', async () => {
-    const r = await call(`/dsh-pet-7340/thumb/${encodeURIComponent(CN_PET)}/test.webm`);
+    const r = await call(`/pet-xiaobai/thumb/${encodeURIComponent(CN_PET)}/test.webm`);
     assert.equal(r.status, 200);
     assert.equal(r.body, OWN);
   });
 
   test('主素材链：main 素材根仍可读', async () => {
-    const r = await call('/dsh-pet-7340/thumb/main/mainidle.webm');
+    const r = await call('/pet-xiaobai/thumb/main/mainidle.webm');
     assert.equal(r.status, 200);
     assert.equal(r.body, MAIN);
   });
 
   test('不存在的素材根 → 404（行为与"没有独立素材目录"一致）', async () => {
-    const r = await call('/dsh-pet-7340/thumb/nosuchpet/x.webm');
+    const r = await call('/pet-xiaobai/thumb/nosuchpet/x.webm');
     assert.equal(r.status, 404);
   });
 });
 
 describe('thumb 路由 —— petId 不得当路径片段（PR #53 的不变式）', () => {
   test('%5C 反斜杠穿越（Windows）→ 400，且绝不读到用户根之外', async () => {
-    const r = await call('/dsh-pet-7340/thumb/..%5C..%5C..%5Coutside/leak.webm');
+    const r = await call('/pet-xiaobai/thumb/..%5C..%5C..%5Coutside/leak.webm');
     assert.equal(r.status, 400);
     assert.equal(r.body.includes(SECRET), false, '越根内容不得出现在响应体里');
   });
@@ -527,27 +543,27 @@ describe('thumb 路由 —— petId 不得当路径片段（PR #53 的不变式�
     // 注意与 %5C 的区别：正斜杠参与 split('/')，petId 只剩 '..'。点号本身是合法标识符字符，
     // 但 '.' 与 '..' 作为目录名会把素材根顶到上一层，所以 isValidPetId 单独拦掉——早于第二层
     // resolveExisting 的根内校验（名称段的穿越仍由那层兜住，见下一条用例）。
-    const r = await call('/dsh-pet-7340/thumb/..%2F..%2F..%2Foutside/leak.webm');
+    const r = await call('/pet-xiaobai/thumb/..%2F..%2F..%2Foutside/leak.webm');
     assert.equal(r.status, 400);
     assert.equal(r.body.includes(SECRET), false);
   });
 
   test('冒号 / 控制字符同样按非法标识符拒绝', async () => {
     for (const bad of ['C%3A%5CWindows', '%00null']) {
-      const r = await call(`/dsh-pet-7340/thumb/${bad}/leak.webm`);
+      const r = await call(`/pet-xiaobai/thumb/${bad}/leak.webm`);
       assert.equal(r.status, 400, `petId=${bad} 应 400`);
     }
   });
 
   test('双重编码不会被二次解码（只 decode 一次）→ 404 且不越根', async () => {
     // %255C 解一次为字面量 "%5C"（含 % 属合法标识符字符），join 后不构成分隔符 → 走兜底链
-    const r = await call('/dsh-pet-7340/thumb/..%255C..%255C..%255Coutside/leak.webm');
+    const r = await call('/pet-xiaobai/thumb/..%255C..%255C..%255Coutside/leak.webm');
     assert.equal(r.status, 404);
     assert.equal(r.body.includes(SECRET), false);
   });
 
   test('fileName 段同样不可穿越（防线不是只守住 petId）', async () => {
-    const r = await call('/dsh-pet-7340/thumb/main/..%2F..%2F..%2Foutside%2Fleak.webm');
+    const r = await call('/pet-xiaobai/thumb/main/..%2F..%2F..%2Foutside%2Fleak.webm');
     assert.equal(r.status, 404);
     assert.equal(r.body.includes(SECRET), false);
   });
@@ -555,51 +571,51 @@ describe('thumb 路由 —— petId 不得当路径片段（PR #53 的不变式�
 
 describe('pic/memes 路由 —— 表情包素材归属（与 thumb 同一套语义）', () => {
   test('种类独占：pet/<素材根>-memes/ 里的图按 <素材根>/<名> 取到（中文素材根照常）', async () => {
-    const r = await call(`/dsh-pet-7340/pic/memes/${encodeURIComponent(CN_PET)}/${encodeURIComponent('自家图')}.png`);
+    const r = await call(`/pet-xiaobai/pic/memes/${encodeURIComponent(CN_PET)}/${encodeURIComponent('自家图')}.png`);
     assert.equal(r.status, 200);
     assert.equal(r.body, OWN_PIC);
   });
 
   test('非独占：走用户目录 → 包内目录的回落链（main 与未知素材根同一口径）', async () => {
     for (const root of ['main', 'nosuchpet']) {
-      const r = await call(`/dsh-pet-7340/pic/memes/${root}/${encodeURIComponent('共用图')}.png`);
+      const r = await call(`/pet-xiaobai/pic/memes/${root}/${encodeURIComponent('共用图')}.png`);
       assert.equal(r.status, 200, `素材根 ${root} 应走回落链`);
       assert.equal(r.body, SHARED_PIC);
     }
   });
 
   test('旧的两段形式 /pic/memes/<名>.png 保留（= 素材根 main 的回落链）', async () => {
-    const r = await call(`/dsh-pet-7340/pic/memes/${encodeURIComponent('共用图')}.png`);
+    const r = await call(`/pet-xiaobai/pic/memes/${encodeURIComponent('共用图')}.png`);
     assert.equal(r.status, 200);
     assert.equal(r.body, SHARED_PIC);
   });
 
   test('独占就是独占：种类自己的目录里没有 → 404，绝不回落到用户/包内目录', async () => {
     // 共用图 只存在于用户目录；该种类有独立的 -memes 目录 → 只查它，不混用
-    const r = await call(`/dsh-pet-7340/pic/memes/${encodeURIComponent(CN_PET)}/${encodeURIComponent('共用图')}.png`);
+    const r = await call(`/pet-xiaobai/pic/memes/${encodeURIComponent(CN_PET)}/${encodeURIComponent('共用图')}.png`);
     assert.equal(r.status, 404);
     assert.equal(r.body.includes(SHARED_PIC), false, '独占目录命中时不得回落到共享目录');
   });
 
   test('不存在的图 → 404', async () => {
-    assert.equal((await call('/dsh-pet-7340/pic/memes/main/nope.png')).status, 404);
+    assert.equal((await call('/pet-xiaobai/pic/memes/main/nope.png')).status, 404);
   });
 
   test('通知图标（/pic/<名>.png）不被 memes 分支吞掉：两层都没有 → 404', async () => {
     // 源码形态下包内 assets 不可达、用户 pic 目录里也没有 logo.png → 404
-    assert.equal((await call('/dsh-pet-7340/pic/logo.png')).status, 404);
+    assert.equal((await call('/pet-xiaobai/pic/logo.png')).status, 404);
   });
 });
 
 describe('pic 路由 —— 静态图的用户层覆盖（插件升级不冲掉自定义图标）', () => {
   test('用户 pic 目录有同名文件：优先于包内，返回用户那份', async () => {
-    const r = await call('/dsh-pet-7340/pic/notify-done.png');
+    const r = await call('/pet-xiaobai/pic/notify-done.png');
     assert.equal(r.status, 200);
     assert.equal(r.body, USER_PIC);
   });
 
   test('用户层同样不可穿越：反斜杠 ../ 不越出用户根', async () => {
-    const r = await call('/dsh-pet-7340/pic/..%5C..%5Coutside-pic%5Cleak.png');
+    const r = await call('/pet-xiaobai/pic/..%5C..%5Coutside-pic%5Cleak.png');
     assert.equal(r.status, 404);
     assert.equal(r.body.includes(SECRET), false, '越根内容不得出现在响应体里');
   });
@@ -607,24 +623,24 @@ describe('pic 路由 —— 静态图的用户层覆盖（插件升级不冲掉�
 
 describe('/logo —— 插件 logo（对话面板的宠物头像）', () => {
   test('只接受裸路径：多一段就 400，不把 assets 根开放成静态目录', async () => {
-    assert.equal((await call('/dsh-pet-7340/logo/x.png')).status, 400);
+    assert.equal((await call('/pet-xiaobai/logo/x.png')).status, 400);
   });
 
   test('源码形态下包内 assets 不可达 → 404（真实安装里读 assets/logo.png）', async () => {
-    assert.equal((await call('/dsh-pet-7340/logo')).status, 404);
+    assert.equal((await call('/pet-xiaobai/logo')).status, 404);
   });
 });
 
 describe('pic/memes 路由 —— 素材根不得当路径片段（与 thumb 同一条不变式）', () => {
   test('%5C 反斜杠穿越（Windows）→ 400，且绝不读到用户根之外', async () => {
-    const r = await call('/dsh-pet-7340/pic/memes/..%5C..%5C..%5Coutside-memes/leak.png');
+    const r = await call('/pet-xiaobai/pic/memes/..%5C..%5C..%5Coutside-memes/leak.png');
     assert.equal(r.status, 400);
     assert.equal(r.body.includes(SECRET), false, '越根内容不得出现在响应体里');
   });
 
   test('冒号 / 控制字符同样按非法素材根拒绝', async () => {
     for (const bad of ['C%3A%5CWindows', '%00null']) {
-      const r = await call(`/dsh-pet-7340/pic/memes/${bad}/leak.png`);
+      const r = await call(`/pet-xiaobai/pic/memes/${bad}/leak.png`);
       assert.equal(r.status, 400, `素材根=${bad} 应 400`);
     }
   });
@@ -632,19 +648,19 @@ describe('pic/memes 路由 —— 素材根不得当路径片段（与 thumb 同
   test('%2F 正斜杠被切成多段：素材根只剩「..」，标识符规则当场拒 → 400', async () => {
     // 与 thumb 同一条规则：素材根是目录名，'.'/'..' 会被 isValidPetId 拦在这里。
     // 名称段的穿越仍由 resolveExisting 兜住（见下一条）。
-    const r = await call('/dsh-pet-7340/pic/memes/..%2F..%2F..%2Foutside-memes/leak.png');
+    const r = await call('/pet-xiaobai/pic/memes/..%2F..%2F..%2Foutside-memes/leak.png');
     assert.equal(r.status, 400);
     assert.equal(r.body.includes(SECRET), false);
   });
 
   test('名称段同样不可穿越（防线不是只守住素材根）', async () => {
-    const r = await call('/dsh-pet-7340/pic/memes/main/..%2F..%2F..%2Foutside-memes%2Fleak.png');
+    const r = await call('/pet-xiaobai/pic/memes/main/..%2F..%2F..%2Foutside-memes%2Fleak.png');
     assert.equal(r.status, 404);
     assert.equal(r.body.includes(SECRET), false);
   });
 
   test('双重编码不会被二次解码（只 decode 一次）→ 404 且不越根', async () => {
-    const r = await call('/dsh-pet-7340/pic/memes/..%255C..%255C..%255Coutside-memes/leak.png');
+    const r = await call('/pet-xiaobai/pic/memes/..%255C..%255C..%255Coutside-memes/leak.png');
     assert.equal(r.status, 404);
     assert.equal(r.body.includes(SECRET), false);
   });
@@ -659,7 +675,7 @@ describe('pet 必填 —— 缺省一律 pet-required（issue #122 第 1 条：�
   test('/lock 与 /lock/release：不给 pet / 空串 / 全空白 → pet-required', async () => {
     for (const path of ['lock', 'lock/release']) {
       for (const q of ['', '?pet=', '?pet=%20%20']) {
-        const r = await call(`/dsh-pet-7340/${path}${q}`, 'POST', '{}');
+        const r = await call(`/pet-xiaobai/${path}${q}`, 'POST', '{}');
         assert.equal(r.status, 200, `${path}${q} 业务失败走 200 + ok:false`);
         const body = JSON.parse(r.body) as { ok: boolean; reason: string };
         assert.equal(body.ok, false, `${path}${q}`);
@@ -669,7 +685,7 @@ describe('pet 必填 —— 缺省一律 pet-required（issue #122 第 1 条：�
   });
 
   test('/whisper：不给 pet → pet-required（不再拿空串去生成、再写进没人消费的叶子）', async () => {
-    const r = await call('/dsh-pet-7340/whisper', 'POST');
+    const r = await call('/pet-xiaobai/whisper', 'POST');
     assert.equal(r.status, 200);
     const body = JSON.parse(r.body) as { ok: boolean; reason: string };
     assert.equal(body.ok, false);
@@ -677,18 +693,18 @@ describe('pet 必填 —— 缺省一律 pet-required（issue #122 第 1 条：�
   });
 
   test('/chat：不给 pet → pet-required（GET 与 POST 都是）', async () => {
-    const g = await call('/dsh-pet-7340/chat');
+    const g = await call('/pet-xiaobai/chat');
     assert.equal(g.status, 200);
     assert.equal((JSON.parse(g.body) as { reason: string }).reason, 'pet-required');
-    const p = await call('/dsh-pet-7340/chat', 'POST', JSON.stringify({ text: '在吗' }));
+    const p = await call('/pet-xiaobai/chat', 'POST', JSON.stringify({ text: '在吗' }));
     assert.equal(p.status, 200);
     assert.equal((JSON.parse(p.body) as { reason: string }).reason, 'pet-required');
   });
 
   test('/chat：方法不对仍是 405（pet 校验不抢在协议层错误前面）', async () => {
-    assert.equal((await call('/dsh-pet-7340/chat', 'PUT')).status, 405);
+    assert.equal((await call('/pet-xiaobai/chat', 'PUT')).status, 405);
     // DELETE 自删除记忆接口起是合法方法（见 chat-delete.test.ts），这里改用同样不被接受的 PATCH
-    assert.equal((await call('/dsh-pet-7340/chat', 'PATCH')).status, 405);
+    assert.equal((await call('/pet-xiaobai/chat', 'PATCH')).status, 405);
   });
 });
 
@@ -703,7 +719,7 @@ describe('surface 必填 —— 缺省/非法一律 bad-request，且短路在�
     ];
     for (const [path, method, body] of cases) {
       for (const q of ['', '&surface=nope', '&surface=WEB', '&surface=']) {
-        const r = await call(`/dsh-pet-7340/${path}?pet=main${q}`, method, body);
+        const r = await call(`/pet-xiaobai/${path}?pet=main${q}`, method, body);
         assert.equal(r.status, 200, `${path}${q} 业务失败走 200 + ok:false`);
         const b = JSON.parse(r.body) as { ok: boolean; reason: string };
         assert.equal(b.ok, false, `${path}${q}`);
@@ -715,10 +731,10 @@ describe('surface 必填 —— 缺省/非法一律 bad-request，且短路在�
   test('/chat GET 与 /lock/release 不校验 surface：照旧走到读配置那一步（generate-error）', async () => {
     // 释放必须永远能成功（否则宠物中途被隐藏就撤不掉锁）；GET 是读记忆，与显示在哪一端无关。
     // 两者都忽略 surface——连非法值也不该报 bad-request。
-    const g = await call('/dsh-pet-7340/chat?pet=main&surface=nope');
+    const g = await call('/pet-xiaobai/chat?pet=main&surface=nope');
     assert.equal(g.status, 200);
     assert.equal((JSON.parse(g.body) as { reason: string }).reason, 'generate-error');
-    const rel = await call('/dsh-pet-7340/lock/release?pet=main&surface=nope', 'POST', '{}');
+    const rel = await call('/pet-xiaobai/lock/release?pet=main&surface=nope', 'POST', '{}');
     assert.equal(rel.status, 200);
     assert.equal((JSON.parse(rel.body) as { reason: string }).reason, 'generate-error');
   });
@@ -728,25 +744,25 @@ describe('/pose —— 桌面端实况（GET 查询 / POST 上报），与 surfa
   // 与 /whisper、/chat 的"pet 必填"同一处境：这些断言在"配置不可达"的源码形态下照样成立，
   // 正好钉住短路顺序（pet 先报，surface 根本不参与）。
   test('/pose：不给 pet → pet-required；方法不对 → 405', async () => {
-    const r = await call('/dsh-pet-7340/pose');
+    const r = await call('/pet-xiaobai/pose');
     assert.equal(r.status, 200);
     assert.equal((JSON.parse(r.body) as { reason: string }).reason, 'pet-required');
-    assert.equal((await call('/dsh-pet-7340/pose?pet=main', 'POST')).status, 405);
+    assert.equal((await call('/pet-xiaobai/pose?pet=main', 'POST')).status, 405);
   });
 
   test('/pose/report：方法不对 → 405；非法 JSON → 400（协议层错误先于业务）', async () => {
-    assert.equal((await call('/dsh-pet-7340/pose/report?pet=main')).status, 405);
-    assert.equal((await call('/dsh-pet-7340/pose/report?pet=main', 'POST', '{ 不是 json')).status, 400);
+    assert.equal((await call('/pet-xiaobai/pose/report?pet=main')).status, 405);
+    assert.equal((await call('/pet-xiaobai/pose/report?pet=main', 'POST', '{ 不是 json')).status, 400);
   });
 
   test('两条都**不校验** surface：连非法值也照旧走到读配置那一步', async () => {
     // 它们是读 / 内部端点（同 GET /chat、GET /playback）——surface 只加在会产生渲染端可见效果
     // 的动作端点上。这条同时钉住"以后别顺手把 surface 加进来"。
-    const g = await call('/dsh-pet-7340/pose?pet=main&surface=nope');
+    const g = await call('/pet-xiaobai/pose?pet=main&surface=nope');
     assert.equal(g.status, 200);
     assert.equal((JSON.parse(g.body) as { reason: string }).reason, 'generate-error');
     const p = await call(
-      '/dsh-pet-7340/pose/report?pet=main&surface=nope',
+      '/pet-xiaobai/pose/report?pet=main&surface=nope',
       'POST',
       JSON.stringify({ x: 0.5, y: 0.5, facing: 'left' }),
     );
@@ -759,7 +775,7 @@ describe('?rounds= —— 非法值 bad-request，合法值不误杀（issue #14
   // 源码形态下配置不可达：能报 bad-request 就证明校验抢在读盘之前（否则会是 generate-error）。
   test('非法 → bad-request（负数 / 小数 / 非数字 / 超上限）', async () => {
     for (const bad of ['-1', '1.5', 'abc', '201']) {
-      const r = await call(`/dsh-pet-7340/chat?pet=main&rounds=${bad}`);
+      const r = await call(`/pet-xiaobai/chat?pet=main&rounds=${bad}`);
       const body = JSON.parse(r.body) as { ok: boolean; reason: string };
       assert.equal(body.ok, false, bad);
       assert.equal(body.reason, 'bad-request', bad);
@@ -768,7 +784,7 @@ describe('?rounds= —— 非法值 bad-request，合法值不误杀（issue #14
 
   test('合法 / 空串 / 不传 → 不报 bad-request（本文件里走到 generate-error）', async () => {
     for (const q of ['&rounds=0', '&rounds=3', '&rounds=', '']) {
-      const r = await call(`/dsh-pet-7340/chat?pet=main${q}`);
+      const r = await call(`/pet-xiaobai/chat?pet=main${q}`);
       assert.equal((JSON.parse(r.body) as { reason: string }).reason, 'generate-error', q);
     }
   });
@@ -776,20 +792,20 @@ describe('?rounds= —— 非法值 bad-request，合法值不误杀（issue #14
 
 describe('/pet-display —— 业务失败 200 + 实体，协议失败用真实状态码', () => {
   test('GET → 405 + method-not-allowed（方法错是协议失败，不由 handler 决定）', async () => {
-    const r = await call('/dsh-pet-7340/pet-display');
+    const r = await call('/pet-xiaobai/pet-display');
     assert.equal(r.status, 405);
     assert.equal((JSON.parse(r.body) as { reason: string }).reason, 'method-not-allowed');
   });
 
   test('请求体不是合法 JSON → 400 + invalid-json（协议失败）', async () => {
-    const r = await call('/dsh-pet-7340/pet-display', 'POST', '{ 不是 json');
+    const r = await call('/pet-xiaobai/pet-display', 'POST', '{ 不是 json');
     assert.equal(r.status, 400);
     assert.equal((JSON.parse(r.body) as { reason: string }).reason, 'invalid-json');
   });
 
   test('缺 id → 200 + pet-required（与 9 条 ?pet= 路由同一对词汇）', async () => {
     for (const body of [{ display: 'none' }, { id: '   ', display: 'none' }, { display: 'none' }]) {
-      const r = await call('/dsh-pet-7340/pet-display', 'POST', JSON.stringify(body));
+      const r = await call('/pet-xiaobai/pet-display', 'POST', JSON.stringify(body));
       assert.equal(r.status, 200, JSON.stringify(body));
       const parsed = JSON.parse(r.body) as { ok: boolean; reason: string };
       assert.equal(parsed.ok, false);
@@ -798,7 +814,7 @@ describe('/pet-display —— 业务失败 200 + 实体，协议失败用真实�
   });
 
   test('display 非法 → 200 + bad-request（白名单 web/desktop/both/none）', async () => {
-    const r = await call('/dsh-pet-7340/pet-display', 'POST', JSON.stringify({ id: 'main', display: 'nope' }));
+    const r = await call('/pet-xiaobai/pet-display', 'POST', JSON.stringify({ id: 'main', display: 'nope' }));
     assert.equal(r.status, 200);
     const body = JSON.parse(r.body) as { ok: boolean; reason: string };
     assert.equal(body.ok, false);
@@ -808,23 +824,23 @@ describe('/pet-display —— 业务失败 200 + 实体，协议失败用真实�
 
 describe('/page-visible —— 页面可见性上报接线', () => {
   test('POST true → 200 回显（说明处理器已进分发链）', async () => {
-    const r = await call('/dsh-pet-7340/page-visible', 'POST', JSON.stringify({ visible: true }));
+    const r = await call('/pet-xiaobai/page-visible', 'POST', JSON.stringify({ visible: true }));
     assert.equal(r.status, 200);
     assert.deepEqual(JSON.parse(r.body), { ok: true, visible: true });
   });
 
   test('GET → 405 method-not-allowed（方法错是协议失败）', async () => {
-    const r = await call('/dsh-pet-7340/page-visible');
+    const r = await call('/pet-xiaobai/page-visible');
     assert.equal(r.status, 405);
     assert.equal((JSON.parse(r.body) as { reason: string }).reason, 'method-not-allowed');
   });
 
   test('坏 JSON → 400 invalid-json；非布尔 → 200 bad-request', async () => {
-    const broken = await call('/dsh-pet-7340/page-visible', 'POST', '{ 不是 json');
+    const broken = await call('/pet-xiaobai/page-visible', 'POST', '{ 不是 json');
     assert.equal(broken.status, 400);
     assert.equal((JSON.parse(broken.body) as { reason: string }).reason, 'invalid-json');
 
-    const wrong = await call('/dsh-pet-7340/page-visible', 'POST', JSON.stringify({ visible: 'yes' }));
+    const wrong = await call('/pet-xiaobai/page-visible', 'POST', JSON.stringify({ visible: 'yes' }));
     assert.equal(wrong.status, 200);
     const body = JSON.parse(wrong.body) as { ok: boolean; reason: string };
     assert.equal(body.ok, false);
@@ -834,10 +850,10 @@ describe('/page-visible —— 页面可见性上报接线', () => {
 
 describe('/work-status —— 外部写入工作状态', () => {
   type StateBody = { sections: { workStatus: { data: { state: string | null; task: string | null } } } };
-  const work = async () => JSON.parse((await call('/dsh-pet-7340/state')).body) as StateBody;
+  const work = async () => JSON.parse((await call('/pet-xiaobai/state')).body) as StateBody;
 
   test('POST 写入 state/task，/state 同步可见', async () => {
-    const r = await call('/dsh-pet-7340/work-status', 'POST', JSON.stringify({ state: 'working', task: '编译中' }));
+    const r = await call('/pet-xiaobai/work-status', 'POST', JSON.stringify({ state: 'working', task: '编译中' }));
     assert.equal(r.status, 200);
     assert.deepEqual(JSON.parse(r.body), { state: 'working', task: '编译中' });
     assert.deepEqual((await work()).sections.workStatus.data, {
@@ -848,32 +864,32 @@ describe('/work-status —— 外部写入工作状态', () => {
   });
 
   test('省略 task 保留上一次；显式 null / 空串清空', async () => {
-    await call('/dsh-pet-7340/work-status', 'POST', JSON.stringify({ state: 'working', task: '保留我' }));
+    await call('/pet-xiaobai/work-status', 'POST', JSON.stringify({ state: 'working', task: '保留我' }));
 
-    const keep = await call('/dsh-pet-7340/work-status', 'POST', JSON.stringify({ state: 'result' }));
+    const keep = await call('/pet-xiaobai/work-status', 'POST', JSON.stringify({ state: 'result' }));
     assert.deepEqual(JSON.parse(keep.body), { state: 'result', task: '保留我' });
 
-    const nulled = await call('/dsh-pet-7340/work-status', 'POST', JSON.stringify({ state: 'working', task: null }));
+    const nulled = await call('/pet-xiaobai/work-status', 'POST', JSON.stringify({ state: 'working', task: null }));
     assert.deepEqual(JSON.parse(nulled.body), { state: 'working', task: null });
 
-    const emptied = await call('/dsh-pet-7340/work-status', 'POST', JSON.stringify({ state: 'working', task: '   ' }));
+    const emptied = await call('/pet-xiaobai/work-status', 'POST', JSON.stringify({ state: 'working', task: '   ' }));
     assert.deepEqual(JSON.parse(emptied.body), { state: 'working', task: null });
   });
 
   test('DELETE 清空回空闲且幂等', async () => {
-    await call('/dsh-pet-7340/work-status', 'POST', JSON.stringify({ state: 'success', task: '完成' }));
+    await call('/pet-xiaobai/work-status', 'POST', JSON.stringify({ state: 'success', task: '完成' }));
 
-    const del = await call('/dsh-pet-7340/work-status', 'DELETE');
+    const del = await call('/pet-xiaobai/work-status', 'DELETE');
     assert.equal(del.status, 204);
     assert.equal(del.body, '');
     assert.deepEqual((await work()).sections.workStatus.data, { state: null, task: null, sessionId: null });
 
-    const again = await call('/dsh-pet-7340/work-status', 'DELETE');
+    const again = await call('/pet-xiaobai/work-status', 'DELETE');
     assert.equal(again.status, 204);
   });
 
   test('坏 JSON → 400；业务参数非法 → 200 + bad-request；GET → 405；body 超限 → 413', async () => {
-    const malformed = await call('/dsh-pet-7340/work-status', 'POST', '{');
+    const malformed = await call('/pet-xiaobai/work-status', 'POST', '{');
     assert.equal(malformed.status, 400, '坏 JSON 是协议失败');
     assert.equal((JSON.parse(malformed.body) as { reason: string }).reason, 'invalid-json');
 
@@ -883,15 +899,15 @@ describe('/work-status —— 外部写入工作状态', () => {
       { state: 'working', task: 'x'.repeat(41) },
     ]) {
       const body = JSON.stringify(payload);
-      const r = await call('/dsh-pet-7340/work-status', 'POST', body);
+      const r = await call('/pet-xiaobai/work-status', 'POST', body);
       assert.equal(r.status, 200, body.slice(0, 60));
       const parsed = JSON.parse(r.body) as { ok: boolean; reason: string };
       assert.equal(parsed.ok, false);
       assert.equal(parsed.reason, 'bad-request');
     }
-    assert.equal((await call('/dsh-pet-7340/work-status')).status, 405);
+    assert.equal((await call('/pet-xiaobai/work-status')).status, 405);
     const big = await call(
-      '/dsh-pet-7340/work-status',
+      '/pet-xiaobai/work-status',
       'POST',
       JSON.stringify({ state: 'working', task: 'x'.repeat(9000) }),
     );
@@ -998,30 +1014,30 @@ describe('对外 Cordis 服务 —— 第三方注册记忆', () => {
 
 describe('/todos —— 待办清单的完整往返', () => {
   test('新建 → 列表 → 勾选 → 删除', async () => {
-    const create = await call('/dsh-pet-7340/todos', 'POST', JSON.stringify({ text: '交周报', dueAt: 1793000000000 }));
+    const create = await call('/pet-xiaobai/todos', 'POST', JSON.stringify({ text: '交周报', dueAt: 1793000000000 }));
     assert.equal(create.status, 200);
     const created = JSON.parse(create.body) as { ok: boolean; todo: { id: string; text: string; dueAt: number } };
     assert.equal(created.ok, true);
     assert.equal(created.todo.text, '交周报');
     assert.equal(created.todo.dueAt, 1793000000000);
 
-    const listed = JSON.parse((await call('/dsh-pet-7340/todos')).body) as { todos: Array<{ id: string }> };
+    const listed = JSON.parse((await call('/pet-xiaobai/todos')).body) as { todos: Array<{ id: string }> };
     assert.ok(
       listed.todos.some((todo) => todo.id === created.todo.id),
       '新建的待办必须出现在清单里',
     );
 
     const patched = JSON.parse(
-      (await call('/dsh-pet-7340/todos/' + created.todo.id, 'PATCH', JSON.stringify({ done: true }))).body,
+      (await call('/pet-xiaobai/todos/' + created.todo.id, 'PATCH', JSON.stringify({ done: true }))).body,
     ) as { ok: boolean; todo: { done: boolean } };
     assert.equal(patched.ok, true);
     assert.equal(patched.todo.done, true);
 
-    const removed = JSON.parse((await call('/dsh-pet-7340/todos/' + created.todo.id, 'DELETE')).body) as {
+    const removed = JSON.parse((await call('/pet-xiaobai/todos/' + created.todo.id, 'DELETE')).body) as {
       removed: number;
     };
     assert.equal(removed.removed, 1);
-    const after = JSON.parse((await call('/dsh-pet-7340/todos')).body) as { todos: Array<{ id: string }> };
+    const after = JSON.parse((await call('/pet-xiaobai/todos')).body) as { todos: Array<{ id: string }> };
     assert.equal(
       after.todos.some((todo) => todo.id === created.todo.id),
       false,
@@ -1034,13 +1050,13 @@ describe('/notes —— 笔记清单的完整往返', () => {
   test('新建 → 列表 → 改 → 关联待办 → 删待办后自动解绑 → 删除', async () => {
     // ① 先建一条待办，作为关联目标
     const todoCreated = JSON.parse(
-      (await call('/dsh-pet-7340/todos', 'POST', JSON.stringify({ text: '常州大屏改版', dueAt: null }))).body,
+      (await call('/pet-xiaobai/todos', 'POST', JSON.stringify({ text: '常州大屏改版', dueAt: null }))).body,
     ) as { ok: boolean; todo: { id: string } };
     const todoId = todoCreated.todo.id;
 
     // ② 建一篇关联它的笔记：空标题必须回落默认文案
     const create = await call(
-      '/dsh-pet-7340/notes',
+      '/pet-xiaobai/notes',
       'POST',
       JSON.stringify({ body: '## 部署\n\n- build-images', category: '部署', todoId }),
     );
@@ -1057,7 +1073,7 @@ describe('/notes —— 笔记清单的完整往返', () => {
     const noteId = created.note.id;
 
     // ③ 清单里能看到它，且正文随清单一次性返回（没有 GET /notes/{id}）
-    const listed = JSON.parse((await call('/dsh-pet-7340/notes')).body) as {
+    const listed = JSON.parse((await call('/pet-xiaobai/notes')).body) as {
       notes: Array<{ id: string; body: string }>;
     };
     const found = listed.notes.find((note) => note.id === noteId);
@@ -1065,7 +1081,7 @@ describe('/notes —— 笔记清单的完整往返', () => {
     assert.equal(found?.body, '## 部署\n\n- build-images');
 
     // ④ 待办那条要带上 noteCount（宿主 join 得出，不落盘）
-    const todosWithCount = JSON.parse((await call('/dsh-pet-7340/todos')).body) as {
+    const todosWithCount = JSON.parse((await call('/pet-xiaobai/todos')).body) as {
       todos: Array<{ id: string; noteCount: number }>;
     };
     assert.equal(
@@ -1076,16 +1092,15 @@ describe('/notes —— 笔记清单的完整往返', () => {
 
     // ⑤ 改笔记
     const patched = JSON.parse(
-      (await call('/dsh-pet-7340/notes/' + noteId, 'PATCH', JSON.stringify({ title: '部署命令', isPinned: true })))
-        .body,
+      (await call('/pet-xiaobai/notes/' + noteId, 'PATCH', JSON.stringify({ title: '部署命令', isPinned: true }))).body,
     ) as { ok: boolean; note: { title: string; isPinned: boolean } };
     assert.equal(patched.ok, true);
     assert.equal(patched.note.title, '部署命令');
     assert.equal(patched.note.isPinned, true);
 
     // ⑥ 删掉待办：笔记留下、关联被清掉
-    assert.equal(JSON.parse((await call('/dsh-pet-7340/todos/' + todoId, 'DELETE')).body).removed as number, 1);
-    const afterDetach = JSON.parse((await call('/dsh-pet-7340/notes')).body) as {
+    assert.equal(JSON.parse((await call('/pet-xiaobai/todos/' + todoId, 'DELETE')).body).removed as number, 1);
+    const afterDetach = JSON.parse((await call('/pet-xiaobai/notes')).body) as {
       notes: Array<{ id: string; todoId: string | null }>;
     };
     const detached = afterDetach.notes.find((note) => note.id === noteId);
@@ -1093,11 +1108,11 @@ describe('/notes —— 笔记清单的完整往返', () => {
     assert.equal(detached?.todoId, null, '删待办后必须解绑');
 
     // ⑦ 删笔记
-    const removed = JSON.parse((await call('/dsh-pet-7340/notes/' + noteId, 'DELETE')).body) as {
+    const removed = JSON.parse((await call('/pet-xiaobai/notes/' + noteId, 'DELETE')).body) as {
       removed: number;
     };
     assert.equal(removed.removed, 1);
-    const after = JSON.parse((await call('/dsh-pet-7340/notes')).body) as { notes: Array<{ id: string }> };
+    const after = JSON.parse((await call('/pet-xiaobai/notes')).body) as { notes: Array<{ id: string }> };
     assert.equal(
       after.notes.some((note) => note.id === noteId),
       false,
