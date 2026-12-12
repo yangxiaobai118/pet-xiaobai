@@ -593,7 +593,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 - **Electron 离屏截图的三个坑**（`scripts/dev/settings-shot*.mjs`，都已在代码里处理）：
   ① `ELECTRON_RUN_AS_NODE` 会从 DSH 继承，带着它主进程 `require('electron')` 直接 MODULE_NOT_FOUND；
   ② 离屏窗口 `setContentSize()` 之后再 `capturePage()` 会抛 `UnknownVizError`，所以是「一次加载 + 滚动分段拍」；
-  ③ 原生程序的路径别用 busybox 的 `/tmp`（Windows 会解析成 `D:	mp`，Electron 弹「Unable to find app」），
+  ③ 原生程序的路径别用 busybox 的 `/tmp`（Windows 会解析成 `D:\tmp`，Electron 弹「Unable to find app」），
   参数也别走 argv（只传脚本路径、其余用环境变量）。
 - `src/host/helper/quit.test.ts` 偶发 `fetch failed / bad port`：回调服务器随机分到的端口落在
   fetch 拒绝的端口表里（与代码无关）。单跑该文件必过，撞上就重跑门禁（本轮实撞过一次）。
