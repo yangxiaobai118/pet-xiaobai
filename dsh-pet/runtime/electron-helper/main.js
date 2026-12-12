@@ -73,10 +73,10 @@ const CALLBACK_TOKEN = process.env.DSH_PET_CALLBACK_TOKEN;
 app.setName('pet-xiaobai-electron-helper');
 // Windows 任务栏分组：不设 AppUserModelID 时窗口归到 electron.exe 名下，任务栏按钮意外出现就显示
 // Electron 默认图标。必须在 ready 之前调用；独立应用与 DSH 内 helper 用不同 ID，避免被合成一组。
-// AUMID 保持 `com.dsh.pet.app`：Win11 对「没有开始菜单快捷方式、AUMID 又未注册」的通知很挑，
-// 换成可读字符串实测反而不弹了；那行标题就先按 Windows 的规矩留着。
+// 独立模式用可读的 `pet-xiaobai`：没有开始菜单快捷方式时，Windows 会把 AUMID 原样当通知标题显示
+// （`com.dsh.pet.app` 那种反域名对用户没有意义）。helper 仍用独立 ID，避免被合成一组。
 if (process.platform === 'win32') {
-  app.setAppUserModelId(APP_MODE ? 'com.dsh.pet.app' : 'com.dsh.pet.helper');
+  app.setAppUserModelId(APP_MODE ? 'pet-xiaobai' : 'com.dsh.pet.helper');
 }
 // 应用模式只改数据目录、不改应用名：共用同一个 userData 时两个 Chromium 进程会抢同一份 profile 互踢。
 if (APP_MODE) app.setPath('userData', path.join(app.getPath('appData'), 'dsh-pet'));

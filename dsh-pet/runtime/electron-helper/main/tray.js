@@ -326,7 +326,8 @@ function createTray({
       const menu = await buildMenu();
       if (menu === null) return;
       tray = new Tray(trayIcon());
-      tray.setToolTip('dsh-pet 桌面宠物');
+      // 提示里带上当前数据根：通知被系统静音时，悬停托盘也能看到「配置在哪」。
+      tray.setToolTip('dsh-pet 桌面宠物' + (currentDataRoot ? ' · 配置：' + currentDataRoot : ''));
       tray.setContextMenu(menu);
       // Windows 上 setContextMenu 只接管右键，左键默认什么都不做（macOS 相反：左键即弹菜单）
       if (platform.leftClickPopsMenu) tray.on('click', () => tray.popUpContextMenu());
