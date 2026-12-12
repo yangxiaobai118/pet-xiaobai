@@ -415,7 +415,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3935 条单测（3 条 skip：1 条既有 + 2 条 win32 符号链接）
+pnpm test                           # 3959 条单测（3 条 skip：1 条既有 + 2 条 win32 符号链接）
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自测（假模型 + 临时数据根）
@@ -506,7 +506,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 
 # 七、续接轮交接（MCP / 原生 tool_calls / 多图 收口）
 
-> 最新 HEAD：`7ef934c`（分支 `independent-main`，工作树干净，11 门禁全绿，unit **3935**）。
+> 最新 HEAD：`adba6c5`（分支 `independent-main`，工作树干净，11 门禁全绿，unit **3959**）。
 > 本节前半是「三件技术债收口」（MCP / 原生 tool_calls / 多图），后半是**助理 P0**（回环通道 +
 > 会话映射 + 审批转发）。**新开对话先读本节，再回看 6.3 的环境坑**；助理的决策与不变量另见
 > `docs/audit/ASSISTANT-P0.md`（代码里只留摘要，别在注释里抄第二份）。
@@ -586,6 +586,19 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 | 面板 | 「助理 → 通道」显示每个通道的 webhook 地址、白名单条数、最近事件/错误；「未启用」列出缺哪几个环境变量 |
 | 验证 | 单测 40+ 条（`channels/*.test.ts`、`routes/assistant-webhook.test.ts`、`request-security.test.ts`）；端到端自测加**本机假飞书机器人**：挑战回原文、错 token 403、陌生人 403 且无出站、事件 → 审批文本 → 回「批准 <码>」文件真落盘、回「拒绝 <码>」不落盘、会话映射出现 `assistant:feishu:oc_e2e` |
 
+**P5：代码插件（独立子进程 + 能力白名单）**（`adba6c5`，设计定案见 `docs/audit/PANEL-IA.md` 的 P5 段）
+| 文件 | 内容 |
+| --- | --- |
+| `plugin-host/runtime-protocol.ts` | 唯一的协议约定：`init` / `ready` / `call` / `result`，能力表（`voice` / `memory` / `balance`）与握手校验 |
+| `plugin-host/runtime.ts` | `child_process.fork` 起子进程（`execPath` 固定为宿主自己的 Node、`execArgv: []` 不继承宿主 loader、清掉 `NODE_OPTIONS`/`NODE_TEST_CONTEXT`）、握手超时、调用超时、中止信号、崩溃兜底、能力白名单（`call()` 再校验一次） |
+| `plugin-host/capabilities.ts` | 包成 `VoiceProvider` / `ChatMemoryProvider` / `BalanceProvider` 注册进既有注册表；**握手没提供的能力不注册**（记进 `missing`） |
+| `plugin-host/supervisor.ts` | 按「谁启用」对齐子进程与注册表；`stop()` 等进程真退出（Windows 上才挪得动包目录）；失败**不自动重启** |
+| `manifest.ts` / `store.ts` | 清单加 `runtime: { entry, capabilities[], timeoutMs? }`，`servers` 可为空；入口必须包内相对路径且只能是 `.js/.cjs/.mjs` |
+| `routes/plugins.ts` | `GET /plugins` 带 `runtime`（状态 / 注册能力 / 缺失）；`plugins/<id>/restart` 重启子进程；装载/启停后先对齐运行时再重挂 MCP |
+| 面板 | 插件分区显示「子进程运行中 · 能力 voice」与「重启」按钮，另有一张「代码插件（只在子进程里跑）」说明卡 |
+
+验证：单测 24 条（`plugin-host/runtime.test.ts` 真起子进程验握手/白名单/超时/崩溃/重启；`capabilities.test.ts` 验代理形状与启停注销；`manifest.test.ts` 验 runtime 段校验）；端到端自测 `scripts/dev/plugin-runtime-e2e.mjs` 17 项全绿（装插件 → 启用 → 音色出现在 `/voice/voices` → `/voice/speak` 拿到**子进程**给的 WAV → 禁用后消失 → 重启 → 卸载进回收站）；截图 `--seed-plugin` 拍过插件分区。
+
 ## 7.2 没做的 / 待验证
 
 1. **助理 P1 已落地**（见 7.1）：飞书 + 通用 webhook 两条通道、入站鉴权与白名单、短码审批。
@@ -595,7 +608,8 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 2. **真实服务商的原生 function calling**：本机只验证了假流；需要支持 function calling 的模型 + 真机。
 3. **真实 MCP server（飞书/TG）**：需要用户填 `mcp.json` 后实测。
 4. **DSH 宿主侧**：仍未真机验证（插件装在 DSH 里的一切行为，与 6.4 同）。
-   控制面板 P5 未开始（进程内代码插件；触发条件见 `PANEL-IA.md` 的 P4 末段）；
+   控制面板 P5 已完成（代码插件：子进程 + 能力白名单，见 7.1），但**只做了工具以外的三种能力**；
+   界面分区能力与安全沙箱都没做（与 P4 同口径：只承诺故障隔离）；
    Pet Pack 导入导出已在本轮补做（见 7.1），形态收窄为「只搬 `pet/` 里这只宠物自己的东西、只从
    `pet-packs/` 导回」。
    设置页视觉已于本轮验证，见 7.1。
@@ -628,6 +642,12 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
   设置页与自测脚本都已显式传 `loopback`。
 - **助理的多条会话共用一只宠物的对话历史**（执行核的历史键是宠物，不是会话）：假模型/排障时别假设
   「这一轮只看得到这一条会话」。
+- **`fork` 插件子进程必须 `execArgv: []`**：不传的话会继承宿主的 `--import ./scripts/test-register.mjs`
+  之类参数，子进程 cwd 在插件包目录里，直接 `MODULE_NOT_FOUND`；同时清掉 `NODE_OPTIONS` 与
+  `NODE_TEST_CONTEXT`（单测里宿主自己就是被测进程，不清会被带进测试上下文）。
+- **卸载插件前必须先停子进程**：Windows 上子进程的 cwd 在包目录里，直接 `renameSync` 进回收站会 `EBUSY`
+  （`plugins/<id>/uninstall` 已经是「先 `pluginRuntime.stop(id)` 等进程退出，再挪目录」）。
+- **不要用 `utilityProcess`**：它只在 Electron 里有，独立 CLI 跑不了；`child_process.fork` 两边同一套代码。
 - **宠物包的「素材根」就是条目 key**（`pet/` 里文件名前缀）：导出按它找配置与素材，导入按它判冲突。
   别把它当成 `pets[].id`——同一个 `pets[].id` 可以在不同条目里各有一只。
 - **`pet-packs/` 与 `pet-trash/` 都在数据根下**：删包、清回收目录由用户自己用文件管理器做（故意没有端点），
@@ -647,8 +667,9 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 
 ## 7.4 建议的下一步
 
-0. **控制面板**：P1–P4 与宠物包都已落地（见 7.1）。剩下的只有 P5（进程内代码插件），
-   触发条件写在 `PANEL-IA.md` 的 P4 末段——别为了「补齐」提前做。
+0. **控制面板**：P1–P5 与宠物包、助理 P1 都已落地（见 7.1）。计划内的项没有了；
+   真要继续，只剩记录在 `PANEL-IA.md` 里的三项非计划能力：插件**界面分区扩展点**、助理**交互卡片**（P2）、
+   以及任何一家的真机联调。
 
 
 1. **助理的真租户联调**：飞书后台配订阅地址 + 机器人 + 白名单，验「挑战能过、事件能收、机器人能发」；

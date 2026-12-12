@@ -1,7 +1,7 @@
 # 控制面板信息架构（PANEL-IA）
 
-> **实施状态：P1 / P2 / P3 / P4 已完成，P3 的 Pet Pack 与助理 P1 补做**（P1 `d35d507`，P2–P4 `afac661`，
-> 宠物包 `8199317`、助理 P1 `7ef934c`）。助理 P1（飞书 + 通用 webhook 通道、入站鉴权白名单、短码审批）见
+> **实施状态：P1 / P2 / P3 / P4 / P5 已完成，P3 的 Pet Pack 与助理 P1 补做**（P1 `d35d507`，
+> P2–P4 `afac661`，宠物包 `8199317`、助理 P1 `7ef934c`、P5 `adba6c5`）。助理 P1（飞书 + 通用 webhook 通道、入站鉴权白名单、短码审批）见
 > `docs/audit/ASSISTANT-P1.md`。九个分区全部有真数据，没有占位页了。新增后端：`GET /agent/stats`、
 > `GET /memory/overview`（P1）；`GET /agent/history`、`GET /agent/mcp`、`POST /agent/mcp/reload`（P2）；
 > `GET|POST /app/autostart`（P3）；`/plugins`、`/plugins/install`、`/plugins/{id}/{enable|disable|uninstall}`（P4）；
@@ -13,8 +13,10 @@
 > ② **Pet Pack 已补做，但形态比原计划收窄**：只搬 `pet/` 里这只宠物自己的东西（配置 + `-memes/` +
 >   `-animation/` + `-character.<扩展名>`），且**导入只认 `<数据根>/pet-packs/` 下的包**（不做上传压缩包、
 >   不写任意路径）。理由与三条硬约定见 `src/host/pet-pack.ts` 模块头；覆盖前旧那套进 `pet-trash/`。
-> ③ P5（进程内代码插件）未开始——按 P4 的定案，只有「第三方要注册语音/记忆/余额 provider 或加界面分区」
->   这类需求出现时才做。
+> ③ **P5（代码插件）已按本文件的触发条件落地**（用户要求「把没做的都做了」，推翻原先「等第三方需求」
+>   的排期）：清单加 `runtime` 段、插件跑在**独立子进程**里，能力白名单 `voice` / `memory` / `balance`
+>   注册进宿主既有注册表。**界面分区能力没做**（要前端扩展点，单列）；`utilityProcess` 换成了
+>   `child_process.fork`（Electron 主进程与独立 CLI 同一套代码）。细节见下面 P4 末段。
 >
 > 截图：`node scripts/dev/settings-shot.mjs --tab <dash|chat|assistant|model|mcp|plugins|pets|memory|settings> --seed`。
 >
@@ -111,9 +113,25 @@
 - 进程侧只做**故障隔离**：启动超时（6.6 的 `mcpFirstStartMs`）、崩溃计数、重启上限、日志留一行摘要。
   这挡住的是坏掉的服务，不是恶意代码——文档里不承诺后者。
 
-**什么时候才需要「进程内代码插件」（P5，未开始）**：当第三方要注册**工具以外**的能力——语音合成/识别实现、
-长期记忆实现、余额服务商、新的界面分区。这些现在只有内置实现，注册入口在宿主进程内（`registerVoiceProvider` 等）。
-真有需求时的做法：`utilityProcess` / `child_process` + JSON-RPC + 能力白名单 + 崩溃重启，且同样**不承诺安全隔离**。
+### P5 代码插件（已落地）
+
+**形态**：`plugin.json` 加 `runtime` 段（`entry` + `capabilities[]` + 可选 `timeoutMs`），`servers` 可以为空——
+这类插件不贡献工具，只占**工具以外**的能力。落位：
+
+| 文件 | 干什么 |
+| --- | --- |
+| `plugin-host/runtime-protocol.ts` | 唯一的协议约定（`init` / `ready` / `call` / `result`）、能力表、握手校验 |
+| `plugin-host/runtime.ts` | 起子进程（`child_process.fork`，`execPath` 固定为宿主自己的 Node）、握手、调用超时、崩溃兜底、能力白名单 |
+| `plugin-host/capabilities.ts` | 把子进程包装成 `VoiceProvider` / `ChatMemoryProvider` / `BalanceProvider` 并注册 |
+| `plugin-host/supervisor.ts` | 按「谁启用」对齐子进程与注册表；`stop` 会等进程真的退出（Windows 上才挪得动包目录） |
+| `routes/plugins.ts` | `GET /plugins` 带 `runtime` 状态；`plugins/<id>/restart` 重启子进程 |
+
+**四条硬约定**（改之前先读）：① 宿主**只**按清单声明的能力放方法，`call()` 再校验一次；② 握手先于注册，
+超时不注册；③ 起不来/崩了停在 `failed`，**不自动重启**（避免崩溃循环），由人点「重启」；
+④ 密钥与命令都不进插件协议——插件拿到的只有它自己能力的入参。
+
+**没做的**：界面分区能力（要前端扩展点）、`memory.recall` 之外的高级钩子覆盖面、安全沙箱（与 P4 同口径：
+只承诺故障隔离，不承诺挡住恶意代码）。
 
 ## 四、不变量
 
@@ -125,8 +143,9 @@
 
 ## 五、需要拍板
 
-1. ~~插件形态~~ **已定（见 P4）**：配置式工具包；「代码插件」的载体就是 MCP server（独立进程），
-   进程内扩展能力留 P5。Windows 上的隔离只做故障隔离，不做安全沙箱承诺。
+1. ~~插件形态~~ **已定（见 P4 / P5）**：工具用「配置式工具包」（MCP server，独立进程）；
+   工具以外的能力用「代码插件」（`runtime` 段，同样独立进程 + 能力白名单）。Windows 上的隔离只做故障隔离，
+   不做安全沙箱承诺。
 2. **独立模式开机自启**：是否允许写系统启动项（Windows Run 键 / macOS LaunchAgent / Linux XDG）？桌面 helper 那份已有，独立模式这份是新的。
 3. **计数埋点**是否在 P1 就做（仪表盘才不空）？建议做：两个自增 + 一处档位累加。
 
