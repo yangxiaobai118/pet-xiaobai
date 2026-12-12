@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+/**
+ * 设置页离屏截图（开发工具）：起一个临时独立模式实例，用 Electron 离屏窗口把设置页整页拍成 PNG。
+ *
+ * 为什么要它：改设置页视觉时本机没有浏览器自动化，肉眼验收需要用户开页面截图；这一步能自己拍，
+ * 改前改后各一张，对比与回归都由图说话。全程只用临时数据根（`APPDATA`/`DSH_HOME` 指向临时目录），
+ * 不读也不写用户真实配置；Electron 从 `~/.dsh/electron` 复用（`pnpm run ensure:electron` 会准备好）。
+ *
+ * 用法（在 `dsh-pet/` 下，先 `pnpm run bundle`）：
+ *   node scripts/dev/settings-shot.mjs                          # 仪表盘分区，1680 宽
+ *   node scripts/dev/settings-shot.mjs --tab config --out shot-config.png
+ *   node scripts/dev/settings-shot.mjs --tab integrations --width 1440
+ *
+ * 退出码：0 = 拍到图；非 0 = 起不来/拍失败（错误会打印独立模式的日志尾巴）。
+ * @module pet-xiaobai/scripts/dev/settings-shot
+ */
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PACKAGE_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
+
+/** 解析命令行参数。 */
+function parseArgs(argv) {
+  const options = { tab: 'dash', out: join(PACKAGE_ROOT, 'shots', 'settings.png'), width: 1680 };
+  for (let i = 0; i < argv.length; i += 1) {
+    const key = argv[i];
+    const value = argv[i + 1];
+    if (key === '--tab' && value !== undefined) {
+      options.tab = value;
+      i += 1;
+    } else if (key === '--out' && value !== undefined) {
+      options.out = resolve(value);
+      i += 1;
+    } else if (key === '--width' && value !== undefined) {
+      options.width = Number(value);
+      i += 1;
+    } else {
+      throw new Error(`未知参数：${key}`);
+    }
+  }
+  return options;
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** 等一个条件成立。 */
+async function until(label, ok, timeoutMs = 40_000) {
+  const startedAt = Date.now();
+  while (!ok()) {
+    if (Date.now() - startedAt > timeoutMs) throw new Error(`等待超时：${label}`);
+    await sleep(100);
+  }
+}
+
+/** Electron 可执行文件的位置（与 scripts/ensure-electron.mjs 同一套口径）。 */
+function electronPath() {
+  const home = process.env.DSH_HOME || join(process.env.USERPROFILE || process.env.HOME || '', '.dsh');
+  const root = join(home, 'electron');
+  if (process.platform === 'win32') return join(root, 'electron.exe');
+  if (process.platform === 'darwin') return join(root, 'Electron.app', 'Contents', 'MacOS', 'Electron');
+  return join(root, 'electron');
+}
+
+/**
+ * 跑一次 Electron，等它退出。
+ *
+ * `ELECTRON_RUN_AS_NODE` 会从 DSH 继承下来（见 HANDOFF 6.3）：带着它启动时 Electron 不注册内置
+ * `electron` 模块，主进程 `require('electron')` 直接 MODULE_NOT_FOUND——所以这里必须删掉它。
+ */
+function shoot(exe, args, extraEnv = {}) {
+  const env = { ...process.env, ...extraEnv };
+  delete env['ELECTRON_RUN_AS_NODE'];
+  return new Promise((done, fail) => {
+    const child = spawn(exe, args, { cwd: PACKAGE_ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    child.stdout.on('data', (chunk) => (output += String(chunk)));
+    child.stderr.on('data', (chunk) => (output += String(chunk)));
+    child.once('error', fail);
+    child.once('exit', (code) => {
+      if (code === 0) done(output.trim());
+      else fail(new Error(`Electron 退出码 ${String(code)}\n${output.trim()}`));
+    });
+  });
+}
+
+const options = parseArgs(process.argv.slice(2));
+const exe = electronPath();
+if (!existsSync(exe)) {
+  console.error(`找不到 Electron：${exe}\n先跑 \`pnpm run ensure:electron\`。`);
+  process.exit(1);
+}
+if (!existsSync(join(PACKAGE_ROOT, 'lib', 'standalone.js'))) {
+  console.error('缺少 lib/standalone.js：先跑 `pnpm run bundle`。');
+  process.exit(1);
+}
+
+const tempRoot = mkdtempSync(join(tmpdir(), 'settings-shot-'));
+const appData = join(tempRoot, 'appdata');
+const home = join(tempRoot, 'home');
+const dataDir = join(appData, 'independent-ai-pet');
+mkdirSync(dataDir, { recursive: true });
+// 只显示在网页端：截图不需要（也不该）弹桌面小窗、拉桌面 Helper。
+writeFileSync(join(dataDir, 'main-config.jsonc'), JSON.stringify({ pets: [{ id: 'main', display: 'web' }] }), 'utf8');
+
+const port = 3400 + Math.floor(Math.random() * 500);
+const standalone = spawn(process.execPath, [join(PACKAGE_ROOT, 'lib', 'standalone.js'), '--port', String(port)], {
+  cwd: PACKAGE_ROOT,
+  env: { ...process.env, APPDATA: appData, DSH_HOME: home, DSH_PET_LOG_DEBUG: '0' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const log = [];
+standalone.stdout.on('data', (chunk) => log.push(String(chunk)));
+standalone.stderr.on('data', (chunk) => log.push(String(chunk)));
+
+try {
+  const runtimeFile = join(dataDir, 'standalone-runtime.json');
+  await until('独立模式写出运行状态', () => existsSync(runtimeFile));
+  const runtime = JSON.parse(readFileSync(runtimeFile, 'utf8'));
+  const baseUrl = `http://127.0.0.1:${String(runtime.port)}`;
+  let healthy = false;
+  for (let i = 0; i < 300 && !healthy; i += 1) {
+    try {
+      healthy = (await fetch(baseUrl + '/health')).ok;
+    } catch {
+      healthy = false;
+    }
+    if (!healthy) await sleep(100);
+  }
+  if (!healthy) throw new Error('独立模式没有在 /health 上应答');
+
+  mkdirSync(resolve(options.out, '..'), { recursive: true });
+  const url = `${baseUrl}/standalone-ai/#token=${encodeURIComponent(runtime.token)}`;
+  // 只传脚本路径，其余走环境变量：argv 里带 URL 时 Electron 在 Windows 上会误判「找不到 app」。
+  const summary = await shoot(exe, [join(PACKAGE_ROOT, 'scripts', 'dev', 'settings-shot-main.cjs')], {
+    SETTINGS_SHOT_URL: url,
+    SETTINGS_SHOT_OUT: options.out,
+    SETTINGS_SHOT_WIDTH: String(options.width),
+    SETTINGS_SHOT_TAB: options.tab,
+  });
+  console.log(`已拍：${options.out}（tab=${options.tab}，宽 ${String(options.width)}）`);
+  console.log(summary);
+} catch (error) {
+  console.error('[settings-shot] ' + (error instanceof Error ? error.message : String(error)));
+  const tail = log.join('').split('\n').slice(-20).join('\n');
+  if (tail.trim() !== '') console.error('—— 独立模式日志（末 20 行）——\n' + tail);
+  process.exitCode = 1;
+} finally {
+  standalone.kill();
+}

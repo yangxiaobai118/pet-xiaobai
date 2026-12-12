@@ -49,6 +49,8 @@ function selectTab(name) {
       const title = byId('page-title');
       if (title) title.textContent = cell.dataset.title;
     }
+    // 只读分区每次进来刷新一次：配置改完再回来看，数字不该还是旧的。
+    if (active && (cell.dataset.tab === 'dash' || cell.dataset.tab === 'integrations')) void loadOverview();
   }
 }
 
@@ -149,8 +151,14 @@ function boot() {
     event.preventDefault();
     event.returnValue = '';
   });
-  // 目录先于配置渲染：voiceCard 要用它决定下拉里有哪些音色与识别实现
-  loadVoiceCatalog().then(loadPets);
+  // 目录先于配置渲染：voiceCard 要用它决定下拉里有哪些音色与识别实现；
+  // 仪表盘要读 state.globals 与当前宠物，所以排在 loadPets 之后。
+  loadVoiceCatalog()
+    .then(loadPets)
+    .then(loadOverview)
+    .catch(() => {
+      /* 各分区自己显示失败原因 */
+    });
   loadAi();
 }
 `;

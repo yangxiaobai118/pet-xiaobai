@@ -9,7 +9,8 @@ import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default tseslint.config(
-  { ignores: ['lib/**', 'scripts/**', 'assets/**', 'runtime/**', 'node_modules/**'] },
+  // shots/ 是 scripts/dev/settings-shot.mjs 产出的截图与过程日志（开发期临时物，见 .gitignore）
+  { ignores: ['lib/**', 'scripts/**', 'assets/**', 'runtime/**', 'shots/**', 'node_modules/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

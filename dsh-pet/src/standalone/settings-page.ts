@@ -26,6 +26,7 @@ import { modelPickerScript } from './settings-page/script/model-picker.ts';
 import { overlayScript } from './settings-page/script/overlay.ts';
 import { petCardScript } from './settings-page/script/pet-card.ts';
 import { petsScript } from './settings-page/script/pets.ts';
+import { overviewScript } from './settings-page/script/overview.ts';
 import { widgetsScript } from './settings-page/script/widgets.ts';
 import { settingsPage } from './settings-page/chrome.ts';
 import { settingsStyle } from './settings-page/style.ts';
@@ -35,7 +36,7 @@ export { settingsPage, settingsStyle };
 /** 头像长边上限：与 client/settings/avatar-upload.ts 的 AVATAR_MAX_SIDE 对齐；页面脚本 import 不到，由测试钉住。 */
 export const AVATAR_MAX_SIDE_PX = 512;
 
-/** 整页脚本：公共层 + 控件 + 头像 + 宠物/全局/AI 三个面板 + 模型选择 + 启动。 */
+/** 整页脚本：公共层 + 控件 + 头像 + 宠物/全局/AI 三个面板 + 仪表盘/集成 + 模型选择 + 启动。 */
 export const settingsScript = [
   '(function () {',
   coreScript(ROUTE_SEGMENT, {
@@ -61,6 +62,7 @@ export const settingsScript = [
   petsScript(),
   globalsScript(),
   modelPickerScript(),
+  overviewScript(),
   aiScript(),
   bootScript(),
   'boot();',

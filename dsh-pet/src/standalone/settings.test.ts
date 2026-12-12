@@ -366,6 +366,40 @@ test('语音识别：独立模式不列「DSH 语音插件」，当前值不可�
   assert.doesNotMatch(settingsScript, /'语音识别', g\.speechProvider,/);
 });
 
+test('四个分区各就各位：仪表盘与集成是只读页，两套保存分别在自己的分区里', () => {
+  // 导航与面板一一对应（脚本按 data-tab 找 panel-<tab>）
+  for (const tab of ['chat', 'dash', 'config', 'integrations']) {
+    assert.match(settingsPage, new RegExp('data-tab="' + tab + '"'), tab);
+    assert.match(settingsPage, new RegExp('id="panel-' + tab + '"'), tab);
+  }
+  assert.match(settingsPage, /id="dash-cards"/);
+  assert.match(settingsPage, /id="integration-status"/);
+
+  // 模型设置表单整体挪进「集成」：桌宠分区里不该再有它，否则两个保存按钮又挨在一起。
+  const configPanel = settingsPage.slice(
+    settingsPage.indexOf('id="panel-config"'),
+    settingsPage.indexOf('id="panel-integrations"'),
+  );
+  assert.doesNotMatch(configPanel, /id="settings"/, '模型连接表单已移到集成分区');
+  assert.match(configPanel, /id="pet-save"/, '桌宠配置的保存按钮留在桌宠分区');
+  const integrationPanel = settingsPage.slice(settingsPage.indexOf('id="panel-integrations"'));
+  assert.match(integrationPanel, /id="settings"/);
+  assert.match(integrationPanel, /id="save"/, '模型设置的保存按钮跟表单走');
+});
+
+test('仪表盘与集成：数据都从现成端点拉，识别实现按同一份隐藏清单过滤', () => {
+  assert.match(settingsScript, /async function loadOverview/);
+  assert.match(settingsScript, /function renderDash/);
+  assert.match(settingsScript, /function renderIntegrations/);
+  // 三个只读端点用到的路径都真存在（写死字符串与宿主路由对齐由接口测试保证，这里只钉接线）
+  for (const path of ['/voice/hear-providers', '/assistant/channels', '/todos']) {
+    assert.equal(settingsScript.includes("'" + path + "'"), true, path);
+  }
+  assert.match(settingsScript, /HIDDEN_SPEECH_IDS\.indexOf\(id\) >= 0/, '仪表盘/集成与下拉用同一份清单');
+  // 只读分区整块换内容：测试替身没有 replaceChildren，用「先清 textContent 再 append」这一套
+  assert.match(settingsScript, /function mount\(host, kids\)/);
+});
+
 test('启动：地址片段被清掉，密钥框清空并显示已保存', async () => {
   const page = await setupPage();
   assert.equal(page.stripped(), '/standalone-ai/');

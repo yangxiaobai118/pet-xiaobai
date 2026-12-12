@@ -64,3 +64,6 @@ desktop.ini
 *.pfx
 .npmrc
 .netrc
+
+# 开发期的设置页离屏截图（scripts/dev/settings-shot.mjs 产出，随改随删）
+dsh-pet/shots/
