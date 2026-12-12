@@ -85,20 +85,26 @@ export function createChatEffects(rt: ChatPanelRuntime): (input: ChatEffectsInpu
     // 用户看不到卡片就永远不会有人点——所以这里的「漏拉」等于卡死，宁可多问一次。
     useEffect(() => {
       let stopped = false;
+      /** 有工具在跑时 1 秒一拍（那一轮挂在审批上，晚一秒就是晚一秒），空闲时 5 秒一拍。 */
+      const intervalMs = (): number => (data.busy ? 1000 : 5000);
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const tick = (): void => {
-        void fetchApprovals()
-          .then((list) => {
-            if (!stopped) patch({ approvals: list });
-          })
-          .catch(() => {
-            // 拉不到就保持上一份：网络抖一下不该让卡片整批消失
-          });
+        // 面板没在前台就不问了：审批卡片没人看的时候拉回来也只是白占一条请求
+        if (typeof document !== 'undefined' && document.hidden !== true) {
+          void fetchApprovals()
+            .then((list) => {
+              if (!stopped) patch({ approvals: list });
+            })
+            .catch(() => {
+              // 拉不到就保持上一份：网络抖一下不该让卡片整批消失
+            });
+        }
+        if (!stopped) timer = setTimeout(tick, intervalMs());
       };
-      tick();
-      const timer = setInterval(tick, 1000);
+      timer = setTimeout(tick, 0);
       return () => {
         stopped = true;
-        clearInterval(timer);
+        if (timer !== undefined) clearTimeout(timer);
       };
       // 只在挂载 / 换宠物时重订阅；patch 每次渲染重建
       // eslint-disable-next-line react-hooks/exhaustive-deps -- 依赖见上一行
