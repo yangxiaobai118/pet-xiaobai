@@ -1,10 +1,19 @@
 # 控制面板信息架构（PANEL-IA）
 
-> **实施状态（P1 已完成，`d35d507`）**：九个分区已立起来；首页 / 助理 / 模型 / 宠物 / 记忆 / 设置用真数据，
-> 聊天区沿用既有对话面板（记录视图属 P2），MCP 与插件是**明确的只读占位**（写明缺什么、属哪一期）。
-> P1 新增后端：`GET /agent/stats`（进程内计数）与 `GET /memory/overview`（每宠物记忆概览）。
-> 与计划的偏差：`fileBytes` 是记忆文件的**总大小**（不是每宠物字节数）；`workStatus` 计的是**写入次数**
-> （不做去抖，切档就会 +1）。九区截图见 `dsh-pet/shots/p1-*.png`（`settings-shot.mjs --seed`）。
+> **实施状态：P1 / P2 / P3 / P4 已完成**（P1 `d35d507`，P2–P4 `afac661`）。九个分区全部有真数据，
+> 没有占位页了。新增后端：`GET /agent/stats`、`GET /memory/overview`（P1）；`GET /agent/history`、
+> `GET /agent/mcp`、`POST /agent/mcp/reload`（P2）；`GET|POST /app/autostart`（P3）；
+> `/plugins`、`/plugins/install`、`/plugins/{id}/{enable|disable|uninstall}`（P4）。
+> 配置新增 `main.mcp.permissions`（风险覆盖 + 免审白名单，只对 L0/L1 生效）与 `main.mcp.allowedRunners`。
+>
+> **与计划的偏差 / 未做**：
+> ① `fileBytes` 是记忆文件的**总大小**（不是每宠物字节数）；`workStatus` 计的是**写入次数**（不去抖）。
+> ② **Pet Pack 导入导出没做**：现有 `pet/` 文件宠物层已经能手工放包（`pet/<名字>-config.json` + 素材目录），
+>   做成界面只是复制目录，价值低、写盘面大，挪到 P5 与「代码插件」一起评估。
+> ③ P5（进程内代码插件）未开始——按 P4 的定案，只有「第三方要注册语音/记忆/余额 provider 或加界面分区」
+>   这类需求出现时才做。
+>
+> 截图：`node scripts/dev/settings-shot.mjs --tab <dash|chat|assistant|model|mcp|plugins|pets|memory|settings> --seed`。
 >
 > 目标：把独立模式设置页扩成一张**控制面板**——九个分区，每个分区只放**有出处的真数据**；
 > 现在没有的能力要么补后端，要么在界面上明确写「未实现」，不放假数字。

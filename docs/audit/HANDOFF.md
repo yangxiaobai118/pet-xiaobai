@@ -415,7 +415,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3796 条单测（1 条既有 skip）
+pnpm test                           # 3871 条单测（1 条既有 skip）
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自测（假模型 + 临时数据根）
@@ -506,7 +506,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 
 # 七、续接轮交接（MCP / 原生 tool_calls / 多图 收口）
 
-> 最新 HEAD：`d35d507`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3796**）。
+> 最新 HEAD：`afac661`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3871**）。
 > 本节前半是「三件技术债收口」（MCP / 原生 tool_calls / 多图），后半是**助理 P0**（回环通道 +
 > 会话映射 + 审批转发）。**新开对话先读本节，再回看 6.3 的环境坑**；助理的决策与不变量另见
 > `docs/audit/ASSISTANT-P0.md`（代码里只留摘要，别在注释里抄第二份）。
@@ -565,6 +565,11 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 | --- | --- |
 | `d35d507` | 九分区导航（首页/聊天/助理/模型/MCP/插件/宠物/记忆/设置）；只读数据层 `script/overview.ts` + `dash/assistant/memory` 三个渲染器；后端新增 `GET /agent/stats`（计数，`PollStateStore` 一个写入观察者收口）与 `GET /memory/overview`（每宠物概览，不含正文）。MCP/插件为只读占位（写明 P2 / P4），设置里的启动项标 P3。截图工具加 `--seed` 与页面控制台日志。**九区截图**：`node scripts/dev/settings-shot.mjs --tab <dash|chat|assistant|model|mcp|plugins|pets|memory|settings> --seed` |
 
+**控制面板 P2–P4（执行记录 / MCP / 自启 / 插件）**（`afac661`）
+| 提交 | 内容 |
+| --- | --- |
+| `afac661` | P2：`GET /agent/history`（进程内 200 条，工具与审批同源审计）+ 聊天分区的「执行记录」视图；`GET /agent/mcp` + `POST /agent/mcp/reload`（先关旧传输再摘工具再重连，逐台隔离）。P3：`main.mcp.permissions` 风险覆盖与免审白名单（**只对 L0/L1 生效**）+ MCP 分区逐工具编辑器；`GET\|POST /app/autostart`（Windows Run / Linux XDG / macOS LaunchAgent，默认关闭）。P4：配置式工具包 `plugin-host/manifest` + `plugin-host/store` + `/plugins*`（默认禁用、卸载进回收目录、命令须在 `main.mcp.allowedRunners` 或包内 exe），插件分区有安装/启停/卸载。 |
+
 ## 7.2 没做的 / 待验证
 
 1. **助理 P1（真 IM 适配器）**：P0 的四层已通（见 7.1），`assistant/channel.ts` 的契约就是 P1 的落点——
@@ -574,8 +579,8 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 2. **真实服务商的原生 function calling**：本机只验证了假流；需要支持 function calling 的模型 + 真机。
 3. **真实 MCP server（飞书/TG）**：需要用户填 `mcp.json` 后实测。
 4. **DSH 宿主侧**：仍未真机验证（插件装在 DSH 里的一切行为，与 6.4 同）。
-   控制面板 P2（`GET /agent/history` + MCP 只读）、P3（权限白名单 + 独立模式自启）、
-   P4（插件宿主，先定形态）都还没开始，见 `PANEL-IA.md` 第三节。
+   控制面板 P5 未开始（进程内代码插件；触发条件见 `PANEL-IA.md` 的 P4 末段），
+   Pet Pack 导入导出也留到 P5（现有 `pet/` 目录已能手工放包）。
    设置页视觉已于本轮验证，见 7.1。
 
 ## 7.3 新增的环境/实现注意点
@@ -602,6 +607,8 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
   ② 离屏窗口 `setContentSize()` 之后再 `capturePage()` 会抛 `UnknownVizError`，所以是「一次加载 + 滚动分段拍」；
   ③ 原生程序的路径别用 busybox 的 `/tmp`（Windows 会解析成 `D:\tmp`，Electron 弹「Unable to find app」），
   参数也别走 argv（只传脚本路径、其余用环境变量）。
+- `src/standalone/server.test.ts` 偶发 `EACCES: listen 127.0.0.1:5050`（全量跑时端口被系统占/排除）：
+  单跑该文件必过，撞上重跑门禁即可（本轮实撞过一次）。
 - `src/host/helper/quit.test.ts` 偶发 `fetch failed / bad port`：回调服务器随机分到的端口落在
   fetch 拒绝的端口表里（与代码无关）。单跑该文件必过，撞上就重跑门禁（本轮实撞过一次）。
 
