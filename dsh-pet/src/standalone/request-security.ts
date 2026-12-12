@@ -52,8 +52,9 @@ function publicRead(req: IncomingMessage): boolean {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   if (['/standalone-ai/settings', '/shutdown'].includes(path)) return false;
   const routeRest = restUnderRoute(path);
-  // 对话与碎碎念会带上模型调用：它们是插件路由里唯二需要令牌的读路径。
-  if (routeRest !== undefined && /^(?:whisper|chat)(?:\/|$)/.test(routeRest)) return false;
+  // 对话、碎碎念与助理出站都涉及模型调用或对话正文：插件路由里只有这几类读路径要令牌。
+  // 助理出站队列里是**回给别人的话**（可能来自文件工具），不该让本机任意进程白读。
+  if (routeRest !== undefined && /^(?:whisper|chat|assistant)(?:\/|$)/.test(routeRest)) return false;
   return (
     [
       '/',

@@ -8,6 +8,7 @@
  */
 import type { RouteResult } from '../http.ts';
 import { handleAgentRoutes } from './agent.ts';
+import { handleAssistantRoutes } from './assistant.ts';
 import { handleAssetsRoutes } from './assets.ts';
 import { handleAttachmentRoutes } from './attachment.ts';
 import { handleAvatarRoutes } from './avatar.ts';
@@ -39,6 +40,7 @@ import type { PetRouteDeps, RouteHandler } from './types.ts';
 const HANDLERS: readonly RouteHandler[] = [
   handleConfigRoutes,
   handleAgentRoutes,
+  handleAssistantRoutes,
   handleDesktopRoutes,
   handleRevealRoutes,
   handleFocusBrowserRoutes,

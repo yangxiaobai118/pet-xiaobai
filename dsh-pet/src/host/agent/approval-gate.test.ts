@@ -182,3 +182,107 @@ describe('审批与取消 —— 取消 promptly 摘掉待办（M4）', () => {
     assert.equal(gate.respond('fixed', 'approved'), false, '已作废的请求不能再被回应');
   });
 });
+
+describe('订阅（M5 审批转发接在这里）', () => {
+  test('请求与裁决都能被订阅者看到；请求通知时它已经在队列里', async () => {
+    const gate = harness(5_000);
+    const seen: string[] = [];
+    let queuedWhenNotified = -1;
+    gate.subscribe({
+      onRequest(request) {
+        seen.push('request:' + request.id);
+        queuedWhenNotified = gate.list().length;
+      },
+      onSettle(id, verdict) {
+        seen.push('settle:' + id + ':' + verdict);
+      },
+    });
+    const pending = gate.gate.request({ riskLevel: 2, tool: 'builtin:file.write', args: {}, reason: 'r' });
+    assert.equal(queuedWhenNotified, 1, '通知时这条请求必须已经挂着，否则订阅者 respond 会落空');
+    gate.respond('req-1', 'approved');
+    assert.equal(await pending, 'approved');
+    assert.deepEqual(seen, ['request:req-1', 'settle:req-1:approved']);
+  });
+
+  test('超时与取消都会通知裁决（卡片要能变终态）', async () => {
+    const gate = harness(20);
+    const verdicts: string[] = [];
+    gate.subscribe({ onSettle: (id, verdict) => verdicts.push(id + ':' + verdict) });
+    await gate.gate.request({ riskLevel: 2, tool: 'builtin:a.a', args: {}, reason: 'r' });
+    assert.deepEqual(verdicts, ['req-1:timeout']);
+
+    const controller = new AbortController();
+    const second = gate.gate.request({
+      riskLevel: 2,
+      tool: 'builtin:b.b',
+      args: {},
+      reason: 'r',
+      signal: controller.signal,
+    });
+    controller.abort();
+    assert.equal(await second, 'cancelled');
+    assert.deepEqual(verdicts, ['req-1:timeout', 'req-2:cancelled']);
+  });
+
+  test('已经取消的信号：不入队也不广播（否则转发层会发一张永远等不到裁决的卡）', async () => {
+    const gate = harness(5_000);
+    const requests: string[] = [];
+    gate.subscribe({ onRequest: (request) => requests.push(request.id) });
+    const controller = new AbortController();
+    controller.abort();
+    assert.equal(
+      await gate.gate.request({
+        riskLevel: 2,
+        tool: 'builtin:file.write',
+        args: {},
+        reason: 'r',
+        signal: controller.signal,
+      }),
+      'cancelled',
+    );
+    assert.deepEqual(requests, [], '作废的请求不该被广播');
+  });
+
+  test('订阅者抛错不影响审批本身，错误交给 onError', async () => {
+    const errors: string[] = [];
+    const gate = createApprovalGate({
+      timeoutMs: 5_000,
+      newId: () => 'req-1',
+      onError: (message) => errors.push(message),
+    });
+    gate.subscribe({
+      onRequest() {
+        throw new Error('转发层坏了');
+      },
+    });
+    const pending = gate.gate.request({ riskLevel: 2, tool: 'builtin:file.write', args: {}, reason: 'r' });
+    assert.equal(gate.respond('req-1', 'approved'), true, '审批照旧可回应');
+    assert.equal(await pending, 'approved');
+    assert.equal(errors.length, 1);
+    assert.match(errors[0] ?? '', /转发层坏了/);
+  });
+
+  test('注销之后不再收到通知', async () => {
+    const gate = harness(5_000);
+    const seen: string[] = [];
+    const off = gate.subscribe({ onRequest: (request) => seen.push(request.id) });
+    off();
+    gate.gate.request({ riskLevel: 2, tool: 'builtin:a.a', args: {}, reason: 'r' });
+    assert.deepEqual(seen, []);
+  });
+
+  test('run / 会话身份带进请求（转发层靠 runId 认领）', () => {
+    const gate = harness(5_000);
+    void gate.gate.request({
+      riskLevel: 2,
+      tool: 'builtin:file.write',
+      args: {},
+      reason: 'r',
+      runId: 'run-9',
+      sessionId: 'assistant:loopback:c1',
+    });
+    const [request] = gate.list();
+    assert.equal(request?.runId, 'run-9');
+    assert.equal(request?.sessionId, 'assistant:loopback:c1');
+  });
+});

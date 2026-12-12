@@ -14,6 +14,7 @@ import type { RouteResult } from '../http.ts';
  */
 export type ResultReason =
   | 'bad-request'
+  | 'busy'
   | 'generate-error'
   | 'internal-error'
   | 'invalid-json'
@@ -37,6 +38,7 @@ export type ResultReason =
   | 'too-many-items'
   | 'too-many-owners'
   | 'unknown-animation'
+  | 'unknown-channel'
   | 'unknown-entry'
   | 'unknown-image'
   | 'unknown-owner'

@@ -16,6 +16,7 @@ import { registerSessionWatch } from './plugin/session-watch.ts';
 import { createDesktopHelper } from './plugin/desktop-helper.ts';
 import { createBalancePoll } from './plugin/balance-poll.ts';
 import { createChatMemory } from './plugin/chat-memory.ts';
+import { createAssistantSurface } from './assistant/surface.ts';
 import { generateChat } from './chat.ts';
 import { ensurePowerContextMemory } from './memory/powercontext.ts';
 import { createSessionNotify } from './plugin/session-notify.ts';
@@ -228,6 +229,23 @@ export function apply(raw: HostContext | Record<string, unknown>): void {
     },
   });
 
+  // 助理（远程通道）P0：回环通道 + 会话映射 + 审批转发。
+  // 执行核就是上面这一条 `chatWithPet`（run/工具/审批/审计都复用），这里只负责装配。
+  // 会话映射落盘在用户数据根，审批转发订阅人工确认网关（卡片因此能发到会话里，本机界面照旧可用）。
+  const assistant = createAssistantSurface({
+    userRoot,
+    approvals: setup.approvals,
+    chatWithPet,
+    resolvePetId: resolveActivePetId,
+    log,
+  });
+  ctx.effect(
+    () => () => {
+      assistant.dispose();
+    },
+    'dsh-pet: assistant channels',
+  );
+
   const deps: PetRouteDeps = {
     ...setup,
     ...petLookup,
@@ -236,6 +254,7 @@ export function apply(raw: HostContext | Record<string, unknown>): void {
     ...balancePoll,
     ...desktopHelper,
     ...sessionNotify,
+    assistant,
     ctx,
     todos,
     notes,

@@ -205,6 +205,10 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
         args: input.args,
         reason: '该操作风险等级为 L' + String(info.riskLevel) + '，且不是用户直接输入发起的',
         signal: input.signal,
+        // run / 会话身份要进请求：远程通道（助理）靠它认领「这一条是不是我这一轮的」，
+        // 本机对话与助理对话可能同时在等审批。
+        runId: input.runId,
+        sessionId: input.sessionId,
       });
       approvalVerdict = verdict;
       // 取消不是「用户拒绝」：审计里要能分开看，调用方也该按 ABORTED 处理

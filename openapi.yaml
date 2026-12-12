@@ -98,6 +98,12 @@ tags:
     description: 语音合成——参数校验、排队与缓存都在宿主，成功时直接返回 mp3 文件
   - name: Memory
     description: 长期记忆实现目录——第三方注册进来，配置项 memoryProvider 的取值来源
+  - name: Assistant
+    description: |
+      助理（远程通道）——把 IM 里的一句话变成一轮真对话：通道适配器 / 会话映射 / 执行核复用 / 审批转发。
+
+      P0 只带**回环通道**（`loopback`）：入站从本机 HTTP 进来，出站与审批卡片留在出站队列里被读走，
+      因此整条链路不依赖任何 IM 凭证即可自测；P1 起接入真实 IM，端点不变。
 
 paths:
   /pet-xiaobai/state:
@@ -547,6 +553,274 @@ paths:
       responses:
         "200":
           description: 回应结论，或失败实体（verdict 非法 / 坏 JSON）。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, resolved]
+                    properties:
+                      ok:
+                        const: true
+                      resolved:
+                        type: boolean
+                  - $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/assistant/channels:
+    get:
+      tags: [Assistant]
+      operationId: listAssistantChannels
+      summary: 列出助理通道
+      description: |
+        当前注册的通道与能力声明。P0 只有回环通道；`approvals` 表示这个通道能不能展示审批卡片。
+      responses:
+        "200":
+          description: 通道清单（注册顺序）。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, channels]
+                properties:
+                  ok:
+                    const: true
+                  channels:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, label, approvals]
+                      properties:
+                        id:
+                          type: string
+                          description: 通道 id（`loopback` / P1 起是 `feishu` 等）。
+                        label:
+                          type: string
+                        approvals:
+                          type: boolean
+                          description: 能否展示审批卡片并把裁决送回来。
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/assistant/sessions:
+    get:
+      tags: [Assistant]
+      operationId: listAssistantSessions
+      summary: 列出外部会话映射
+      description: |
+        「哪条 IM 会话映射到哪个内部会话」的清单（最近活跃在前，最多 200 条）。
+
+        - `sessionId` 由 (通道, 会话) 确定，进程重启也不变；它进 run 账本、审计与审批请求；
+        - `petId` 建会话时定下，之后不随「活跃宠物」变化；
+        - `turns` 是已完成的轮数，`lastTurn` 只反映本进程最近一轮。
+      responses:
+        "200":
+          description: 会话清单。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, sessions]
+                properties:
+                  ok:
+                    const: true
+                  sessions:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [sessionId, channelId, conversationId, senderId, petId, createdAt, lastActiveAt, turns]
+                      properties:
+                        sessionId:
+                          type: string
+                        channelId:
+                          type: string
+                        conversationId:
+                          type: string
+                        senderId:
+                          type: string
+                        petId:
+                          type: string
+                        createdAt:
+                          type: integer
+                        lastActiveAt:
+                          type: integer
+                        turns:
+                          type: integer
+                        lastRunId:
+                          type: string
+                          description: 最近一轮的 runId（内存态；重启后不出现）。
+                        lastTurn:
+                          type: string
+                          enum: [running, done, failed, aborted]
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/assistant/outbox:
+    get:
+      tags: [Assistant]
+      operationId: readAssistantOutbox
+      summary: 增量读出站消息
+      description: |
+        回环通道的出站队列：助理的回复、过程提示、错误与**审批卡片**都在这儿。
+
+        - `after` 是游标（上次响应里的 `next`），只返回序号更大的消息；`next` 是**发过的最大序号**，
+          队列挤掉旧消息时也不会倒退，因此不会把读过的再读一遍；
+        - `approvals` 每次都给**全部卡片的最新状态**（`pending` / `approved` / `denied` / `timeout` /
+          `cancelled`）：卡片会因超时或本机界面抢先回答而变终态，只按 `after` 读会永远停在「等待中」；
+        - 队列只留最近 200 条，进程重启即清空（它是传输，不是归档）。
+      parameters:
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: 只要序号大于它的消息。
+        - name: channelId
+          in: query
+          required: false
+          schema:
+            type: string
+            default: loopback
+          description: 读哪个通道的出站队列；P0 只有 `loopback`，其它值回 `unsupported`。
+      responses:
+        "200":
+          description: |
+            新消息 + 卡片的当前状态，或失败实体（`after` 非法 → `bad-request`；
+            `channelId` 不是本机队列 → `unsupported`）。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, channelId, messages, approvals, next]
+                    properties:
+                      ok:
+                        const: true
+                      channelId:
+                        type: string
+                      next:
+                        type: integer
+                      messages:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AssistantMessage"
+                      approvals:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AssistantApprovalCard"
+                  - $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/assistant/inbound:
+    post:
+      tags: [Assistant]
+      operationId: postAssistantInbound
+      summary: 投递一条入站消息
+      description: |
+        把「用户在 IM 里说的一句话」交给助理：解析会话 → 排队 → 走 `/chat` 那条执行核
+        （run 账本、工具循环、审批网关、审计、记忆全部复用）→ 回复经通道送回同一条会话。
+
+        几件事值得知道：
+
+        - **来源恒为 `channel`**：远程来的话按不可信内容处理，L2/L3 工具因此一定要人工确认，
+          而确认会转发回这条会话（不会因为「是主人发的」就放行）；
+        - **同一条会话串行**：上一轮没跑完时 `state: "busy"`（消息已入队，不是失败）；
+          队列满（默认 3）才回 `reason: "busy"` 并让通道提示；
+        - 这一轮的正文、工具名与审批卡片都写进 `/assistant/outbox`，入站响应**不等**生成结果；
+        - 执行核失败（没配模型、超时等）不在这里报：失败原因以 `error` 消息进 outbox，
+          并带上一句能照做的文案；
+        - 超过 2000 字 → `bad-request`（与 `/chat` 同一个上限），同时在通道里给一条原因。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  maxLength: 2000
+                  description: 消息正文（会 `trim()`；空 → `bad-request`）。
+                channelId:
+                  type: string
+                  description: 哪个通道送来的；只注册了一个通道时可以省略。
+                conversationId:
+                  type: string
+                  maxLength: 200
+                  default: default
+                  description: 外部会话 id（单聊 = 对方，群 = 群）；会话映射的键之一。
+                senderId:
+                  type: string
+                  maxLength: 200
+                  default: anonymous
+                  description: 发送者（群里的不同人）。
+            examples:
+              hello:
+                summary: 从回环通道发一句话
+                value:
+                  text: 帮我把今天的待办念一遍
+                  conversationId: c1
+                  senderId: u1
+      responses:
+        "200":
+          description: |
+            入站结论，或失败实体：`unknown-channel`（没有这个通道）、`busy`（队列满）、
+            `bad-request`（缺/空正文、坏 JSON、外部 id 过长）。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, sessionId, state]
+                    properties:
+                      ok:
+                        const: true
+                      sessionId:
+                        type: string
+                        description: 内部会话 id（由通道 + 会话 id 决定，重启不变）。
+                      state:
+                        type: string
+                        enum: [queued, busy]
+                        description: 取值 queued = 立刻开跑；busy = 排在上一轮后面（已入队）。
+                  - $ref: "#/components/schemas/FailureResponse"
+
+  /pet-xiaobai/assistant/approvals/{id}:
+    post:
+      tags: [Assistant]
+      operationId: respondAssistantApproval
+      summary: 通道侧回应一张审批卡片
+      description: |
+        模拟「IM 用户点了批准/拒绝」。与 `POST /agent/approvals/{id}` 的区别是**走通道**：
+        卡片只在这条会话里，裁决由通道送回网关（本地界面那条路照旧可用，先到者生效）。
+
+        没命中通常是「已经超时 / 已被本机界面回答」——不是错误，如实回 `resolved: false`。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 卡片/请求 id（见出站队列里的 `approvals[].id`）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [verdict]
+              properties:
+                verdict:
+                  type: string
+                  enum: [approved, denied]
+      responses:
+        "200":
+          description: 回应结论，或失败实体（verdict 非法 / 坏 JSON / id 不合法）。
           content:
             application/json:
               schema:
@@ -4388,6 +4662,64 @@ components:
       description: |
         查询结果。省市两段分开给，拼成一句话或换成富渲染都是消费方的事。
         拿不到的字段一律省略，不用 `null` 占位。
+
+    AssistantMessage:
+      type: object
+      description: 助理出站队列里的一条消息（回复 / 过程提示 / 错误 / 审批卡片）。
+      required: [seq, at, conversationId, kind, text]
+      properties:
+        seq:
+          type: integer
+          description: 通道内单调递增，从 1 开始。
+        at:
+          type: integer
+          description: 投递时刻（epoch ms）。
+        conversationId:
+          type: string
+          description: 发到哪条会话。
+        kind:
+          type: string
+          enum: [reply, notice, error, approval]
+          description: |
+            `reply` 助理的正文回复；`notice` 过程提示（工具名、排队、被拒）；
+            `error` 这一轮失败；`approval` 一张待人工确认的卡片。
+        text:
+          type: string
+        approval:
+          $ref: "#/components/schemas/AssistantApprovalCard"
+
+    AssistantApprovalCard:
+      type: object
+      description: |
+        一张审批卡片。`argsSummary` 已脱敏、已截断（密钥替换成 `***`，长文本截到 200 字）——
+        它只够让用户看清自己批准了什么，不足以把用户内容带走。
+      required: [id, riskLevel, riskLabel, tool, argsSummary, reason, expiresAt, verdict]
+      properties:
+        id:
+          type: string
+          description: 请求 id（回应用它）。
+        riskLevel:
+          type: integer
+          minimum: 0
+          maximum: 3
+        riskLabel:
+          type: string
+          description: 风险等级的中文标签（L0 只读 / L1 低风险 / L2 需确认 / L3 高风险）。
+        tool:
+          type: string
+          description: 工具引用（`builtin:file.write` 之类）。
+        argsSummary:
+          type: string
+          description: 脱敏后的参数摘要。
+        reason:
+          type: string
+          description: 给用户看的理由。
+        expiresAt:
+          type: integer
+          description: 到期时刻（epoch ms）；到点网关自己判 `timeout`。
+        verdict:
+          type: string
+          enum: [pending, approved, denied, timeout, cancelled]
 
     FailureResponse:
       type: object

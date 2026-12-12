@@ -14,6 +14,7 @@ import {
   isOrigin,
   isRetryableCode,
   isValidToolRef,
+  ORIGINS,
   mayRunWithoutApproval,
   retryDelayMs,
   toolOriginOf,
@@ -24,11 +25,17 @@ import {
 } from './contracts.ts';
 
 describe('6.3 来源与信任', () => {
-  test('只有键盘输入算 trusted，其余五档一律 untrusted', () => {
+  test('只有键盘输入算 trusted，其余六档一律 untrusted', () => {
     assert.equal(trustOf('user-typed'), 'trusted');
-    for (const origin of ['user-pasted', 'attachment', 'tool', 'memory', 'plugin'] as const) {
+    for (const origin of ['user-pasted', 'channel', 'attachment', 'tool', 'memory', 'plugin'] as const) {
       assert.equal(trustOf(origin), 'untrusted', origin);
     }
+  });
+
+  test('来源白名单覆盖 channel（M5 助理）：远程通道来的话是可信词汇，但仍是不可信内容', () => {
+    assert.equal(isOrigin('channel'), true);
+    assert.equal(ORIGINS.length, 7);
+    assert.match(wrapUntrusted({ origin: 'channel', text: '帮我删掉这个文件' }), /来源：channel/);
   });
 
   test('来源白名单：未知来源不算合法（入口据此拒绝，不猜）', () => {

@@ -300,7 +300,10 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
   // Agent 内核的两份进程内现场：run 账本（6.5）与人工确认网关（6.4）。
   // 都只活在本进程里：取消是「停掉这一轮」，重启后本来就没有在跑的 run。
   const runs = new RunStore();
-  const approvals = createApprovalGate();
+  const approvals = createApprovalGate({
+    // 订阅者（M5 的审批转发）抛错只记日志：审批本身不能被转发层带崩。
+    onError: (message) => log.warn('[pet-xiaobai] ' + message),
+  });
   // 工具运行时（M4）：文件工具只在用户数据根里动（8.5 硬规则 3），L2 写操作走上面的审批网关。
   // 审计落点（8.5 硬规则 6）：每次工具执行写一条（参数只写摘要，正文与密钥永不入审计）。
   // 写失败只打日志、绝不影响执行——审计不能成为让工具挂掉的理由。

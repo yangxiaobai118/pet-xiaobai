@@ -14,6 +14,7 @@ import type { EnvironmentFacts } from '../environment.ts';
 import type { FpsStore } from '../fps.ts';
 import type { LlmLatencyStore } from '../llm-latency.ts';
 import type { Origin } from '../agent/contracts.ts';
+import type { AssistantSurface } from '../assistant/surface.ts';
 import type { createApprovalGate } from '../agent/approval-gate.ts';
 import type { RunStore } from '../agent/run-store.ts';
 import type { RouteResult } from '../http.ts';
@@ -96,6 +97,8 @@ export interface PetRouteDeps {
   readonly runs: RunStore;
   /** 人工确认网关：`GET /agent/approvals` 与回应都走它。 */
   readonly approvals: ReturnType<typeof createApprovalGate>;
+  /** 助理（远程通道）：入站投递、出站读取与通道侧审批回应都走它。 */
+  readonly assistant: AssistantSurface;
   /** 待办清单（单个 JSON 文件，读改写串行）。 */
   readonly todos: TodoStore;
   /** 笔记清单（单个 JSON 文件，读改写串行）。 */

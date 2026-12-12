@@ -415,9 +415,10 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3626 条单测
+pnpm test                           # 3763 条单测（1 条既有 skip）
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
+pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自测（假模型 + 临时数据根）
 ```
 
 ---
@@ -502,8 +503,10 @@ pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 
 # 七、续接轮交接（MCP / 原生 tool_calls / 多图 收口）
 
-> 最新 HEAD：`9376e53`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3690**）。
-> 第六节之后又推进了一轮，主题是「三件技术债收口」。**新开对话先读本节，再回看 6.3 的环境坑。**
+> 最新 HEAD：`1a90778`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3763**）。
+> 本节前半是「三件技术债收口」（MCP / 原生 tool_calls / 多图），后半是**助理 P0**（回环通道 +
+> 会话映射 + 审批转发）。**新开对话先读本节，再回看 6.3 的环境坑**；助理的决策与不变量另见
+> `docs/audit/ASSISTANT-P0.md`（代码里只留摘要，别在注释里抄第二份）。
 
 ## 7.1 本轮做完的
 
@@ -534,11 +537,17 @@ pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 | `175bb78` | 传输层：`tools` 进请求（`tool_choice:'auto'`）、`delta.tool_calls` 作为 chunk 透出、`generateWith` 折叠进结果 |
 | `9376e53` | 循环优先原生、标记兜底；未知函数名回模型一句；**只有 tool_calls 没有正文的一轮不再算失败**（以前会误判成"模型未返回文本"并重试两次） |
 
+**助理 P0（远程通道）**（`1a90778`，决策与不变量见 `docs/audit/ASSISTANT-P0.md`）
+| 提交 | 内容 |
+| --- | --- |
+| `1a90778` | 四层落地：通道契约 + 回环通道（`assistant/channel.ts`、`loopback.ts`）、会话映射（`sessions.ts`，落盘 `<数据根>/assistant-sessions.json`）、执行核复用（`bridge.ts` → 既有 `chatWithPet`）、审批转发（`approvals.ts`）。网关新增 `subscribe()`、请求带 `runId`/`sessionId`；来源新增 `channel` 档（不可信）；HTTP 面 5 个端点 + openapi/API.md 同步。**端到端自测 21 项全绿**：`pnpm run bundle && node scripts/dev/assistant-e2e.mjs`（本机假模型 + 临时数据根，不碰用户数据） |
+
 ## 7.2 没做的 / 待验证
 
-1. **助理（远程通道）功能**：四层方案已在对话里给出（通道适配器 / 会话映射 / 执行核复用 / 审批转发），
-   分期 P0 回环通道 → P1 飞书（长连接 + 卡片审批）→ P2 企微·QQ·钉钉 → P3 微信。
-   **需要用户拍板**：先做哪家、是否接受"常驻 + 填应用凭证"。
+1. **助理 P1（真 IM 适配器）**：P0 的四层已通（见 7.1），`assistant/channel.ts` 的契约就是 P1 的落点——
+   实现 `start`（长连接 / webhook）、`awaitApproval`（交互卡片）、`settleApproval`（卡片终态）后
+   注册进 `surface.ts` 即可，上层一行不改。**仍需用户拍板**：先做哪家（飞书 / 企微 / QQ / 钉钉 / 微信）、
+   是否接受「常驻 + 填应用凭证」、要不要做发话人白名单。
 2. **真实服务商的原生 function calling**：本机只验证了假流；需要支持 function calling 的模型 + 真机。
 3. **真实 MCP server（飞书/TG）**：需要用户填 `mcp.json` 后实测。
 4. **DSH 宿主侧**与**设置页视觉**：仍未真机验证（与 6.4 同）。
@@ -552,10 +561,21 @@ pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 - **原生 tool_calls 的两个坑**（都已处理，别改回去）：
   ① 只有工具调用没有正文的一轮是正常形态，不能当失败；
   ② 函数名是有损映射（`plugin:a.b` 与 `plugin:a:b` 撞名），必须用注册表生成反查表并检测撞名。
+- **远程通道来话的来源是 `channel`**（M5 新增的第 7 档，见 `contracts.ts` 的 `ORIGINS` 与 openapi 枚举）：
+  它属**不可信**，所以 L2/L3 工具一定会走人工确认；把它当成 `user-typed` 等于给「IM 里说句话」开后门。
+- **审批请求带 `runId` / `sessionId`**（`tool-executor` 填的）：转发层靠 `runId` 认领，
+  **别按时间窗口猜**——本机对话与助理对话可能同时在等确认。
+- **run 账本的 `sessionId` 仍是模型名**（`chat-memory` 的历史行为），不是助理的 `assistant:<通道>:<会话>`：
+  两者别混用，助理身份另存在会话映射里。
+- **`GET /assistant/*` 在独立模式下要令牌**（与 `/chat`、`/whisper` 同档）：出站队列里是回给别人的话。
+- **助理 e2e 用临时 `APPDATA` / `DSH_HOME` 隔离**：`DSH_PET_DATA_DIR` 会被独立模式入口重新算并覆盖，
+  外部设它没用（想在无头环境跑自测就看 `scripts/dev/assistant-e2e.mjs`）。
 - `pnpm run test:scripts` 的 Windows `EPERM` flake 仍在（见 6.3），撞上就单跑一次。
 
 ## 7.4 建议的下一步
 
-1. **助理 P0**（回环通道 + 会话映射 + 审批转发）——不依赖任何 IM 凭证即可自测；
-2. 之后再按用户选的 IM 做 P1 适配器；
-3. 若想继续收技术债，可做「审批自动批准白名单」（让只读 MCP 工具免人工确认，写操作仍人工）。
+1. **助理 P1（按用户选的 IM 做适配器）**——P0 的通道契约就是接口，见 7.2 第 1 条与
+   `ASSISTANT-P0.md` 第四节「P1 要做的」；
+2. **助理的鉴权与白名单**：P0 只靠本机回环 + 独立模式令牌，谁调得动 `/assistant/inbound` 就能让桌宠干活；
+3. **审批自动批准白名单**（让只读 MCP 工具免人工确认，写操作仍人工）——可直接复用网关新加的
+   `subscribe` 接缝（`approval-gate.ts`），不必再动 MCP 那侧。

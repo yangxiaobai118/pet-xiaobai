@@ -82,6 +82,11 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `POST /pet-xiaobai/agent/run/{id}/cancel` | 取消一轮 run（幂等；已结束回 `cancelled:false`） |
 | `GET /pet-xiaobai/agent/approvals` | 列出待人工确认的操作（参数摘要已脱敏；30s 无响应自动 timeout） |
 | `POST /pet-xiaobai/agent/approvals/{id}` | 回应一条确认（只收 `approved`/`denied`；一次性回执） |
+| `GET /pet-xiaobai/assistant/channels` | 列出助理通道（P0 只有回环通道 `loopback`，`approvals` 表示能不能展示审批卡片） |
+| `GET /pet-xiaobai/assistant/sessions` | 列出「外部会话 → 内部会话 / 宠物」的映射（`sessionId` 重启不变，`turns` 是已完成轮数） |
+| `POST /pet-xiaobai/assistant/inbound` | **投一条 IM 入站消息**：解析会话 → 排队 → 走 `/chat` 那条执行核（不等生成结果） |
+| `GET /pet-xiaobai/assistant/outbox?after=` | 增量读回环通道的出站：回复 / 过程提示 / 错误 / **审批卡片**（`after` 用上次的 `next`） |
+| `POST /pet-xiaobai/assistant/approvals/{id}` | 通道侧回应一张审批卡片（与 `/agent/approvals/{id}` 的区别：裁决经通道送回，两条路先到者生效） |
 
 ## 五、改配置与重载
 
@@ -161,6 +166,30 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 - 一次待办可以挂多篇笔记，一篇笔记最多挂一条待办。没有 `GET /notes/{id}`：正文随清单一次性返回。
 - 请求体上限 1 MiB（待办是 16 KiB），因为正文可以很长。
 - 数据落在 `$DSH_HOME/dsh-pet/notes.json`，与待办并列但各自一个文件。
+
+---
+
+## 十二、助理（远程通道）
+
+P0 只有**回环通道**：入站从本机 HTTP 进来，出站与审批卡片留在出站队列里被读走——不填任何 IM
+凭证就能把「消息 → 会话映射 → 执行核 → 审批转发 → 回帖」整条链路跑一遍：
+
+```bash
+BASE=http://127.0.0.1:3080/pet-xiaobai
+# 1. 投一句话（回环通道）
+curl -s -X POST $BASE/assistant/inbound -H 'content-type: application/json' -d '{"text":"帮我把 note.txt 写一下","conversationId":"c1"}'
+# 2. 读回帖与新出现的审批卡片
+curl -s "$BASE/assistant/outbox?after=0"
+# 3. 「用户点了批准」
+curl -s -X POST $BASE/assistant/approvals/<卡片 id> -H 'content-type: application/json' -d '{"verdict":"approved"}'
+# 4. 再读一次出站：卡片变 approved，助理的回帖也来了
+curl -s "$BASE/assistant/outbox?after=1"
+```
+
+几件事值得知道：远程来话的来源恒为 `channel`（不可信，L2/L3 工具一定要人工确认，确认就转发回
+那条会话）；同一条会话串行（上一轮没跑完回 `state:"busy"`，队列满才报 `busy`）；`outbox` 只留
+最近 200 条、进程重启即清空（它是传输，不是归档）。独立模式下这三个 `GET` 要带能力令牌
+（出站里是**回给别人的话**，与 `/chat`、`/whisper` 同一档）。
 
 ---
 

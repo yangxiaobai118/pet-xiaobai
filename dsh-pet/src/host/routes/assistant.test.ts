@@ -1,0 +1,259 @@
+/**
+ * 助理 HTTP 面（M5-P0）的契约测试：四个端点的方法、参数与业务结论。
+ *
+ * 用真的回环通道与真的会话映射（只把执行核换成假的），断言的是**协议**：
+ * 入站被接受的形状、出站增量读的游标、审批卡片的回应语义，以及各处失败用哪个 reason。
+ *
+ * 跑法：node --experimental-strip-types --test src/host/routes/assistant.test.ts
+ */
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+import { createApprovalGate } from '../agent/approval-gate.ts';
+import { createAssistantSurface, type AssistantSurface } from '../assistant/surface.ts';
+import { handleAssistantRoutes } from './assistant.ts';
+import type { PetRouteDeps, RouteInput } from './types.ts';
+
+/** 取应答实体。 */
+function objOf(result: unknown): Record<string, unknown> {
+  return (result as { obj: Record<string, unknown> }).obj;
+}
+
+/** 等一个条件成立。 */
+async function until(check: () => boolean, label: string, ms = 2_000): Promise<void> {
+  const startedAt = Date.now();
+  while (!check()) {
+    if (Date.now() - startedAt > ms) throw new Error('等待超时：' + label);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+let dir = '';
+let surface: AssistantSurface | undefined;
+let gate: ReturnType<typeof createApprovalGate>;
+
+/** 最近一次执行核收到的正文（假执行核回它）。 */
+let lastText = '';
+
+beforeEach(() => {
+  lastText = '';
+  dir = mkdtempSync(join(tmpdir(), 'assistant-routes-'));
+  let n = 0;
+  gate = createApprovalGate({ timeoutMs: 5_000, newId: () => 'req-' + ++n });
+  surface = createAssistantSurface({
+    userRoot: dir,
+    approvals: gate,
+    chatWithPet: async (petId, text, _image, _origin, hooks) => {
+      lastText = text;
+      hooks?.onRun?.({ runId: 'run-1', model: 'fake' });
+      return { ok: true, text: '回：' + petId + '：' + text };
+    },
+    resolvePetId: () => 'main',
+    log: { info: () => undefined, warn: () => undefined },
+  });
+});
+
+afterEach(async () => {
+  await surface?.sessions.flush();
+  surface?.dispose();
+  surface = undefined;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/**
+ * 发一次请求到助理路由。
+ *
+ * `rest` 可以带查询串：`rest` 与 `url` 按真实分发器的口径切（路径部分进 `rest`，
+ * 查询串留在 `url` 里），否则「带参」的用例测不到同一件事。
+ */
+async function call(restWithQuery: string, method = 'GET', body?: string) {
+  const deps = { assistant: surface as AssistantSurface } as unknown as PetRouteDeps;
+  const url = new URL('http://127.0.0.1/pet-xiaobai/' + restWithQuery);
+  const rest = decodeURIComponent(url.pathname.slice('/pet-xiaobai/'.length));
+  return handleAssistantRoutes(deps, {
+    url,
+    rest,
+    method,
+    ...(body === undefined ? {} : { body }),
+  } as RouteInput);
+}
+
+/** 投一条入站并等回帖落地。 */
+async function say(text: string, conversationId = 'c1'): Promise<Record<string, unknown>> {
+  const accepted = objOf(await call('assistant/inbound', 'POST', JSON.stringify({ text, conversationId })));
+  await until(
+    () => (surface as AssistantSurface).loopback.outbox().messages.some((one) => one.kind === 'reply'),
+    '回帖',
+  );
+  return accepted;
+}
+
+describe('GET /assistant/channels 与 /assistant/sessions', () => {
+  test('通道清单：P0 只有回环通道，且声明支持审批卡片', async () => {
+    const body = objOf(await call('assistant/channels'));
+    assert.deepEqual(body.channels, [{ id: 'loopback', label: '回环通道（本机自测）', approvals: true }]);
+  });
+
+  test('会话清单：入站之后能看到映射与轮数', async () => {
+    assert.deepEqual(objOf(await call('assistant/sessions')).sessions, []);
+    await say('你好');
+    const sessions = objOf(await call('assistant/sessions')).sessions as Array<Record<string, unknown>>;
+    assert.equal(sessions.length, 1);
+    assert.equal(sessions[0]?.sessionId, 'assistant:loopback:c1');
+    assert.equal(sessions[0]?.petId, 'main');
+    assert.equal(sessions[0]?.turns, 1);
+    assert.equal(sessions[0]?.lastTurn, 'done');
+  });
+
+  test('方法错给 405', async () => {
+    for (const rest of ['assistant/channels', 'assistant/sessions', 'assistant/outbox']) {
+      const result = await call(rest, 'POST');
+      assert.equal((result as { status: number }).status, 405, rest);
+      assert.equal(objOf(result).reason, 'method-not-allowed');
+    }
+  });
+});
+
+describe('POST /assistant/inbound', () => {
+  test('接受并回会话 id 与排队状态；正文去掉首尾空白后进执行核', async () => {
+    const body = objOf(
+      await call('assistant/inbound', 'POST', JSON.stringify({ text: '  你好  ', conversationId: 'c1' })),
+    );
+    assert.equal(body.ok, true);
+    assert.equal(body.sessionId, 'assistant:loopback:c1');
+    assert.equal(body.state, 'queued');
+    await until(() => lastText !== '', '执行核被调用');
+    assert.equal(lastText, '你好');
+  });
+
+  test('缺 text / 空 text / 坏 JSON 都是 bad-request', async () => {
+    for (const [body, reason] of [
+      [JSON.stringify({}), 'bad-request'],
+      [JSON.stringify({ text: '   ' }), 'bad-request'],
+      ['{ 不是 JSON', 'bad-request'],
+      [JSON.stringify([1, 2]), 'bad-request'],
+    ] as const) {
+      const result = await call('assistant/inbound', 'POST', body);
+      assert.equal(objOf(result).ok, false, body);
+      assert.equal(objOf(result).reason, reason, body);
+    }
+  });
+
+  test('未知通道 → unknown-channel', async () => {
+    const result = await call('assistant/inbound', 'POST', JSON.stringify({ text: '你好', channelId: 'feishu' }));
+    assert.equal(objOf(result).reason, 'unknown-channel');
+  });
+
+  test('外部 id 过长 → bad-request（映射键不该无限长）', async () => {
+    const result = await call(
+      'assistant/inbound',
+      'POST',
+      JSON.stringify({ text: '你好', conversationId: 'c'.repeat(201) }),
+    );
+    assert.equal(objOf(result).reason, 'bad-request');
+    assert.match(String(objOf(result).message), /conversationId 过长/);
+  });
+
+  test('方法错给 405', async () => {
+    assert.equal(((await call('assistant/inbound', 'GET')) as { status: number }).status, 405);
+  });
+});
+
+describe('GET /assistant/outbox', () => {
+  test('默认从头读；after 增量；next 是已发过的最大序号', async () => {
+    await say('甲');
+    const first = objOf(await call('assistant/outbox'));
+    const messages = first.messages as Array<Record<string, unknown>>;
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0]?.kind, 'reply');
+    assert.equal(messages[0]?.conversationId, 'c1');
+    assert.equal(first.next, 1);
+    assert.deepEqual(objOf(await call('assistant/outbox?after=1')).messages, []);
+
+    await say('乙');
+    const tail = objOf(await call('assistant/outbox?after=1'));
+    assert.equal((tail.messages as unknown[]).length, 1);
+    assert.equal(tail.next, 2);
+  });
+
+  test('审批卡片单独给当前状态（卡片会变终态，增量读不能只看新消息）', async () => {
+    await say('甲');
+    const body = objOf(await call('assistant/outbox'));
+    assert.deepEqual(body.approvals, [], '没有审批时给空数组，不是省略');
+  });
+
+  test('after 非法 → bad-request；非回环通道 → unsupported', async () => {
+    assert.equal(objOf(await call('assistant/outbox?after=abc')).reason, 'bad-request');
+    assert.equal(objOf(await call('assistant/outbox?after=-1')).reason, 'bad-request');
+    assert.equal(objOf(await call('assistant/outbox?channelId=feishu')).reason, 'unsupported');
+  });
+});
+
+describe('POST /assistant/approvals/{id}', () => {
+  /** 让执行核在工具前等一次审批。 */
+  const withApproval = (): void => {
+    let n = 0;
+    gate = createApprovalGate({ timeoutMs: 5_000, newId: () => 'req-' + ++n });
+    surface?.dispose();
+    surface = createAssistantSurface({
+      userRoot: dir,
+      approvals: gate,
+      chatWithPet: async (_petId, _text, _image, _origin, hooks) => {
+        hooks?.onRun?.({ runId: 'run-1', model: 'fake' });
+        const verdict = await gate.gate.request({
+          riskLevel: 2,
+          tool: 'builtin:file.write',
+          args: { path: 'note.txt' },
+          reason: 'L2',
+          runId: 'run-1',
+          sessionId: 'assistant:loopback:c1',
+        });
+        return { ok: true, text: '裁决是：' + verdict };
+      },
+      resolvePetId: () => 'main',
+      log: { info: () => undefined, warn: () => undefined },
+    });
+  };
+
+  test('批准走通道侧的口子，卡片与回帖都落到同一条会话', async () => {
+    withApproval();
+    await call('assistant/inbound', 'POST', JSON.stringify({ text: '写文件' }));
+    await until(() => (surface as AssistantSurface).loopback.outbox().approvals.length === 1, '审批卡片');
+    const cardId = (surface as AssistantSurface).loopback.outbox().approvals[0]?.id ?? '';
+    const resolved = objOf(
+      await call('assistant/approvals/' + cardId, 'POST', JSON.stringify({ verdict: 'approved' })),
+    );
+    assert.equal(resolved.ok, true);
+    assert.equal(resolved.resolved, true);
+    await until(
+      () => (surface as AssistantSurface).loopback.outbox().messages.some((one) => one.kind === 'reply'),
+      '批准后的回帖',
+    );
+    assert.match(String((surface as AssistantSurface).loopback.outbox().messages.slice(-1)[0]?.text), /approved/);
+    assert.equal((surface as AssistantSurface).loopback.outbox().approvals[0]?.verdict, 'approved');
+  });
+
+  test('未知 id → resolved:false（不是错误）；非法 verdict → bad-request', async () => {
+    const missing = objOf(await call('assistant/approvals/nope', 'POST', JSON.stringify({ verdict: 'approved' })));
+    assert.equal(missing.ok, true);
+    assert.equal(missing.resolved, false);
+    const bad = await call('assistant/approvals/nope', 'POST', JSON.stringify({ verdict: 'maybe' }));
+    assert.equal(objOf(bad).reason, 'bad-request');
+    const broken = await call('assistant/approvals/nope', 'POST', '{');
+    assert.equal(objOf(broken).reason, 'bad-request');
+  });
+
+  test('方法错与空 id 各有明确结论', async () => {
+    assert.equal(((await call('assistant/approvals/nope', 'GET')) as { status: number }).status, 405);
+    assert.equal(objOf(await call('assistant/approvals/', 'POST', '{}')).reason, 'bad-request');
+  });
+});
+
+describe('未命中的路径', () => {
+  test('不认识的 assistant/* 返回 undefined（交给下一个处理器）', async () => {
+    assert.equal(await call('assistant/unknown'), undefined);
+  });
+});

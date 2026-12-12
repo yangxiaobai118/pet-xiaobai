@@ -202,6 +202,25 @@ describe('ToolExecutor —— 8.5 硬规则 2（审批）', () => {
     assert.equal(asked, 0, 'trusted 输入发起的 L2 不该弹审批');
   });
 
+  test('审批请求带上 run / 会话身份（M5 转发层靠它认领）', async () => {
+    let seen: Record<string, unknown> = {};
+    const { call } = harness({ 'builtin:file.write': { handler: () => 'written', suggestedRisk: 2 } });
+    await call('builtin:file.write', {
+      inputOrigin: 'channel',
+      sessionId: 'assistant:loopback:c1',
+      runId: 'run-7',
+      approval: {
+        request: async (request: Record<string, unknown>) => {
+          seen = request;
+          return 'approved';
+        },
+      },
+    });
+    assert.equal(seen['runId'], 'run-7');
+    assert.equal(seen['sessionId'], 'assistant:loopback:c1');
+    assert.equal(seen['tool'], 'builtin:file.write');
+  });
+
   test('需要审批但无人可确认：fail closed（按拒绝处理）', async () => {
     let ran = false;
     const { call } = harness({

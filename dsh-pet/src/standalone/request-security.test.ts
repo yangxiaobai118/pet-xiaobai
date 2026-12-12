@@ -172,7 +172,13 @@ test('only minimal health, settings shell and known media GET are public; public
     );
     assert.equal(security.authorize(request({}, path, 'POST'), response() as unknown as ServerResponse), false, path);
   }
-  for (const path of ['/standalone-ai/settings', '/pet-xiaobai/whisper', '/pet-xiaobai/chat', '/shutdown']) {
+  for (const path of [
+    '/standalone-ai/settings',
+    '/pet-xiaobai/whisper',
+    '/pet-xiaobai/chat',
+    '/pet-xiaobai/assistant/outbox',
+    '/shutdown',
+  ]) {
     assert.equal(security.authorize(request({}, path), response() as unknown as ServerResponse), false, path);
   }
   for (const path of ['/pet-xiaobai/config', '/pet-xiaobai/state']) {

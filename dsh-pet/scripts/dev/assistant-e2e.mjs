@@ -1,0 +1,343 @@
+#!/usr/bin/env node
+/**
+ * 助理 P0 的端到端自测：**不需要任何 IM 凭证，也不调用真实模型**。
+ *
+ * 干的事：起一个本机假模型（OpenAI 兼容，按脚本回工具标记）→ 起独立模式（`lib/standalone.js`，
+ * 用临时数据根与随机端口）→ 用它自己的设置接口把模型指到假模型 → 从 `/assistant/inbound`
+ * 投一句「帮我写个文件」→ 等出站队列出现审批卡片 → 从 `/assistant/approvals/:id` 批准
+ * → 断言文件真的落盘、回帖真的回来；再拿另一条会话走一遍**拒绝**，断言文件没写。
+ *
+ * 它验的是 P0 的四层串起来是通的：回环通道（入站/出站）、会话映射（sessionId）、执行核复用
+ * （run 账本 / 工具循环 / 审计）、审批转发（卡片发到会话、通道裁决回写网关）。
+ *
+ * 用法（先构建：`pnpm run bundle`，然后）：
+ *   node scripts/dev/assistant-e2e.mjs
+ *
+ * 全程只碰临时目录（`APPDATA` / `DSH_HOME` 都指向它），不读也不写用户真正的那份数据。
+ *
+ * 退出码：0 = 全部断言通过；1 = 有断言失败（打印失败项与数据根）。
+ * 必须始终：子进程收尾在 finally 里（失败也不能留下孤儿进程）。
+ * @module pet-xiaobai/scripts/dev/assistant-e2e
+ */
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PACKAGE_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
+/** 断言的失败项。 */
+/** 断言之外的中途失败（等超时、进程没起来之类）。 */
+let thrown = null;
+const failures = [];
+/** 打印一条断言结果。 */
+function check(ok, label, extra) {
+  console.log(`${ok ? '  ✓' : '  ✗'} ${label}${extra === undefined ? '' : `（${extra}）`}`);
+  if (!ok) failures.push(label);
+}
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** 等到 ok() 为真；超时抛错。 */
+async function until(label, ok, timeoutMs = 20_000) {
+  const startedAt = Date.now();
+  while (!ok()) {
+    if (Date.now() - startedAt > timeoutMs) throw new Error(`等待超时：${label}`);
+    await sleep(50);
+  }
+}
+
+/** 假模型：按「第几轮」决定回工具标记还是最终答复。 */
+function startFakeModel() {
+  const seen = [];
+  const server = createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      let body = {};
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        body = {};
+      }
+      const messages = Array.isArray(body.messages) ? body.messages : [];
+      // 真模型看的是整段历史，假模型也得看整段：工具结果不在「最后一条 user」里
+      // （第二轮的最后一条是「继续」+ 工具清单），只盯最后一条会一直重复请求工具。
+      const transcript = messages.map((one) => (typeof one.content === 'string' ? one.content : '')).join(' ');
+      const lastUser = [...messages].reverse().find((one) => one.role === 'user');
+      const text = typeof lastUser?.content === 'string' ? lastUser.content : '';
+      seen.push(text);
+      const toolResult = transcript.includes('工具执行结果');
+      // 工具结果里说「成功」才算写成：被拒的那条要能看出「没写成」。
+      const written = toolResult && transcript.includes('[工具结果:builtin:file.write] 成功');
+      const wantWrite = !toolResult && transcript.includes('帮我写个');
+      const reply = toolResult
+        ? written
+          ? '写好了，note.txt 已经落盘。'
+          : '没写成（确认被拒或工具失败）。'
+        : wantWrite
+          ? '[工具:builtin:file.write {"path":"note.txt","content":"来自 e2e 的一行字"}]'
+          : '我在听，你说。';
+      res.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+      });
+      // 分两片发：顺便证明增量解析没问题（内容与一次性发等价）。
+      const half = Math.ceil(reply.length / 2);
+      for (const piece of [reply.slice(0, half), reply.slice(half)]) {
+        if (piece === '') continue;
+        res.write(
+          `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { content: piece } }] })}\n\n`,
+        );
+      }
+      res.write('data: [DONE]\n\n');
+      res.end();
+    });
+  });
+  return new Promise((ready) => {
+    server.listen(0, '127.0.0.1', () => {
+      ready({ server, port: server.address().port, seen });
+    });
+  });
+}
+
+/**
+ * 起独立模式子进程。
+ *
+ * 关键：**把整台机器的用户目录挪到临时目录**（`APPDATA` / `DSH_HOME`），自测因此
+ * 不会读、也不会写用户真正的那份数据；同时把宠物改成 `display: web`，
+ * 免得为了一次 HTTP 自测真的弹出一个桌面小窗。
+ *
+ * @param appData - 子进程的 `APPDATA`（产品数据目录落在它下面）。
+ * @param home - 子进程的 `DSH_HOME`（隔离掉「从 DSH 目录搬旧数据」那条迁移）。
+ * @param port - 监听端口。
+ */
+function startStandalone(appData, home, port) {
+  const child = spawn(process.execPath, [join(PACKAGE_ROOT, 'lib', 'standalone.js'), '--port', String(port)], {
+    cwd: PACKAGE_ROOT,
+    env: { ...process.env, APPDATA: appData, DSH_HOME: home, DSH_PET_LOG_DEBUG: '0' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const log = [];
+  child.stdout.on('data', (chunk) => log.push(String(chunk)));
+  child.stderr.on('data', (chunk) => log.push(String(chunk)));
+  return { child, log };
+}
+
+/** 带令牌请求。 */
+async function call(base, token, path, init = {}) {
+  const response = await fetch(base + path, {
+    ...init,
+    headers: {
+      ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
+      'x-pet-xiaobai-token': token,
+      ...(init.headers ?? {}),
+    },
+  });
+  const text = await response.text();
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = text;
+  }
+  return { status: response.status, body };
+}
+
+/** 从出站队列里取审批卡片（有就返回第一张 pending 的）。 */
+async function pendingCard(base, token, after) {
+  const { body } = await call(base, token, `/pet-xiaobai/assistant/outbox?after=${String(after)}`);
+  const approvals = Array.isArray(body?.approvals) ? body.approvals : [];
+  return approvals.find((one) => one.verdict === 'pending');
+}
+
+/** 跑完整条自测。 */
+async function main() {
+  if (!existsSync(join(PACKAGE_ROOT, 'lib', 'standalone.js'))) {
+    console.error('缺少 lib/standalone.js：先跑 `pnpm run bundle`。');
+    process.exitCode = 1;
+    return;
+  }
+  const tempRoot = mkdtempSync(join(tmpdir(), 'assistant-e2e-'));
+  const appData = join(tempRoot, 'appdata');
+  const home = join(tempRoot, 'home');
+  const dataDir = join(appData, 'independent-ai-pet');
+  mkdirSync(dataDir, { recursive: true });
+  // 宠物只在网页端显示：自测要的是 HTTP，不该为它弹一个桌面小窗（也就不会去拉 Electron）。
+  writeFileSync(join(dataDir, 'main-config.jsonc'), JSON.stringify({ pets: [{ id: 'main', display: 'web' }] }), 'utf8');
+  const model = await startFakeModel();
+  // 随机端口：避免与本机已在跑的桌宠撞车（它会在占用时顺延，但我们等的是自己那份 runtime 文件）。
+  const port = 3200 + Math.floor(Math.random() * 400);
+  const { child, log } = startStandalone(appData, home, port);
+  const base = `http://127.0.0.1:${String(port)}`;
+  const runtimeFile = join(dataDir, 'standalone-runtime.json');
+  try {
+    console.log(`数据根：${dataDir}\n假模型端口：${String(model.port)}  独立模式端口：${String(port)}`);
+    await until('独立模式写出运行状态', () => existsSync(runtimeFile), 40_000);
+    const runtime = JSON.parse(readFileSync(runtimeFile, 'utf8'));
+    const baseUrl = `http://127.0.0.1:${String(runtime.port)}`;
+    const token = runtime.token;
+    /** 等 /health 回 200（服务先监听再 apply，这里等的是 apply 完成之后的那一拍）。 */
+    let healthy = false;
+    for (let i = 0; i < 400 && !healthy; i += 1) {
+      try {
+        healthy = (await fetch(baseUrl + '/health')).ok;
+      } catch {
+        healthy = false;
+      }
+      if (!healthy) await sleep(100);
+    }
+    check(healthy, '独立模式起来并回答了 /health');
+
+    // 设置接口是**严格**白名单：只收 service / keys / profiles 这类字段，
+    // 塞 apiKey 或 model 到顶层会被整份拒绝（这正是它想拦的事）。
+    const endpoint = `http://127.0.0.1:${String(model.port)}/v1`;
+    const saved = await call(baseUrl, token, '/standalone-ai/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        service: 'custom',
+        keys: { CUSTOM_API_KEY: 'e2e-key' },
+        profiles: { custom: { protocol: 'openai-compatible', baseUrl: endpoint, model: 'e2e-model' } },
+      }),
+    });
+    check(
+      saved.status === 200 && saved.body?.hasKey === true,
+      '把模型指到本机假模型',
+      `status=${String(saved.status)} ${JSON.stringify(saved.body)}`,
+    );
+
+    // —— 批准这条路 ——
+    const inbound = await call(baseUrl, token, '/pet-xiaobai/assistant/inbound', {
+      method: 'POST',
+      body: JSON.stringify({ text: '帮我写个 note.txt', conversationId: 'c1', senderId: 'u1' }),
+    });
+    check(inbound.body?.ok === true && inbound.body?.state === 'queued', '入站被接受', JSON.stringify(inbound.body));
+    check(
+      inbound.body?.sessionId === 'assistant:loopback:c1',
+      '会话映射给出稳定 sessionId',
+      String(inbound.body?.sessionId),
+    );
+
+    let card;
+    for (let i = 0; i < 400 && card === undefined; i += 1) {
+      card = await pendingCard(baseUrl, token, 0);
+      if (card === undefined) await sleep(100);
+    }
+    check(card !== undefined, 'L2 写操作产生了审批卡片（审批转发通了）');
+    check(card?.tool === 'builtin:file.write', '卡片上是要写的那个工具', String(card?.tool));
+
+    const approved = await call(baseUrl, token, `/pet-xiaobai/assistant/approvals/${String(card?.id)}`, {
+      method: 'POST',
+      body: JSON.stringify({ verdict: 'approved' }),
+    });
+    check(approved.body?.resolved === true, '通道侧批准被网关接受', JSON.stringify(approved.body));
+
+    let outbox;
+    let reply;
+    for (let i = 0; i < 400 && reply === undefined; i += 1) {
+      outbox = await call(baseUrl, token, '/pet-xiaobai/assistant/outbox?after=0');
+      const messages = Array.isArray(outbox.body?.messages) ? outbox.body.messages : [];
+      reply = messages.find((one) => one.kind === 'reply');
+      if (reply === undefined) await sleep(100);
+    }
+    if (reply === undefined) {
+      const snapshot = await call(baseUrl, token, '/pet-xiaobai/assistant/outbox?after=0');
+      console.error('出站快照：' + JSON.stringify(snapshot.body));
+      console.error('假模型收到的请求数：' + String(model.seen.length));
+    }
+    check(reply !== undefined, '助理把最终答复送回了同一条会话', reply?.text);
+    check(String(reply?.conversationId) === 'c1', '答复落在发起那一轮的那条会话');
+    const target = join(dataDir, 'note.txt');
+    check(existsSync(target), '批准之后文件真的写进了数据根', target);
+    if (existsSync(target)) {
+      check(readFileSync(target, 'utf8') === '来自 e2e 的一行字', '写入内容与工具参数一致');
+    }
+    const cardAfter = (outbox?.body?.approvals ?? []).find((one) => one.id === card?.id);
+    check(cardAfter?.verdict === 'approved', '卡片变成终态 approved', String(cardAfter?.verdict));
+
+    // —— 拒绝这条路 ——
+    const deniedInbound = await call(baseUrl, token, '/pet-xiaobai/assistant/inbound', {
+      method: 'POST',
+      body: JSON.stringify({ text: '帮我写个 note2.txt', conversationId: 'c2', senderId: 'u1' }),
+    });
+    check(deniedInbound.body?.ok === true, '第二条会话的入站被接受');
+    let card2;
+    for (let i = 0; i < 400 && card2 === undefined; i += 1) {
+      const { body } = await call(baseUrl, token, '/pet-xiaobai/assistant/outbox?after=0');
+      const approvals = Array.isArray(body?.approvals) ? body.approvals : [];
+      card2 = approvals.find((one) => one.verdict === 'pending');
+      if (card2 === undefined) await sleep(100);
+    }
+    check(card2 !== undefined, '第二条会话也产生了审批卡片');
+    await call(baseUrl, token, `/pet-xiaobai/assistant/approvals/${String(card2?.id)}`, {
+      method: 'POST',
+      body: JSON.stringify({ verdict: 'denied' }),
+    });
+    // 工具被拒不是「这一轮失败」：拒绝结果作为资料喂回模型，这一轮照常有正文。
+    // 要断言的是两件事：模型看到的是「没写成」，以及文件真的没被写。
+    let deniedReply;
+    let deniedOutbox;
+    for (let i = 0; i < 400 && deniedReply === undefined; i += 1) {
+      deniedOutbox = await call(baseUrl, token, '/pet-xiaobai/assistant/outbox?after=0');
+      const messages = Array.isArray(deniedOutbox.body?.messages) ? deniedOutbox.body.messages : [];
+      deniedReply = messages.find((one) => one.kind === 'reply' && one.conversationId === 'c2');
+      if (deniedReply === undefined) await sleep(100);
+    }
+    check(deniedReply !== undefined, '拒绝之后这一轮仍然回了话（工具失败是资料，不是这一轮挂了）', deniedReply?.text);
+    check(String(deniedReply?.text ?? '').includes('没写成'), '模型看到的是「没写成」');
+    check(!existsSync(join(dataDir, 'note2.txt')), '拒绝之后文件没有落盘');
+    const card2After = (deniedOutbox?.body?.approvals ?? []).find((one) => one.id === card2?.id);
+    check(card2After?.verdict === 'denied', '卡片变成终态 denied', String(card2After?.verdict));
+
+    // —— 映射与审计 ——
+    const sessions = await call(baseUrl, token, '/pet-xiaobai/assistant/sessions');
+    const listed = Array.isArray(sessions.body?.sessions) ? sessions.body.sessions : [];
+    check(listed.length === 2, '两条外部会话各映射一个内部会话', `count=${String(listed.length)}`);
+    const runs = await call(baseUrl, token, '/pet-xiaobai/agent/runs');
+    const runList = Array.isArray(runs.body?.runs) ? runs.body.runs : [];
+    check(runList.length >= 2, '每条 IM 消息都真的是一轮 run（run 账本有记录）', `runs=${String(runList.length)}`);
+    check(
+      runList.some((one) => String(one.model) === 'e2e-model'),
+      'run 用的就是我们配的那个模型',
+      String(runList[0]?.model),
+    );
+    // 审计按天分文件：`<数据根>/audit-YYYY-MM-DD.jsonl`（8.5 硬规则 6）。
+    const auditFile = join(dataDir, 'audit-' + new Date().toISOString().slice(0, 10) + '.jsonl');
+    if (existsSync(auditFile)) {
+      const lines = readFileSync(auditFile, 'utf8').trim().split('\n');
+      const toolLine = lines.map((line) => JSON.parse(line)).find((one) => one.action === 'tool');
+      check(toolLine !== undefined, '审计里有这次工具执行');
+      check(
+        toolLine?.inputOrigin === 'channel',
+        '审计把来源记成 channel（不是键盘输入）',
+        String(toolLine?.inputOrigin),
+      );
+      check(toolLine?.approval === 'approved', '审计里有审批依据', String(toolLine?.approval));
+    } else {
+      check(false, '审计文件存在（8.5 硬规则 6）', auditFile);
+    }
+    thrown = null;
+  } catch (error) {
+    thrown = error;
+  } finally {
+    child.kill();
+    model.server.close();
+    const tail = log.join('').split('\n').slice(-25).join('\n');
+    const broken = thrown !== null || failures.length > 0;
+    if (broken) {
+      console.error(`\n失败。数据根：${dataDir}`);
+      if (thrown !== null)
+        console.error('自测中途失败：' + (thrown instanceof Error ? thrown.message : String(thrown)));
+      if (failures.length > 0) console.error(`断言失败 ${String(failures.length)} 项：\n- ` + failures.join('\n- '));
+      if (tail.trim() !== '') console.error('—— 独立模式日志（末 120 行）——\n' + tail);
+    } else {
+      // 临时数据根一律留着：断言里打印过它，要排障时有现场；它在 OS 临时目录里，可以随手删。
+      console.log(`\n全部通过 ✓ 数据根（临时目录，可删）：${dataDir}`);
+    }
+  }
+  if (thrown !== null || failures.length > 0) process.exitCode = 1;
+}
+
+await main();

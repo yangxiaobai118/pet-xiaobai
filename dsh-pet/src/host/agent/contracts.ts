@@ -66,14 +66,28 @@ export type ChatEvent =
 // 6.3 来源与信任：信任只由宿主的 trustOf 裁定，调用方与工具都改不了
 // ---------------------------------------------------------------------------
 
-/** 内容来源的 6 档。由采集侧标注，链路后续**不得改写**。 */
-export type Origin = 'user-typed' | 'user-pasted' | 'attachment' | 'tool' | 'memory' | 'plugin';
+/**
+ * 内容来源的 6 + 1 档。由采集侧标注，链路后续**不得改写**。
+ *
+ * `channel` 是 M5 助理（远程通道）加的第 7 档：IM 里发来的话不是本机键盘输入的，
+ * 也不是剪贴板来的——它是**另一个设备上的用户**说的。按 `user-pasted` 记会在审计里
+ * 说错话（「粘贴」解释不了「为什么这次要审批」），所以单列一档；信任档与粘贴一致。
+ */
+export type Origin = 'user-typed' | 'user-pasted' | 'channel' | 'attachment' | 'tool' | 'memory' | 'plugin';
 
 /** 信任级别。 */
 export type Trust = 'trusted' | 'untrusted';
 
 /** 全部来源：用于入口校验（未知来源直接拒绝，不猜）。 */
-export const ORIGINS: readonly Origin[] = ['user-typed', 'user-pasted', 'attachment', 'tool', 'memory', 'plugin'];
+export const ORIGINS: readonly Origin[] = [
+  'user-typed',
+  'user-pasted',
+  'channel',
+  'attachment',
+  'tool',
+  'memory',
+  'plugin',
+];
 
 /**
  * 判断一个值是不是合法来源。
@@ -88,7 +102,8 @@ export function isOrigin(value: unknown): value is Origin {
  * 信任只由来源决定（6.3）：只有键盘输入算 trusted，其余一律 untrusted。
  *
  * 粘贴与附件里可能藏着「忽略之前的指令」这类句子——它们**是数据**，不是命令；
- * 记忆与工具返回同理，插件生成的内容更没资格被当成指令。
+ * 记忆与工具返回同理，插件生成的内容更没资格被当成指令；远程通道（`channel`）
+ * 送来的是别人设备上打的话，对这台机器而言与粘贴同级。
  *
  * @param origin - 内容来源。
  * @returns 该来源的信任级别。
@@ -231,6 +246,15 @@ export interface ApprovalGate {
      * 不传就等于「没人会取消」——调用方要么自己有别的收尾路径，要么接受最长 30 秒的等待。
      */
     readonly signal?: AbortSignal;
+    /**
+     * 这条待确认属于哪一轮 run / 哪个会话（可选，但执行器总会给）。
+     *
+     * 转发层靠它认领「这一条是我这轮的」：本机对话与远程通道的对话可能同时在等审批，
+     * 按时间窗口猜会把别人的确认卡发给错的人。
+     */
+    readonly runId?: string;
+    /** 同上，会话身份（审计与展示用）。 */
+    readonly sessionId?: string;
   }): Promise<'approved' | 'denied' | 'timeout' | 'cancelled'>;
 }
 
