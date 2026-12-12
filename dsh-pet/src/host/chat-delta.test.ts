@@ -9,6 +9,9 @@ import assert from 'node:assert/strict';
 
 import { generateChat } from './chat.ts';
 
+/** 这些用例只关心增量管道，不关心重试：把尝试次数压到 1，免得失败路径真的退避等待。 */
+const NO_RETRY = { retry: { attempts: 1 } };
+
 /** 造一个按脚本产出流块的 ctx。 */
 function ctxWith(chunks: unknown[], throwAt?: number) {
   return {
@@ -50,7 +53,7 @@ describe('generateChat —— 正文增量', () => {
     ]);
     await generateChat(
       { ctx, system: '人设', history: [], userText: '在吗', pool: [], preferred: undefined },
-      { onDelta: (delta) => seen.push(delta) },
+      { ...NO_RETRY, onDelta: (delta) => seen.push(delta) },
     );
     assert.deepEqual(seen, ['好']);
   });
@@ -76,7 +79,7 @@ describe('generateChat —— 正文增量', () => {
     );
     const r = await generateChat(
       { ctx, system: '人设', history: [], userText: '在吗', pool: [], preferred: undefined },
-      { onDelta: (delta) => seen.push(delta) },
+      { ...NO_RETRY, onDelta: (delta) => seen.push(delta) },
     );
     assert.equal(r.ok, false);
     assert.deepEqual(seen, ['先']);

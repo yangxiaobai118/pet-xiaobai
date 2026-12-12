@@ -525,6 +525,10 @@ export function createChatMemory(deps: ChatMemoryInput) {
             if (hooks?.onDelta === undefined) return;
             buffered.push(delta);
           },
+          // 重试会让这一轮的正文从头再来：丢掉半截，别让客户端看到「前半句 + 完整句」
+          onRetry: () => {
+            buffered.length = 0;
+          },
         },
       );
       if (!result.ok) return result;

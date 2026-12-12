@@ -53,7 +53,7 @@ POST /pet-xiaobai/chat?pet=run-probe&surface=web   {"text":"第三次"}
 | 单次工具超时 60s / MCP 首启 20s | `tool-executor.test.ts`：20 ms 预算 + 5 s 实现 | 20 ms 内返回 `TOOL_FAILED`，调用方不挂住 |
 | 结果截断 8KB / 200 行 | 300 行文本 → 截到 200 行；5000 汉字 → ≤ 8KB 且不切半个字符 | 通过 |
 | 只读 4 路 / 写串行 | 6 路并读、4 路并写（各 20 ms 持锁） | 读峰值 ≤ 4（实测 4）、写峰值 = 1 |
-| 失败重试 429/5xx、4xx 不重试 | `contracts.test.ts` 的 `isRetryableCode` + `retryDelayMs` | 只有 `RATE_LIMIT`/`PROVIDER_ERROR` 可重试；退避 1s/2s/4s ±20% 抖动 |
+| 失败重试 429/5xx、4xx 不重试 | `contracts.test.ts` 的 `isRetryableCode` + `retryDelayMs`；**已接线**（`generateChat` 每个候选先重试，`chat-retry.test.ts` 7 条 + 端到端 429×2 → 成功） | 只有 `RATE_LIMIT`/`PROVIDER_ERROR` 可重试；退避 1s/2s/4s ±20% 抖动 |
 | 单轮 10 分钟 | `run.test.ts`：预算调 20 ms | 发 `error{TIMEOUT}` 且账本 `abortReason:"timeout"` |
 
 ## 四、未接线 / 未测（**不计入通过**）

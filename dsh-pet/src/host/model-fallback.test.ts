@@ -125,14 +125,19 @@ describe('generateWhisper —— 配置模型优先、失败回落当前对话',
 describe('generateChat —— 同一套回落规则（chatModel）', () => {
   test('配置的模型抛错 → 回落到当前对话的模型', async () => {
     const { ctx, calls } = fakeCtx(CURRENT, { configured: 'throw', current: 'ok' });
-    const r = await generateChat({
-      ctx,
-      system: '人设',
-      history: [],
-      userText: '在吗',
-      pool: [],
-      preferred: CONFIGURED,
-    });
+    const r = await generateChat(
+      {
+        ctx,
+        system: '人设',
+        history: [],
+        userText: '在吗',
+        pool: [],
+        preferred: CONFIGURED,
+        // 这条用例钉的是「候选回落」，不是 6.6 的重试：把尝试次数压到 1，
+        // 否则配置的模型会先被重试 3 次（那是另一条用例的事）。
+      },
+      { retry: { attempts: 1 } },
+    );
     assert.deepEqual(r, { ok: true, text: '你好呀' });
     assert.deepEqual(calls, [CONFIGURED, CURRENT]);
   });

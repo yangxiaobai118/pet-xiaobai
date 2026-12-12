@@ -156,6 +156,23 @@
     但还没有加载器）、审计摘要里短文本仍会显示（长文本按 200 字符截断；要完全不含正文得改
     `summarizeArgs` 规则）。DSH 宿主侧未在真机验证。
 
+19. **6.6 的重试真正接上（此前只有契约函数）**：`generateChat` 在**每个候选模型**上先重试可重试
+    的失败码（429 / 5xx，最多 3 次尝试，退避 1s / 2s / 4s ±20%，用既有的 `retryDelayMs`），
+    再决定是否回落到下一个候选。取消、超时（408）、鉴权、额度**一律不重试**——重试同一个请求
+    既不会有不同结果，还白白翻倍用户的等待。退避可被取消：睡在退避里时 run 一取消就立刻收尾。
+    重试预算与 `sleep` 可注入（`ChatGenerateDeps.retry`），单测不真的等几秒。
+
+    **端到端实测**（假模型对前两次 `chat/completions` 直接回 429，第三次起正常 SSE）：
+    模型侧命中 **3 次**（429 → 429 → 200），`POST /chat` 返回 `{"ok":true,"text":"重试后成功"}`，
+    端到端耗时约 3s；日志两条退避记录（858ms / 1911ms，落在 1s/2s ±20% 内）。
+
+    用例 7 条：`chat-retry.test.ts`。另外补了一个非显然的必要动作：**重试前把流式增量清空**
+    （`ChatGenerateDeps.onRetry`）——不丢的话，一次失败后重试成功，客户端会看到「前半句 + 完整句」
+    拼在一起。这个坑是被 `chat-delta.test.ts` 里两条失败路径用例先照出来的。
+
+    **仍属 M4 未做**：聊天面板接流与审批卡片 UI、原生 `tool_calls`、MCP / 插件工具加载器、
+    审计摘要不含正文的规则调整。DSH 宿主侧未在真机验证。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -225,7 +242,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3536 条单测
+pnpm test                           # 3561 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

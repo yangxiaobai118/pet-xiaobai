@@ -11,6 +11,7 @@
  */
 
 import { standaloneLlmMessages } from '../core/host-api/llm-messages.ts';
+import { DEFAULT_AGENT_BUDGETS, agentErrorCodeOf, isRetryableCode, retryDelayMs } from './agent/contracts.ts';
 import type { HostLlmMessages } from '../core/host-api/types.ts';
 import { type Origin, wrapUntrusted } from './agent/contracts.ts';
 import { actionInstruction, extractChatAction } from './chat-action.ts';
@@ -186,6 +187,42 @@ export interface ChatGenerateDeps {
    * 混进来会把门禁指标算错。
    */
   readonly onFirstToken?: (info: { provider: string; model: string; ms: number }) => void;
+  /**
+   * 重试预算（6.6：429 / 5xx 最多 3 次尝试，退避 1s / 2s / 4s ±20%）。
+   *
+   * 缺省用方案里的默认值；单测注入 `sleep` 与短退避，避免真的等几秒。
+   * **只重试可重试的失败码**（取消、超时、鉴权、额度都不重试——重试同一个请求没有意义）。
+   */
+  readonly retry?: {
+    readonly attempts?: number;
+    readonly backoffMs?: readonly number[];
+    readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  };
+  /**
+   * 即将重试前回调一次（重试会把正文增量**从头再来一遍**，调用方要丢掉上一轮攒下的部分）。
+   *
+   * 流式场景不丢会怎样：一次失败后重试成功，客户端会看到「前半句 + 完整句」拼在一起。
+   */
+  readonly onRetry?: () => void;
+}
+
+/** 读一次取消状态（跨 await 后仍要重新读，别让类型收窄把第二次比较变成常量）。 */
+function isAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
+}
+
+/** 默认等待：可被取消（run 被取消时不该还睡在退避里）。 */
+function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(done, ms);
+    function done(): void {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    }
+    signal?.addEventListener('abort', done, { once: true });
+  });
 }
 
 /**
@@ -222,8 +259,11 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
     message: noTextReason(undefined),
     code: 'unknown',
   };
+  const retryAttempts = deps.retry?.attempts ?? DEFAULT_AGENT_BUDGETS.retryMaxAttempts;
+  const retryBackoff = deps.retry?.backoffMs ?? DEFAULT_AGENT_BUDGETS.retryBackoffMs;
+  const sleep = deps.retry?.sleep ?? defaultSleep;
   for (const [i, sel] of candidates.entries()) {
-    const result = await generateWith(ctx, {
+    let result = await generateWith(ctx, {
       llm,
       sel,
       system,
@@ -238,6 +278,39 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
       ...(deps.onDelta === undefined ? {} : { onDelta: deps.onDelta }),
       ...(callerSignal === undefined ? {} : { callerSignal }),
     });
+    // 6.6 的重试只针对「再试一次也许多半会好」的失败：429 与 5xx。取消/超时/鉴权/额度
+    // 重试同一个请求既不会有不同结果，还会把用户的等待时间白白翻几倍。
+    for (let attempt = 1; !result.ok && attempt < retryAttempts; attempt += 1) {
+      const code = agentErrorCodeOf(result.code ?? 'unknown');
+      if (!isRetryableCode(code)) break;
+      if (isAborted(callerSignal)) break;
+      const delay = retryDelayMs(attempt, { ...DEFAULT_AGENT_BUDGETS, retryBackoffMs: retryBackoff });
+      defaultLog(
+        'warn',
+        `dsh-pet: 对话用 ${modelLabel(sel)} 生成失败（${code}），${delay}ms 后重试（第 ${attempt} 次）`,
+      );
+      await sleep(delay, callerSignal);
+      // 睡在退避里时可能被取消：用函数读，别让上一行的比较把这次收窄成常量
+      if (isAborted(callerSignal)) {
+        result = { ok: false, reason: 'generate-error', message: '已取消', code: 'aborted' };
+        break;
+      }
+      result = await generateWith(ctx, {
+        llm,
+        sel,
+        system,
+        history,
+        userText,
+        pool,
+        actions,
+        image,
+        ...(origin === undefined ? {} : { origin }),
+        llmMessages,
+        ...(deps.onFirstToken === undefined ? {} : { onFirstToken: deps.onFirstToken }),
+        ...(deps.onDelta === undefined ? {} : { onDelta: deps.onDelta }),
+        ...(callerSignal === undefined ? {} : { callerSignal }),
+      });
+    }
     if (result.ok) return result;
     last = result;
     // 回落要留痕：配的模型没生效时能在日志里看到原因（否则「我明明配了 A，怎么还是用 B」没法查）
