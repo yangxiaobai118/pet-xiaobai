@@ -47,10 +47,10 @@ describe('parsePluginManifest —— 顶层字段', () => {
   });
 
   test('可选字段（publisher / requires / note）保留，空串当没写', () => {
-    const parsed = parsePluginManifest(base({ publisher: 'yangh', requires: '>=0.4.13', note: '会联网' }));
+    const parsed = parsePluginManifest(base({ publisher: 'acme', requires: '>=0.4.13', note: '会联网' }));
     assert.equal(parsed.ok, true);
     if (!parsed.ok) return;
-    assert.equal(parsed.manifest.publisher, 'yangh');
+    assert.equal(parsed.manifest.publisher, 'acme');
     assert.equal(parsed.manifest.requires, '>=0.4.13');
     assert.equal(parsed.manifest.note, '会联网');
     const empty = parsePluginManifest(base({ publisher: '  ', note: '' }));
