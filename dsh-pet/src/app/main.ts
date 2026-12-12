@@ -18,10 +18,12 @@ import { apply } from '../host/index.ts';
 import {
   DATA_DIR_ENV,
   LOCAL_DATA_DIR_ENV,
+  currentPetDataDir,
   migrateLegacyDataDir,
   resolveStartupDataDir,
 } from '../host/pet-data-location.ts';
 import { createFileLogger, setDefaultLogger } from '../host/log-file.ts';
+import { quarantineBrokenAiSettings } from '../standalone/ai-recovery.ts';
 import { createStandaloneAi } from '../standalone/ai-provider.ts';
 import { createSafeStorageCipher, type SafeStorageLike } from './safe-storage-cipher.ts';
 import { createDeferredAi, type AiSlot } from './deferred-ai.ts';
@@ -238,11 +240,24 @@ async function boot(): Promise<void> {
       // HTTP 服务早已起来，加载 AI 存储不会阻塞它；失败照旧由下面的 catch 按「不启动」处理。
       aiSlot.current = await createStandaloneAi(dshHomeDir(), logger, cipher === undefined ? {} : { cipher });
     })
-    .catch((error: unknown) => {
-      // 装配失败（密钥文件损坏 / 解不开 / 权限不安全）按「不启动」处理，与之前的 fail-closed 一致；
+    .catch(async (error: unknown) => {
+      // 装配失败（密钥文件损坏 / 解不开 / 权限不安全）。
+      // 不能 app.exit(1)：双击之后没有任何窗口，用户只看到「没反应」，也没有入口去重填密钥。
       // 只记失败原因，不记文件内容。
       log('独立 AI 服务装配失败：' + (error instanceof Error ? error.message : String(error)));
-      app.exit(1);
+      const moved = quarantineBrokenAiSettings(currentPetDataDir(dshHomeDir()));
+      if (moved === undefined) {
+        // 没有可隔离的文件（或改名失败）：保持「AI 不可用」，应用照常起来。
+        log('AI 功能保持不可用；到设置页重新填写密钥即可恢复。');
+        return;
+      }
+      log('读不出的密钥文件已改名为 ' + moved + '（内容保留，未删除）；用空配置继续启动，请到设置页重新填写密钥。');
+      try {
+        const cipher = await createSafeStorageCipher(safeStorage);
+        aiSlot.current = await createStandaloneAi(dshHomeDir(), logger, cipher === undefined ? {} : { cipher });
+      } catch (again) {
+        log('用空配置重建 AI 服务仍失败：' + (again instanceof Error ? again.message : String(again)));
+      }
     });
 
   app.on('second-instance', () => log('已有一个实例在运行，忽略本次启动'));
