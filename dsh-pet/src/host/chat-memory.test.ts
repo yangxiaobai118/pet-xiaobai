@@ -11,7 +11,7 @@
  */
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -458,6 +458,65 @@ describe('createChatMemory —— 提示词注入（配图 / 动作各自独立�
     } finally {
       rmSync(ws.dir, { recursive: true, force: true });
       rmSync(sandbox, { recursive: true, force: true });
+    }
+  });
+
+  test('等人工确认期间：run 进 waiting-approval、桌宠弹一条催促确认的气泡（6.5）', async () => {
+    const ws = tempWorkspace({ chatImageEnabled: false, chatAnimationEnabled: false });
+    mkdirSync(ws.userRoot, { recursive: true });
+    const replies = ['[工具:builtin:file.write {"path":"note.txt","content":"等你点头"}]', '写好了'];
+    let round = 0;
+    const ctx = {
+      agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) },
+      llm: {
+        resolveModelInfo: async () => ({}),
+        stream: () =>
+          (async function* () {
+            const text = replies[Math.min(round, replies.length - 1)] ?? '';
+            round += 1;
+            yield { type: 'text-delta', index: 0, text };
+          })(),
+      },
+    };
+    const runs = new RunStore();
+    const approvals = createApprovalGate({ timeoutMs: 10_000 });
+    // 不给 runtime 传 approval：网关由 chat-memory 在工具循环里注入（这才是生产路径）。
+    const tools = createPetToolRuntime({ root: ws.userRoot });
+    const collect = { records: [] as Array<{ petId: string; leaf: string; data: Record<string, unknown> }> };
+    try {
+      const memory = createMemory('ignored', ws, undefined, collect, undefined, ctx, {
+        approvals,
+        tools,
+        runs,
+      });
+      // 非信任来源 + L2 工具 → 必走人工确认
+      const pending = memory.chatWithPet('main', '把这句话记下来', undefined, 'user-pasted');
+      // 等到卡片挂上网关
+      const startedAt = Date.now();
+      while (approvals.list().length === 0) {
+        if (Date.now() - startedAt > 5_000) throw new Error('审批请求没有出现');
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      const inFlight = (runs.list() as Array<{ status: string }>).find((one) => one.status === 'waiting-approval');
+      assert.ok(inFlight !== undefined, '等确认的 run 必须是 waiting-approval：' + JSON.stringify(runs.list()));
+      const bubbles = collect.records.filter((one) => one.leaf === 'say');
+      assert.equal(bubbles.length >= 1, true, '等确认时要弹一条气泡');
+      assert.match(String(bubbles[0]?.data['text']), /builtin:file\.write/, '气泡要说清要批准什么');
+      assert.equal(bubbles[0]?.data['anim'], false, '等确认不该抢动画');
+      assert.equal(existsSync(join(ws.userRoot, 'note.txt')), false, '没批准之前不能写');
+
+      approvals.respond(String(approvals.list()[0]?.id), 'approved');
+      const result = await pending;
+      assert.equal(result.ok, true);
+      assert.equal(result.ok === true ? result.text : '', '写好了');
+      assert.equal(readFileSync(join(ws.userRoot, 'note.txt'), 'utf8'), '等你点头', '批准之后真的写了');
+      const finished = (runs.list() as Array<{ status: string }>).every((one) => one.status !== 'waiting-approval');
+      assert.equal(finished, true, '确认之后不能还挂在等待态：' + JSON.stringify(runs.list()));
+      const says = collect.records.filter((one) => one.leaf === 'say');
+      const lastSay = says[says.length - 1];
+      assert.equal(String(lastSay?.data['text']), '写好了', '最终回复接手了气泡');
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
     }
   });
 

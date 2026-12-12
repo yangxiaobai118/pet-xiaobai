@@ -77,7 +77,7 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `POST /pet-xiaobai/fps` | 桌面渲染端上报帧率（**内部通道**，约 2s 一拍） |
 | `GET /pet-xiaobai/fps` | 读帧率聚合（按宠物分栏，最近 30 个样本；M1「动画 60 fps」的取数口） |
 | `GET /pet-xiaobai/llm-latency` | 读模型首字延迟聚合（按 provider/model 分栏；M2「流式首字 < 1.5s」的取数口） |
-| `GET /pet-xiaobai/agent/runs` | 列出 Agent run 快照（M3 run 账本，只含状态与用量） |
+| `GET /pet-xiaobai/agent/runs` | 列出 Agent run 快照（M3 run 账本，只含状态与用量；等人工确认时状态为 `waiting-approval`） |
 | `GET /pet-xiaobai/agent/run/{id}` | 查一轮 run 的状态（未知 id 回 `unknown-run`） |
 | `POST /pet-xiaobai/agent/run/{id}/cancel` | 取消一轮 run（幂等；已结束回 `cancelled:false`） |
 | `GET /pet-xiaobai/agent/approvals` | 列出待人工确认的操作（参数摘要已脱敏；30s 无响应自动 timeout） |

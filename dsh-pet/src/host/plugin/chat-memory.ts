@@ -24,6 +24,7 @@ import type { PetImageRef } from '../image-attachment.ts';
 import { limitPool, matchMeme, pickMeme, readMemePool, type MemeEntry } from '../memes.ts';
 import { generateWhisper } from '../whisper.ts';
 import { createMemoryOrphans } from './memory-orphans.ts';
+import { createApprovalWatch, watchApprovalGate, type ApprovalWatch } from './approval-watch.ts';
 import { configuredModel } from '../model-selection.ts';
 import { SLEEP_TALK_INSTRUCTION } from '../whisper.ts';
 import type { ModelFailureCode } from '../llm-failure.ts';
@@ -519,6 +520,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     run: ReturnType<typeof runs.start>,
     input: ChatGenerateInput,
     hooks?: ChatStreamHooks,
+    watch?: ApprovalWatch,
   ): Promise<ChatGenerateResult> => {
     // 原生工具定义与「函数名 → 引用」反查表：注册表可能在上一次对话之后才挂上新工具（MCP），
     // 所以每轮现算，不缓存。
@@ -626,7 +628,8 @@ export function createChatMemory(deps: ChatMemoryInput) {
         runId: run.runId,
         inputOrigin: input.origin ?? 'user-typed',
         signal: run.signal,
-        approval: approvals.gate,
+        // 包一层：等人工确认期间 run 进 waiting-approval，桌宠同时说一声（6.5）。
+        approval: watchApprovalGate(approvals.gate, run, watch),
       });
       hooks?.onTool?.({
         type: 'tool-result',
@@ -653,6 +656,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     provider: ChatMemoryProvider,
     input: ChatGenerateInput,
     hooks?: ChatStreamHooks,
+    watch?: ApprovalWatch,
   ): Promise<ChatGenerateResult> => {
     // 一次对话生成 = 一轮 run（M3）：状态与取消都能从 `/agent/run/:id` 看到，
     // 取消信号一路传进 generateChat → 模型请求真的会停。
@@ -674,7 +678,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     if (!generate) {
       // 内置生成：把 run 的信号传进去，取消能真正停掉模型请求。
       // 工具循环（M4）在这一次 run 里跑完：预算与取消都只认这一个 run。
-      return settle(await runWithTools(run, input, hooks));
+      return settle(await runWithTools(run, input, hooks, watch));
     }
     const signal = AbortSignal.timeout(CHAT_TIMEOUT_MS);
     // 竞速而不是只传 signal：实现忽略 signal 时，核心不能跟着挂住。
@@ -767,6 +771,8 @@ export function createChatMemory(deps: ChatMemoryInput) {
         },
       })) ?? prepared;
     // 模型：条目配置的 chatModel 优先（留空 = 不指定）；生成侧失败会回落到当前对话的模型重试一次
+    // 等人工确认时让桌宠说一声（气泡 + run 状态）；批准/拒绝之后这一轮继续，回复会接手气泡。
+    const watch = createApprovalWatch({ state, petId });
     const generated = await generateReply(
       provider,
       {
@@ -785,6 +791,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
         ...(origin === undefined ? {} : { origin }),
       },
       hooks,
+      watch,
     );
     if (!generated.ok) return generated;
     // 本轮图片：多图优先，单图（旧入口）包成一元数组

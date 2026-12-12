@@ -228,6 +228,15 @@ async function main() {
     check(card !== undefined, 'L2 写操作产生了审批卡片（审批转发通了）');
     check(card?.tool === 'builtin:file.write', '卡片上是要写的那个工具', String(card?.tool));
 
+    // 等确认期间 run 必须是 waiting-approval（6.5）：账本与卡片是同一件事的两面。
+    const waitingRuns = await call(baseUrl, token, '/pet-xiaobai/agent/runs');
+    const statusesWhileWaiting = (waitingRuns.body?.runs ?? []).map((one) => one.status);
+    check(
+      statusesWhileWaiting.includes('waiting-approval'),
+      '等确认期间 run 处于 waiting-approval',
+      JSON.stringify(statusesWhileWaiting),
+    );
+
     const approved = await call(baseUrl, token, `/pet-xiaobai/assistant/approvals/${String(card?.id)}`, {
       method: 'POST',
       body: JSON.stringify({ verdict: 'approved' }),
@@ -256,6 +265,15 @@ async function main() {
     }
     const cardAfter = (outbox?.body?.approvals ?? []).find((one) => one.id === card?.id);
     check(cardAfter?.verdict === 'approved', '卡片变成终态 approved', String(cardAfter?.verdict));
+
+    // 确认之后不能再挂在等待态：run 要么已经收尾，要么回到 running。
+    const settledRuns = await call(baseUrl, token, '/pet-xiaobai/agent/runs');
+    const statusesAfter = (settledRuns.body?.runs ?? []).map((one) => one.status);
+    check(
+      !statusesAfter.includes('waiting-approval'),
+      '确认之后 run 不再挂在 waiting-approval',
+      JSON.stringify(statusesAfter),
+    );
 
     // —— 拒绝这条路 ——
     const deniedInbound = await call(baseUrl, token, '/pet-xiaobai/assistant/inbound', {

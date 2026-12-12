@@ -71,7 +71,7 @@ M3-1 不做工具、不做审批——但契约先冻结（方案 6.1 第 5 条�
 **尚未接线（M3-4）**：`origin` 目前贯通在「工具执行层」，还没有从聊天面板入口一路带到模型上下文
 （那要把 chat 的输入采集与记忆召回接上 origin 标注）；审批的 HTTP 端点与卡片同样留给 M3-4。
 
-### M3-4 IPC / UI 接入（**部分完成**）
+### M3-4 IPC / UI 接入（**已完成**；下半段是本轮回填的状态）
 
 - **已完成（HTTP 面）**：`routes/agent.ts` 暴露 6.5 的 `getRunStatus` / `cancelRun` 与 6.4 的审批队列：
   `GET /agent/runs`、`GET|POST /agent/run/:id[/cancel]`、`GET /agent/approvals`、`POST /agent/approvals/:id`；
@@ -80,9 +80,18 @@ M3-1 不做工具、不做审批——但契约先冻结（方案 6.1 第 5 条�
   `generateChat` 接受调用方 `AbortSignal`（与超时预算合成），所以 `POST /agent/run/:id/cancel`
   能真的把模型请求停掉。**端到端实测**：发起对话 → 1.5s 后取消 → `cancelled:true`、run 状态
   `aborted`（`abortReason: user`）、对话应答 `code: aborted`（不是 timeout）。
-- **未完成（M4）**：`POST /chat` 的 ChatEvent 事件流（需要 provider 级增量流，目前生成侧只回整段文本）、
-  聊天面板接流与审批卡片 UI、`origin` 从聊天入口贯通到模型上下文（现仅工具层贯通）。
-  审批端点已就绪，但**产生审批的调用方**（工具循环）同样是 M4 的活，所以现在队列在真机上恒为空。
+- **已完成（M4 补齐，本轮回填）**——原先记在这里的三条「未完成」其实都已落地，只是没回来改文档：
+  - **`/chat` 的事件流**：`routes/chat-stream.ts` + `ChatStreamHooks`，帧为 `start → text-delta* →
+    tool-call / tool-result* → usage → done|error`；生成侧接受调用方 `AbortSignal`（取消能停掉模型请求）。
+  - **面板接流与审批卡片 UI**：`client/chat/` 走 `/chat/stream`；审批卡片由 `shared/chat/approvals.ts`
+    轮询 `GET /agent/approvals` 渲染、`POST /agent/approvals/:id` 回应（`client/chat/view-node.ts` 的批准/拒绝按钮）。
+  - **`origin` 贯通到模型上下文**：`routes/chat.ts`、`routes/chat-stream.ts` 解析 → `chatWithPet` →
+    `chat.ts` 的 `wrapUntrusted`（硬规则 1 全线）；工具层用同一个来源判要不要审批（8.5 硬规则 2）。
+  - **产生审批的调用方**：`chat-memory.runWithTools` 把网关交给执行器，L2/L3 + 不可信输入时真的会挂卡片。
+- **等待审批的可见性（6.5，本轮补）**：`plugin/approval-watch.ts` 把网关包一层——等确认期间 run 进
+  `waiting-approval`（`GET /agent/runs` 读得到），同时桌宠弹一条「需要你确认：<工具> <参数摘要>」的气泡
+  （`duration` 与 30 秒审批超时对齐、不抢动画）；裁决（批准 / 拒绝 / 超时 / 取消）之后回到 `running`，
+  这一轮的回复接手同一个气泡。端到端自测断言：等确认时 `statuses=["waiting-approval"]`、批准后 `["done"]`。
 
 ## 三、M3 验收映射（10.1）
 

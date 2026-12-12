@@ -415,6 +415,7 @@ paths:
         M3 的 run 账本（方案 6.5）。只回状态与用量，**不含事件内容**：
 
         - 每个 run 有 `runId` / `sessionId` / `model` / `status` / `startedAt` / `endedAt` / `usage`；
+        - 未结束时是 `running`；**卡在人工确认上时是 `waiting-approval`**（同时桌宠会弹一条催促确认的气泡）；
         - 终态是 `done` / `failed` / `aborted`，进程重启后账本清空（取消本来就是「停掉这一轮」）；
         - 账本只留最近 200 条。
       responses:
