@@ -9,6 +9,7 @@ import { createRequestSecurity, rejectRequest, secureResponse, type RequestSecur
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { settingsPage, settingsScript, settingsStyle } from '../settings-page.ts';
+import { petPage, petPageCss, petPageJs } from '../pet-page.ts';
 import { readChatPanelScript } from '../chat-panel-asset.ts';
 import { readSettingsIcon } from '../icon.ts';
 import { boundedRequest, limitForPath } from '../request-body.ts';
@@ -62,10 +63,14 @@ function dispatch(
       queueMicrotask(() => options.onShutdown?.());
       return;
     }
+    // 静态页面：设置页 + 宠物页。都是自包含的三件套（HTML/CSS/JS 分开），不写内联脚本与样式。
     const assets: Record<string, readonly [string, string]> = {
       '/standalone-ai/': [settingsPage, 'text/html'],
       '/standalone-ai/settings.js': [settingsScript, 'text/javascript'],
       '/standalone-ai/settings.css': [settingsStyle, 'text/css'],
+      '/pet/': [petPage, 'text/html'],
+      '/pet/pet.js': [petPageJs, 'text/javascript'],
+      '/pet/pet.css': [petPageCss, 'text/css'],
     };
     if (pathname === '/standalone-ai/icon.png') {
       if (method !== 'GET' && method !== 'HEAD') {

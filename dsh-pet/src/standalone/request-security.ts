@@ -64,6 +64,9 @@ function publicRead(req: IncomingMessage): boolean {
       '/standalone-ai/settings.css',
       '/standalone-ai/chat-panel.js',
       '/standalone-ai/icon.png',
+      '/pet/',
+      '/pet/pet.js',
+      '/pet/pet.css',
     ].includes(path) || routeRest !== undefined
   );
 }
