@@ -238,3 +238,29 @@ describe('规则 6：审计记录谁、做了什么、依据什么授权、结�
     assert.equal(entry.reason, 'APPROVAL_REJECTED');
   });
 });
+
+describe('审计落盘 —— 正文不入审计（硬规则 6）', () => {
+  test('写文件的正文只留字符数，密钥仍是 ***，路径保留', async () => {
+    const audit = createMemoryAuditSink();
+    const registry = new ToolRegistry();
+    registry.register({ ref: 'builtin:file.write', name: 'write', suggestedRisk: 0 });
+    const executor = createToolExecutor({
+      registry,
+      implementations: new Map([['builtin:file.write', { run: () => 'ok' }]]),
+      audit,
+    });
+    await executor.execute({
+      ref: 'builtin:file.write',
+      args: { path: 'note.txt', content: '这段正文不该被持久化到审计文件里', apiKey: 'sk-live-1' },
+      sessionId: 's',
+      runId: 'r',
+      callId: 'c',
+      inputOrigin: 'user-typed',
+      signal: new AbortController().signal,
+    });
+    const summary = audit.entries[0]?.argsSummary ?? '';
+    assert.match(summary, /note\.txt/, '路径保留，审计要能回溯');
+    assert.equal(summary.includes('不该被持久化'), false, '正文不能进审计');
+    assert.equal(summary.includes('sk-live-1'), false, '密钥不能进审计');
+  });
+});

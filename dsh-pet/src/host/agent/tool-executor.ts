@@ -171,8 +171,8 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
         runId: input.runId,
         action: 'tool',
         tool: input.ref,
-        // 只写摘要：密钥与长文本按 summarizeArgs 的规则脱敏/截断
-        argsSummary: summarizeArgs(input.args),
+        // 审计模式：正文一律不入审计（只留字符数），密钥仍是 ***
+        argsSummary: summarizeArgs(input.args, 'audit'),
         inputOrigin: input.inputOrigin,
         ...(approvalVerdict === undefined ? {} : { approval: approvalVerdict }),
         ok: result.ok,

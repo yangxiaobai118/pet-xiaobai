@@ -41,6 +41,27 @@ describe('summarizeArgs —— 参数摘要脱敏', () => {
     assert.equal(deep.includes('"c"'), false);
   });
 
+  test('审计模式：正文一律不入审计，只留字符数与「不入审计」标记', () => {
+    const summary = summarizeArgs(
+      { path: 'note.txt', content: '这是要写进文件的一段正文，不该被持久化到审计里' },
+      'audit',
+    );
+    assert.match(summary, /note\.txt/, '短路径保留：审计要能回溯是哪个文件');
+    assert.equal(summary.includes('不该被持久化'), false, '正文不能进审计');
+    assert.match(summary, /正文 \d+ 字符/);
+  });
+
+  test('审计模式：其余长串也折成字符数（长期日志不顺手存用户内容）', () => {
+    const summary = summarizeArgs({ query: 'q'.repeat(120) }, 'audit');
+    assert.equal(summary.includes('q'.repeat(120)), false);
+    assert.match(summary, /120 字符/);
+  });
+
+  test('审批模式仍然保留可读的正文（用户要看清自己批准了什么）', () => {
+    const summary = summarizeArgs({ path: 'note.txt', content: '短短一段' }, 'approval');
+    assert.match(summary, /短短一段/);
+  });
+
   test('不可序列化的参数不抛错', () => {
     const cyclic: Record<string, unknown> = {};
     cyclic.self = cyclic;

@@ -51,26 +51,54 @@ interface Pending {
 const SECRET_KEY = /(key|token|secret|password|authorization|cookie)/i;
 
 /**
+ * 带正文的键名：审计模式下一律折成「多少字符」，值本身不进审计。
+ *
+ * 与 {@link SECRET_KEY} 分开：它们是**必须给用户看**（否则谈不上知情同意），
+ * 但**不该被持久化**（审计要能长期保留、被他人查看）。
+ */
+const TEXT_BODY_KEY = /^(content|body|text|prompt|message|data|input)$/i;
+
+/** 审计模式下，超过这个长度的字符串一律折成字符数（路径之类短串仍保留，便于回溯）。 */
+const AUDIT_STRING_MAX = 40;
+
+/**
  * 把参数折成可上屏的摘要。
  *
- * 规则：敏感键的值替换成 `***`；超长文本截断；非 JSON 形状降级成类型名。
+ * 两种模式，因为两者要的东西不同：
+ * - `approval`（缺省）：给用户看，**必须能看清自己批准了什么**——正文截断到
+ *   {@link ARG_SUMMARY_MAX} 字符后保留，敏感键替换成 `***`；
+ * - `audit`：给日志看，**正文一律不入审计**——带正文的键折成字符数，其余超过
+ *   {@link AUDIT_STRING_MAX} 的串同样折成字符数；敏感键仍然 `***`。
+ *
  * **不递归太深**（只走两层）：参数可能很大，摘要本身不能成为新的内存问题。
  *
  * @param args - 原始参数。
- * @returns 摘要文本（永不包含完整密钥）。
+ * @param mode - 用途（缺省 `approval`）。
+ * @returns 摘要文本（永不包含完整密钥；审计模式下永不包含正文）。
  */
-export function summarizeArgs(args: unknown): string {
-  const redact = (value: unknown, depth: number): unknown => {
+export type SummarizeMode = 'approval' | 'audit';
+
+export function summarizeArgs(args: unknown, mode: SummarizeMode = 'approval'): string {
+  const redact = (value: unknown, depth: number, key?: string): unknown => {
     if (depth > 2) return '[…]';
+    if (mode === 'audit' && key !== undefined && TEXT_BODY_KEY.test(key)) {
+      return '***(正文 ' + String(typeof value === 'string' ? value.length : 0) + ' 字符，不入审计)';
+    }
     if (value === null || typeof value !== 'object') {
-      if (typeof value === 'string')
+      if (typeof value === 'string') {
+        // 审批：截断到可上屏的长度（用户要看清楚自己批准了什么）；审计：正文一律只留长度，
+        // 其余长串也折成字符数——审计文件的寿命比一次对话长得多，不该顺手存下用户内容。
+        if (mode === 'audit' && value.length > AUDIT_STRING_MAX) return '***(正文 ' + String(value.length) + ' 字符)';
         return value.length > ARG_SUMMARY_MAX ? value.slice(0, ARG_SUMMARY_MAX) + '…' : value;
+      }
       return value;
     }
-    if (Array.isArray(value)) return value.slice(0, 10).map((item) => redact(item, depth + 1));
+    if (Array.isArray(value)) {
+      return value.slice(0, 10).map((item) => redact(item, depth + 1, key));
+    }
     const out: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-      out[key] = SECRET_KEY.test(key) ? '***' : redact(item, depth + 1);
+    for (const [itemKey, item] of Object.entries(value as Record<string, unknown>)) {
+      out[itemKey] = SECRET_KEY.test(itemKey) ? '***' : redact(item, depth + 1, itemKey);
     }
     return out;
   };

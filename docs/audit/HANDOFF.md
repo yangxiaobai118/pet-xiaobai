@@ -216,6 +216,14 @@
     **仍未验证 / 未做**：面板的**视觉呈现**（本机无浏览器，只验到节点形状、文案与真实 HTTP 链路）；
     原生 `tool_calls`、MCP / 插件工具加载器、审计摘要不含正文的规则调整。DSH 宿主侧未在真机验证。
 
+22. **M4 第六片：审计摘要不再含正文（硬规则 6 的最后一块）**：`summarizeArgs` 分两种模式——
+    - `approval`（缺省，给用户看）：正文截断到 200 字后**保留**——用户得能看清自己批准了什么；
+    - `audit`（给日志看）：带正文的键（content/body/text/prompt/message/data/input）折成
+      `***(正文 N 字符，不入审计)`，其余超过 40 字符的串同样折成字符数；短路径保留（审计要能回溯），
+      敏感键仍是 `***`。
+    执行器改用审计模式；审批卡片仍用审批模式。用例 4 条：`approval-gate.test.ts`(3) +
+    `injection.test.ts` 的「正文不入审计」(1)。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -285,7 +293,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3586 条单测
+pnpm test                           # 3590 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```
