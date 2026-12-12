@@ -34,5 +34,7 @@ export const inputSchema = z.object({
   model: z.string().max(200),
   system: z.string().max(MAX_INPUT_CHARS).optional(),
   messages: z.array(messageSchema).min(1).max(64),
+  /** 原生工具定义（OpenAI tools[] 形状）：给了就按原生 tool_calls 协议跑。 */
+  tools: z.array(z.unknown()).min(1).max(64).optional(),
   signal: z.custom<AbortSignal>((value) => value instanceof AbortSignal).optional(),
 });

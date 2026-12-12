@@ -14,6 +14,7 @@ import { standaloneLlmMessages } from '../core/host-api/llm-messages.ts';
 import { DEFAULT_AGENT_BUDGETS, agentErrorCodeOf, isRetryableCode, retryDelayMs } from './agent/contracts.ts';
 import type { HostLlmMessages } from '../core/host-api/types.ts';
 import { type Origin, wrapUntrusted } from './agent/contracts.ts';
+import { foldToolCalls, toolCallDeltasOf, type FoldedToolCall, type ToolCallDelta } from './agent/native-tool-calls.ts';
 import { actionInstruction, extractChatAction } from './chat-action.ts';
 import type { PetImageRef } from './image-attachment.ts';
 import { PET_CALL_IDENTITY, PET_CHAT_PURPOSE, noTextReason } from './llm-call.ts';
@@ -26,7 +27,14 @@ import { historyStampOf } from './time-context.ts';
 
 /** 生成失败原因（与 shared/whisper.ts 的 WhisperState 失败分支同构）。 */
 export type ChatGenerateResult =
-  | { ok: true; text: string; image?: string; action?: string }
+  | {
+      ok: true;
+      text: string;
+      image?: string;
+      action?: string;
+      /** 原生 tool_calls 折叠后的调用（标记协议那条路为 undefined）。 */
+      toolCalls?: readonly import('./agent/native-tool-calls.ts').FoldedToolCall[];
+    }
   | {
       ok: false;
       reason: 'provider-missing' | 'generate-error';
@@ -406,7 +414,25 @@ interface GenerateOnce {
   readonly origin?: Origin;
   /** 工具清单正文（空 = 本轮不提供工具）。 */
   readonly tools?: string;
+  /**
+   * 原生工具定义（OpenAI `tools[]` 形状）；给了就走原生 `tool_calls` 协议，
+   * 与上面的提示词清单二选一（原生优先级更高，模型会直接回结构化调用）。
+   */
+  readonly toolsNative?: readonly unknown[];
   readonly llmMessages: HostLlmMessages;
+}
+
+/**
+ * 把攒下来的 tool_calls 增量折成完整调用，并挂到成功结果上。
+ *
+ * 只有真的解析出调用时才加字段：没调用的那轮结果形状与之前逐字一致（回归测试钉的就是这条）。
+ */
+function withToolCalls<T extends { ok: true; text: string }>(
+  result: T,
+  deltas?: readonly ToolCallDelta[],
+): T & { toolCalls?: readonly FoldedToolCall[] } {
+  const folded = deltas === undefined ? [] : foldToolCalls(deltas);
+  return folded.length === 0 ? result : { ...result, toolCalls: folded };
 }
 
 /** 用一个确定的 provider/model 跑一次对话生成（失败原样返回结构化原因，不吞）。 */
@@ -422,6 +448,7 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
     images,
     origin,
     tools,
+    toolsNative,
     llmMessages,
     onFirstToken,
     onDelta,
@@ -489,6 +516,8 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
       }),
     ],
     system,
+    // 原生工具定义：有就交给服务商按 tool_calls 协议走（独立模式的传输层已支持）
+    ...(toolsNative === undefined || toolsNative.length === 0 ? {} : { tools: toolsNative }),
     // 不显式限 maxTokens：与碎碎念同因——推理模型把思考计入预算，显式小上限会截断正文；
     // 不传由 dsh-llm 按适配器 defaultMaxTokens 兜底，对话短回复输出仍短。
     temperature: 1,
@@ -498,8 +527,11 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
   };
 
   const assembler = llmMessages.createAssembler();
+  // 原生 tool_calls 增量（分片）先攒着，流结束再折叠
+  const toolCallDeltas: import('./agent/native-tool-calls.ts').ToolCallDelta[] = [];
   try {
     for await (const chunk of llm.stream(options)) {
+      for (const delta of toolCallDeltasOf(chunk)) toolCallDeltas.push(delta);
       assembler.push(chunk);
       const delta = textOfChunk(chunk);
       if (delta !== '') {
@@ -536,16 +568,19 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
     const code = classifyFinish(assembler.finish);
     return { ok: false, reason: 'generate-error', message: noTextReason(assembler.finish), code };
   }
-  if (!wantImage && !wantAction) return { ok: true, text };
+  if (!wantImage && !wantAction) return withToolCalls({ ok: true, text }, toolCallDeltas);
   // 先剥动作再剥配图：两种标记互不依赖，顺序不影响结果；动作的无效名称也会被剥（见 extractChatAction）。
   const acted: { text: string; action?: string } = wantAction ? extractChatAction(text, actions) : { text };
   const picked: { text: string; image?: string } = wantImage
     ? extractChatImage(acted.text, pool)
     : { text: acted.text };
-  return {
-    ok: true,
-    text: picked.text,
-    ...(picked.image ? { image: picked.image } : {}),
-    ...(acted.action ? { action: acted.action } : {}),
-  };
+  return withToolCalls(
+    {
+      ok: true,
+      text: picked.text,
+      ...(picked.image ? { image: picked.image } : {}),
+      ...(acted.action ? { action: acted.action } : {}),
+    },
+    toolCallDeltas,
+  );
 }

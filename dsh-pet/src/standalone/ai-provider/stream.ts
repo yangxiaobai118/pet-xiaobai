@@ -70,6 +70,11 @@ export function createTextStream(
         // 事件数也要有上限，防止对端用大量空块拖住进程。
         if (++events > MAX_EVENTS) throw new Error('Standalone AI response exceeds limits.');
         if (part.value.refusal) throw new Error('Standalone AI could not answer this request.');
+        // 原生工具调用增量：上层（generateChat）自己折叠；这里不参与「有无正文」的判定
+        if (part.value.toolCalls !== undefined) {
+          yield { type: 'tool-call-delta', toolCalls: part.value.toolCalls } as never;
+          continue;
+        }
         const text = part.value.text;
         if (!text) continue;
         emitted += text.length;

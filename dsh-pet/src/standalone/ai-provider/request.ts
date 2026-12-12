@@ -85,7 +85,10 @@ export async function parseRequest(
   ) {
     throw new Error('Standalone AI input is empty or exceeds limits.');
   }
-  return { request: { system, messages }, signal: data.signal };
+  return {
+    request: { system, messages, ...(data.tools === undefined ? {} : { tools: data.tools }) },
+    signal: data.signal,
+  };
 }
 
 /** 让等待中的读取也能响应取消。 */

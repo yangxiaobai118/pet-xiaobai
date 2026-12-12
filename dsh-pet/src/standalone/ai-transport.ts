@@ -28,9 +28,11 @@ export interface AiTextMessage {
 export interface AiRequest {
   system: string;
   messages: AiTextMessage[];
+  /** 原生工具定义（OpenAI tools[] 形状）；缺省 = 走提示词标记协议。 */
+  tools?: readonly unknown[];
 }
-/** 传输事件：只有文本增量与拒绝标记。 */
-export type AiTransportEvent = { text?: string; refusal?: boolean };
+/** 传输事件：正文增量、拒绝标记，以及原生 tool_calls 的增量块。 */
+export type AiTransportEvent = { text?: string; refusal?: boolean; toolCalls?: unknown };
 /** SDK 的静默 logger，避免把请求细节写进日志。 */
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 
@@ -141,13 +143,25 @@ export async function* sdkTextStream(
       })),
     ] as OpenAI.Chat.Completions.ChatCompletionMessageParam[];
     const stream = await client.chat.completions.create(
-      { model: settings.model, messages, stream: true, max_tokens: settings.maxTokens, n: 1 },
+      {
+        model: settings.model,
+        messages,
+        stream: true,
+        max_tokens: settings.maxTokens,
+        n: 1,
+        // 有原生工具定义就按 tool_calls 协议跑；没有就仍是提示词标记那条路
+        ...(request.tools === undefined || request.tools.length === 0
+          ? {}
+          : { tools: request.tools as never, tool_choice: 'auto' as const }),
+      },
       { signal },
     );
     for await (const event of stream) {
       const delta = event.choices.find((choice) => choice.index === 0)?.delta;
       if (delta?.refusal) yield { refusal: true };
       if (delta?.content) yield { text: delta.content };
+      // 原生工具调用是分片到达的：原样把这一块的 tool_calls 交出去，折叠由上层做
+      if (Array.isArray(delta?.tool_calls) && delta.tool_calls.length > 0) yield { toolCalls: delta.tool_calls };
     }
     return;
   }
