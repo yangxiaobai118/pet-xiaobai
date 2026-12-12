@@ -26,7 +26,7 @@ import { createMemoryOrphans } from './memory-orphans.ts';
 import { configuredModel } from '../model-selection.ts';
 import { SLEEP_TALK_INSTRUCTION } from '../whisper.ts';
 import type { ModelFailureCode } from '../llm-failure.ts';
-import { agentErrorCodeOf } from '../agent/contracts.ts';
+import { type Origin, agentErrorCodeOf } from '../agent/contracts.ts';
 import { pickVoiceSurface, type VoiceTarget } from '../surface.ts';
 import type { HostSetup } from './setup.ts';
 import type { HostContext } from './context.ts';
@@ -516,6 +516,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     petId: string,
     text: string,
     image?: PetImageRef,
+    origin?: Origin,
   ): Promise<
     | { ok: true; text: string; image?: string }
     | {
@@ -585,6 +586,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
       actions,
       preferred: configuredModel(found.conf, 'chatModel'),
       image,
+      ...(origin === undefined ? {} : { origin }),
     });
     if (!generated.ok) return generated;
     const now = Date.now();

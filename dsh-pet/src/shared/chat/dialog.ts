@@ -10,6 +10,7 @@ import { createChatDom } from './dom.ts';
 import { createCompositionWatch, decideEnter } from './enter.ts';
 import type { EncodedImage } from './encode.ts';
 import { chatDialogBounds, chatDialogPosition, type ChatAnchor, type ChatClampRect } from './layout.ts';
+import { createPasteTracker, isTextPaste } from './paste.ts';
 import { sendChat, type ChatAttachment } from './send.ts';
 import { injectChatCss } from './styles.ts';
 
@@ -73,6 +74,12 @@ function bindDismiss(root: HTMLElement, isClosed: () => boolean, onDismiss: () =
 /** 回车发送：成功后回调、失败把原因写进 err 行，不伪造回复。 */
 function bindSend(binding: SendBinding): void {
   let sending = false;
+  // 来源标注（硬规则 1）：粘贴进来的一律按不可信上报，宿主那边会把它包成数据块。
+  // 跟踪器挂在这次绑定上：弹窗一关就随监听一起没了，不会把上一轮的粘贴记到下一轮。
+  const paste = createPasteTracker();
+  binding.input.addEventListener('paste', (e: ClipboardEvent) => {
+    if (isTextPaste(e)) paste.markPaste();
+  });
   const doSend = (): void => {
     if (binding.isClosed() || sending) return;
     if (binding.isEncoding()) {
@@ -84,7 +91,7 @@ function bindSend(binding: SendBinding): void {
     binding.err.style.display = 'none';
     sending = true;
     binding.input.disabled = true;
-    sendChat(binding.url, text, binding.attachment())
+    sendChat(binding.url, text, binding.attachment(), paste.takeOrigin())
       .then((state) => {
         if (state.ok) binding.onOk();
         else {

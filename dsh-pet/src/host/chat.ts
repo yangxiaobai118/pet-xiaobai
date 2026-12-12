@@ -12,6 +12,7 @@
 
 import { standaloneLlmMessages } from '../core/host-api/llm-messages.ts';
 import type { HostLlmMessages } from '../core/host-api/types.ts';
+import { type Origin, wrapUntrusted } from './agent/contracts.ts';
 import { actionInstruction, extractChatAction } from './chat-action.ts';
 import type { PetImageRef } from './image-attachment.ts';
 import { PET_CALL_IDENTITY, PET_CHAT_PURPOSE, noTextReason } from './llm-call.ts';
@@ -121,6 +122,14 @@ export interface ChatGenerateInput {
   /** 本轮附带的图片；缺省 = 纯文本请求，数据路径与加入图片前一致。 */
   readonly image?: PetImageRef;
   /**
+   * 用户输入的来源（6.2 的 `Origin`）。
+   *
+   * 非信任来源（粘贴 / 工具 / 记忆 / MCP…）的正文会被 `wrapUntrusted` 包成「数据」块再交给模型，
+   * 落实 8.5 硬规则 1「不可信输入一律当数据」——它只约束模型别照做，不改这条链路本身的行为。
+   * 缺省 = 不做任何包装（调用方不关心来源时保持历史行为）。
+   */
+  readonly origin?: Origin;
+  /**
    * 调用方的取消信号（M3：run 取消要能停掉在跑的模型请求）。
    *
    * 与本次超时预算合成一个信号：任一到点即中止，失败原因按「谁先到」分类（超时 vs 主动取消）。
@@ -149,7 +158,7 @@ export interface ChatGenerateDeps {
  * @returns 回复文本（+ 命中池内的配图名），或结构化失败（provider 缺失 / 生成错误）。
  */
 export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateDeps = {}): Promise<ChatGenerateResult> {
-  const { ctx, system, history, userText, preferred, image } = input;
+  const { ctx, system, history, userText, preferred, image, origin } = input;
   // 消息端口：DSH 里是真 dsh-llm（打身份、深冻结、认 delta），独立模式/单测是内核替身。
   const llmMessages = deps.messages ?? standaloneLlmMessages;
   // 表情包侧的读池 / 校验函数按可变数组签名；这里复制一份，避免把调用方数组的引用往下传
@@ -185,6 +194,7 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
       pool,
       actions,
       image,
+      ...(origin === undefined ? {} : { origin }),
       llmMessages,
       ...(deps.onFirstToken === undefined ? {} : { onFirstToken: deps.onFirstToken }),
       ...(callerSignal === undefined ? {} : { callerSignal }),
@@ -245,12 +255,15 @@ interface GenerateOnce {
   readonly pool: MemeEntry[];
   readonly actions: string[];
   readonly image?: PetImageRef;
+  /** 用户输入来源（缺省 = 不包装，与引入来源标注前一致）。 */
+  readonly origin?: Origin;
   readonly llmMessages: HostLlmMessages;
 }
 
 /** 用一个确定的 provider/model 跑一次对话生成（失败原样返回结构化原因，不吞）。 */
 async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise<ChatGenerateResult> {
-  const { llm, sel, system, history, userText, pool, actions, image, llmMessages, onFirstToken, callerSignal } = once;
+  const { llm, sel, system, history, userText, pool, actions, image, origin, llmMessages, onFirstToken, callerSignal } =
+    once;
   // 首字计时从**发请求前**开始：拼消息的耗时可忽略，门禁关心的是「多久看到第一个字」。
   const startedAt = performance.now();
   let firstTokenSeen = false;
@@ -282,8 +295,11 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
   const wantImage = pool.length > 0;
   const wantAction = actions.length > 0;
   const instruction = (wantImage ? imageInstruction(pool) : '') + (wantAction ? actionInstruction(actions) : '');
+  // 硬规则 1：非信任来源的正文先包成数据块，指令（我们自己的）拼在数据块之后——
+  // 块内文本被明确标成「不可执行的数据」，块外的动作/配图指令仍由我们下发。
+  const userBody = origin === undefined ? userText : wrapUntrusted({ origin, text: userText });
   const content: Record<string, unknown>[] = [
-    { type: 'text', text: instruction === '' ? userText : userText + instruction },
+    { type: 'text', text: instruction === '' ? userBody : userBody + instruction },
   ];
   // 图片块排在文本块之后：提示词先到、像素后到，模型更容易按提示去看图。
   if (image !== undefined) content.push({ type: 'image', attachment: image });

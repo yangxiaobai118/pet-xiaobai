@@ -7,6 +7,7 @@
  */
 import { speakText } from '../../shared/voice.ts';
 import { createCompositionWatch, decideEnter } from '../../shared/chat/enter.ts';
+import { createPasteTracker } from '../../shared/chat/paste.ts';
 import type { CompositionWatch } from '../../shared/chat/enter.ts';
 import {
   fetchHistory,
@@ -67,6 +68,8 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
     const ime = (imeRef.current ??= createCompositionWatch());
     /** 已贴到底的那条消息（`ts`）：只有它变化时才自动滚到底。 */
     const newestTs = useRef(0);
+    /** 本轮是不是粘进来的（硬规则 1 的来源判据）：只在发送时取用，不参与渲染。 */
+    const pasteRef = useRef(createPasteTracker());
 
     const patch = (next: Partial<PanelData>): void => setData((prev) => ({ ...prev, ...next }));
     const fail = (error: unknown): void => patch({ error: error instanceof Error ? error.message : String(error) });
@@ -83,7 +86,7 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
 
     useChatEffects({ data, patch, fail, reload, listRef, draftRef, newestTs });
 
-    const ports = { read: () => data, patch, fail, reload };
+    const ports = { read: () => data, patch, fail, reload, takeOrigin: () => pasteRef.current.takeOrigin() };
     const history = createHistoryActions(ports);
     const shell = createShellActions({ ports, history, listRef, pageRounds: PAGE_ROUNDS });
     const sendActions = createSendActions(ports);
@@ -144,6 +147,7 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
           selected: data.selected.includes(ts) ? data.selected.filter((one) => one !== ts) : [...data.selected, ts],
         }),
       setDraft: (draft: string) => patch({ draft }),
+      markPaste: () => pasteRef.current.markPaste(),
       onDraftKeyDown: (event: DraftKeyEvent) => {
         // React 合成事件不带 isComposing，只挂在 nativeEvent 上；原生事件直接有
         const isComposing = event.isComposing === true || event.nativeEvent?.isComposing === true;

@@ -8,6 +8,7 @@
 import { CHAT_MESSAGE_LIMIT } from '../../shared/chat/length.ts';
 import { readAllConfig, sliceMemoryRounds } from '../config.ts';
 import { parseImageAttachment, type PetImageRef, type PetImageSink } from '../image-attachment.ts';
+import { parseOrigin } from './origin.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 import type { RouteResult } from '../http.ts';
 import { failResult, invalidJson, methodNotAllowed, okResult } from './result.ts';
@@ -128,9 +129,13 @@ async function postChat(deps: PetRouteDeps, petId: string, body: string | undefi
   if (!text) return failResult('bad-request', '消息为空');
   if (text.length > CHAT_MESSAGE_LIMIT) return failResult('bad-request', `消息过长（限 ${CHAT_MESSAGE_LIMIT} 字）`);
   // 图片缺省时直接返回空结论，下面的调用与加入图片前逐字一致（回归测试钉的就是这条）
+  // 来源缺省按键盘输入（历史行为）；非法值明确 400，不静默当信任输入——
+  // 这条判断决定模型把这段文字当指令还是当数据，猜错就是把不可信内容放进指令位。
+  const origin = parseOrigin(parsed.origin);
+  if (origin === undefined) return failResult('bad-request', 'origin 非法');
   const admitted = await admitImage(deps, parsed.attachment);
   if (!admitted.ok) return admitted.res;
-  return okResult(await deps.chatWithPet(petId, text, admitted.ref));
+  return okResult(await deps.chatWithPet(petId, text, admitted.ref, origin));
 }
 
 /**

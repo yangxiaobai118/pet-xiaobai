@@ -262,7 +262,11 @@ export function composerNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'],
         onChange: (event: { target: { value: string } }) => state.setDraft(event.target.value),
         onPaste: (event: { clipboardData: DataTransfer | null; preventDefault: () => void }) => {
           const file = event.clipboardData?.files?.[0];
-          if (file === undefined) return; // 纯文本粘贴照旧
+          if (file === undefined) {
+            // 纯文本粘贴照旧进输入框，但要记下来：这一段会被宿主当数据处理（硬规则 1）
+            state.markPaste();
+            return;
+          }
           event.preventDefault();
           state.pickFile(file);
         },

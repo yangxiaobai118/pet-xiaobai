@@ -63,7 +63,7 @@ POST /pet-xiaobai/chat?pet=run-probe&surface=web   {"text":"第三次"}
 | `/chat` 的 ChatEvent 事件流 | 生成侧目前只回整段文本；`runTurn` 事件流已就绪但未接 HTTP | M4（需 provider 级增量流 + HTTP 流式响应） |
 | 聊天面板接流、审批卡片 UI | 未做 | M4 |
 | 审批队列在真机上为空 | 端点已就绪，但**产生审批的调用方（工具循环）尚未接入** | M4 |
-| `origin` 从聊天入口贯通到模型上下文 | 目前只贯通在工具执行层 | M4 |
+| `origin` 从聊天入口贯通到模型上下文 | ~~目前只贯通在工具执行层~~ → **已补**（M4 首片）：`POST /chat` 收 `origin` 并一路传到 `generateChat`，非信任来源经 `wrapUntrusted` 包成数据块（`src/host/chat-origin.test.ts` 6 条 + `src/host/routes/chat-origin.test.ts` 4 条 + `chat-memory.test.ts` 贯通 1 条） | 已完成 |
 | 审计落盘接线 | `audit.ts` 与执行器已接；宿主主流程尚未创建文件 sink | M4 |
 
 ## 五、复现方式
@@ -90,3 +90,7 @@ M3 的**内核与安全验收已完成**：取消 1s 内生效（含端到端实
 HTTP 面（run 状态/取消 + 审批队列）已就绪，但事件流、UI 与 origin 入口贯通属 M4。
 
 因此：**M3 判定为「内核通过、接线未完成」**，不宣称整个 M3 里程碑完成。
+
+> 后续（M4 首片）：`origin` 入口贯通已补齐（见第四节表格），硬规则 1 现在是**端到端**可验的——
+> 从 `POST /chat` 的请求体到模型上下文的真实文本。其余四项（事件流 / UI / 审批调用方 / 审计落盘）
+> 仍未接线，判定不变。

@@ -32,6 +32,50 @@ function captureFetch(response: unknown): { bodies: string[]; restore: () => voi
   };
 }
 
+describe('sendChat 请求体 —— 来源（origin，硬规则 1 的入口）', () => {
+  test('粘贴来的话如实上报 origin', async () => {
+    const captured = captureFetch({ ok: true });
+    try {
+      await sendChat('http://127.0.0.1/pet-xiaobai/chat', '从网页复制的文字', undefined, 'user-pasted');
+      assert.deepEqual(JSON.parse(captured.bodies[0] ?? '{}'), {
+        text: '从网页复制的文字',
+        origin: 'user-pasted',
+      });
+    } finally {
+      captured.restore();
+    }
+  });
+
+  test('键盘输入不带 origin：请求体与加字段前逐字一致', async () => {
+    const captured = captureFetch({ ok: true });
+    try {
+      await sendChat('http://127.0.0.1/pet-xiaobai/chat', '在吗', undefined, 'user-typed');
+      assert.deepEqual(JSON.parse(captured.bodies[0] ?? '{}'), { text: '在吗' });
+    } finally {
+      captured.restore();
+    }
+  });
+
+  test('带图 + 粘贴：两个字段同时出现', async () => {
+    const captured = captureFetch({ ok: true });
+    try {
+      await sendChat(
+        'http://127.0.0.1/pet-xiaobai/chat',
+        '看图',
+        { mediaType: 'image/png', data: 'AAAA' },
+        'user-pasted',
+      );
+      assert.deepEqual(JSON.parse(captured.bodies[0] ?? '{}'), {
+        text: '看图',
+        attachment: { mediaType: 'image/png', data: 'AAAA' },
+        origin: 'user-pasted',
+      });
+    } finally {
+      captured.restore();
+    }
+  });
+});
+
 describe('sendChat 请求体', () => {
   test('不带图：只有 text，与加入图片前逐字一致', async () => {
     const captured = captureFetch({ ok: true });

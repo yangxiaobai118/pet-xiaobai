@@ -4,6 +4,14 @@
  * @module pet-xiaobai/src/shared/chat/send
  */
 
+/**
+ * 本轮文本的来源（与宿主 6.2 的 `Origin` 同值域）。
+ *
+ * 定义在发送侧而不是直接引宿主的契约类型：这是客户端与宿主之间的**线上字段**，
+ * 两端各自声明、由接口测试对齐，比跨层引类型更能保住「字段本身不能悄悄消失」。
+ */
+export type ChatOrigin = 'user-typed' | 'user-pasted' | 'attachment' | 'tool' | 'memory' | 'plugin';
+
 /** 随消息发送的一张图片：`data` 是规范 base64（不带 data: 前缀）。 */
 export interface ChatAttachment {
   readonly mediaType: string;
@@ -25,14 +33,28 @@ const SEND_TIMEOUT_MS = 60_000;
  * @param baseUrl - 已含 `?pet=&surface=` 的完整对话地址。
  * @param text - 用户输入正文（宿主会 trim 并校验 2000 字上限）。
  * @param attachment - 可选的一张图片；不传时请求体只有 `text`，与旧版逐字一致。
+ * @param origin - 可选的本轮来源；`user-typed`（缺省语义）不进请求体，保持旧版请求逐字一致。
+ *   非键盘来源由宿主包成数据块再进模型上下文（硬规则 1），这里只负责如实上报。
  * @returns 成功，或归一化后的失败原因与文案。
  * @throws 响应不是 JSON 对象时。
  */
-export async function sendChat(baseUrl: string, text: string, attachment?: ChatAttachment): Promise<ChatSendState> {
+export async function sendChat(
+  baseUrl: string,
+  text: string,
+  attachment?: ChatAttachment,
+  origin?: ChatOrigin,
+): Promise<ChatSendState> {
+  // 只在有非缺省来源时才加字段：不粘贴的那条路与加字段前逐字一致（回归测试钉的是这条）
+  const withOrigin = origin !== undefined && origin !== 'user-typed';
+  const body = {
+    text,
+    ...(attachment ? { attachment } : {}),
+    ...(withOrigin ? { origin } : {}),
+  };
   const res = await fetch(baseUrl, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(attachment ? { text, attachment } : { text }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   });
   const raw: unknown = await res.json().catch(() => null);

@@ -12,7 +12,6 @@
  * 协议口径与全仓一致：方法错给真实状态码，业务失败 200 + 失败实体。
  * @module pet-xiaobai/src/host/routes/agent
  */
-import { isOrigin } from '../agent/contracts.ts';
 import { type RouteResult } from '../http.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 import { failResult, methodNotAllowed, okResult } from './result.ts';
@@ -75,18 +74,5 @@ export async function handleAgentRoutes(deps: PetRouteDeps, input: RouteInput): 
   return undefined;
 }
 
-/**
- * 校验一个上报的来源（`POST /chat` 之类入口用）。
- *
- * @param value - 请求体里的 `origin`。
- * @returns 合法来源；缺省时按键盘输入处理（与历史行为一致），非法值返回 undefined。
- */
-export function parseOrigin(value: unknown): ReturnType<typeof normalizeOrigin> {
-  return normalizeOrigin(value);
-}
-
-/** 合法来源原样返回；缺省给 `user-typed`；非法返回 undefined（调用方回 bad-request）。 */
-function normalizeOrigin(value: unknown): import('../agent/contracts.ts').Origin | undefined {
-  if (value === undefined) return 'user-typed';
-  return isOrigin(value) ? value : undefined;
-}
+/** 来源校验与 `/chat` 共用一份（见 ./origin.ts）：这里重导出，方便本模块的测试就近引用。 */
+export { parseOrigin } from './origin.ts';

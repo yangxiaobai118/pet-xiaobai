@@ -13,6 +13,7 @@ import type { ConfigPaths } from '../config.ts';
 import type { EnvironmentFacts } from '../environment.ts';
 import type { FpsStore } from '../fps.ts';
 import type { LlmLatencyStore } from '../llm-latency.ts';
+import type { Origin } from '../agent/contracts.ts';
 import type { createApprovalGate } from '../agent/approval-gate.ts';
 import type { RunStore } from '../agent/run-store.ts';
 import type { RouteResult } from '../http.ts';
@@ -171,7 +172,8 @@ export interface PetRouteDeps {
   /** 单次对话保留的轮数。 */
   readonly memoryRounds: (conf: Record<string, unknown>) => number;
   /** 与本机宠物对话；image 缺省 = 纯文本，数据路径与加入图片前一致。 */
-  readonly chatWithPet: (petId: string, text: string, image?: PetImageRef) => Promise<GeneratedReply>;
+  /** `origin` 缺省 = 不做不可信包装（历史行为）；非信任来源会被包成数据块再进模型上下文。 */
+  readonly chatWithPet: (petId: string, text: string, image?: PetImageRef, origin?: Origin) => Promise<GeneratedReply>;
   /** 删除该宠物的对话记忆：ts 缺省 = 清空全部，否则只删命中的轮（成对）。 */
   readonly deleteHistory: (
     petId: string,

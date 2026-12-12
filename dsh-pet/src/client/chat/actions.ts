@@ -6,6 +6,7 @@
  * @module pet-xiaobai/src/client/chat/actions
  */
 import { encodeImageFile } from '../../shared/chat/encode.ts';
+import type { ChatOrigin } from '../../shared/chat/send.ts';
 import {
   clearHistory,
   clearOrphans as clearOrphansApi,
@@ -27,6 +28,8 @@ export interface ActionPorts {
   readonly fail: (error: unknown) => void;
   /** 重新拉取某只宠物的历史。 */
   readonly reload: (petId: string) => Promise<void>;
+  /** 取走本轮来源（粘贴 / 键盘），发送时如实上报给宿主。 */
+  readonly takeOrigin: () => ChatOrigin;
 }
 
 /** 记忆动作：按轮删除与清空整只。 */
@@ -80,7 +83,7 @@ export function createSendActions(ports: ActionPorts): {
             data.attachment === undefined
               ? undefined
               : { mediaType: data.attachment.mediaType, data: data.attachment.base64 };
-          const result = await sendMessage(data.petId, text, attachment);
+          const result = await sendMessage(data.petId, text, attachment, ports.takeOrigin());
           if (!result.ok) {
             ports.fail(result.message);
             return;

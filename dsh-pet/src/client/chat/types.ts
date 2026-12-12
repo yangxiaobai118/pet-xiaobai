@@ -108,6 +108,8 @@ export interface ChatPanelState extends PanelData {
   /** 关闭图片放大。 */
   readonly closeImage: () => void;
   readonly setDraft: (text: string) => void;
+  /** 记一次「正文是粘进来的」：下一次发送会上报 `user-pasted`（硬规则 1 的来源判据）。 */
+  readonly markPaste: () => void;
   /** 输入框按键：真回车且输入法没在组合时发送，其余原样交给输入框。 */
   readonly onDraftKeyDown: (event: DraftKeyEvent) => void;
   /** 输入法开始组合（对应 textarea 的 compositionstart）。 */

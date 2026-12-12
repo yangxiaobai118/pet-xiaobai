@@ -19,6 +19,7 @@ import {
   personaText,
   playAction,
   roundsToRevealMemory,
+  sendMessage,
   toChatMessages,
 } from './api.ts';
 
@@ -332,5 +333,34 @@ describe('personaText —— 面板显示哪一份人设', () => {
   test('非字符串的脏值 → 按没写处理，不把对象显示给用户', () => {
     assert.equal(personaText({ text: '对象' }, '条目人设'), '条目人设');
     assert.equal(personaText(undefined, 42), '');
+  });
+});
+
+describe('sendMessage —— 来源上报（硬规则 1 的入口）', () => {
+  /** 用给定响应替身跑一次，回收请求体与返回值。 */
+  async function withFetch<T>(body: unknown, run: () => Promise<T>): Promise<{ bodies: string[]; value: T }> {
+    const bodies: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(String(init?.body ?? ''));
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+    try {
+      return { bodies, value: await run() };
+    } finally {
+      globalThis.fetch = original;
+    }
+  }
+
+  test('粘贴来的话 → 请求体带 origin:user-pasted', async () => {
+    const { bodies } = await withFetch({ ok: true }, () =>
+      sendMessage('main', '复制的一段话', undefined, 'user-pasted'),
+    );
+    assert.deepEqual(JSON.parse(bodies[0] ?? '{}'), { text: '复制的一段话', origin: 'user-pasted' });
+  });
+
+  test('键盘输入 → 请求体不带 origin（与加字段前逐字一致）', async () => {
+    const { bodies } = await withFetch({ ok: true }, () => sendMessage('main', '在吗', undefined, 'user-typed'));
+    assert.deepEqual(JSON.parse(bodies[0] ?? '{}'), { text: '在吗' });
   });
 });

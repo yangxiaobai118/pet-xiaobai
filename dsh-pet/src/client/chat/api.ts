@@ -5,7 +5,7 @@
  * 由调用方决定怎么展示——不把异常静默兜底成空列表。
  * @module pet-xiaobai/src/client/chat/api
  */
-import { sendChat, type ChatAttachment } from '../../shared/chat/send.ts';
+import { sendChat, type ChatAttachment, type ChatOrigin } from '../../shared/chat/send.ts';
 import { flattenConfigPets } from '../../shared/config.ts';
 import { ROUTE_PATH } from '../../shared/constants.ts';
 import { postAction } from '../../shared/state.ts';
@@ -252,6 +252,7 @@ export async function fetchHistory(petId: string): Promise<ChatMessageView[]> {
  * @param petId - 宠物 id。
  * @param text - 用户输入（宿主 trim 并校验 2000 字上限）。
  * @param attachment - 可选的一张图（已压缩的规范 base64）。
+ * @param origin - 可选的本轮来源（粘贴 / 键盘）；缺省由发送层补 `user-typed` 语义。
  * @returns 成功回执，或可直接展示的失败文案。
  * @throws 网络中断或响应不是 JSON 时。
  */
@@ -259,10 +260,11 @@ export async function sendMessage(
   petId: string,
   text: string,
   attachment?: ChatAttachment,
+  origin?: ChatOrigin,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   // surface=any：对话窗口不看渲染结果，隐藏（display: none）的宠物也应当能对话
   const url = ROUTE_PATH + '/chat?pet=' + encodeURIComponent(petId) + '&surface=any';
-  const result = await sendChat(url, text, attachment);
+  const result = await sendChat(url, text, attachment, origin);
   return result.ok ? { ok: true } : { ok: false, message: result.message ?? result.reason };
 }
 
