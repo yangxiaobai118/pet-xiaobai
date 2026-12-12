@@ -517,7 +517,8 @@ export function createChatMemory(deps: ChatMemoryInput) {
       // 中间轮的增量攒着，确认这轮是最后一轮再递（见上面注释）
       const buffered: string[] = [];
       const result = await generateChat(
-        { ...input, history, userText, signal: run.signal },
+        // 工具清单每轮都注入：模型是「无状态」地看这一轮上下文的，少一轮就少一次知道有哪些工具
+        { ...input, history, userText, ...(tools === undefined ? {} : { tools: tools.catalog }), signal: run.signal },
         {
           messages,
           onFirstToken: onFirstToken('chat'),

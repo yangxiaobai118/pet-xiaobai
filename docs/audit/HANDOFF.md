@@ -224,6 +224,15 @@
     执行器改用审计模式；审批卡片仍用审批模式。用例 4 条：`approval-gate.test.ts`(3) +
     `injection.test.ts` 的「正文不入审计」(1)。
 
+23. **M4 第七片：工具清单注入提示词（让模型知道有工具可用）**：此前 `PetToolRuntime.catalog`
+    造出来了却**没有任何一处注入提示词**——工具循环只对「自己就知道要写 `[工具:…]` 的模型」有效，
+    生产里模型根本不知道有工具。现在 `ChatGenerateInput.tools` 带清单，`generateChat` 把它拼进
+    user 正文的指令段（与我们自己的配图/动作指令同一处，且在数据块**之外**），写清三条协议：
+    独占一行、参数是 JSON 对象、一次只写一个、不需要就别写。`chat-memory` 每轮都注入
+    （模型是「无状态」地看这一轮上下文，少一轮就少一次知道有哪些工具）。
+    **端到端实测**：假模型收到的 user 正文里含 `builtin:file.read/write` 清单与
+    「独占一行 … JSON 对象」的协议说明（tail 截图为证）。用例 3 条：`chat-tools-prompt.test.ts`。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -293,7 +302,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3590 条单测
+pnpm test                           # 3593 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

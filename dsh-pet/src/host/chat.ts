@@ -125,6 +125,26 @@ function historyMarkersOf(message: ChatMemoryMessage): string {
 
 /** 配图指令：附在 user 正文之后（紧邻回答位置，模型更容易遵守）。
  *  交给模型选而不是随机抽：对话有真实上下文（用户输入 + 历史），按语境挑才贴合。 */
+/**
+ * 工具清单与调用协议的说明（拼在 user 正文末尾，和我们下发的其它指令同一处）。
+ *
+ * 三条约束写进提示词里，而不是留给模型猜：
+ * 1. 一次只写一个调用（执行器顺序执行，多写会打乱因果）；
+ * 2. 独占一行、参数是 JSON 对象（解析器只认这个形状，写在句子中间不会被采纳）；
+ * 3. 不需要工具时**完全不要写**这个标记——模型容易「为了用而用」。
+ *
+ * @param catalog - 工具清单正文（每行一个工具）。
+ * @returns 追加进 user 正文的说明段。
+ */
+function toolInstruction(catalog: string): string {
+  return (
+    '\n\n[工具] 你可以先查/记东西再回答。可用工具：\n' +
+    catalog +
+    '\n需要用时，在回复最后**独占一行**写 [工具:引用 {"参数":…}]（参数是 JSON 对象；一次只写一个）；' +
+    '执行结果会作为资料发回给你，再据此继续回答。不需要就不要写这个标记。'
+  );
+}
+
 function imageInstruction(pool: MemeEntry[]): string {
   return (
     '\n\n[配图] 回复结尾可选附一张表情包给用户看，从下列清单里挑最贴合当前语境的：\n' +
@@ -153,6 +173,13 @@ export interface ChatGenerateInput {
   readonly preferred?: ModelRef;
   /** 本轮附带的图片；缺省 = 纯文本请求，数据路径与加入图片前一致。 */
   readonly image?: PetImageRef;
+  /**
+   * 可用工具清单（`PetToolRuntime.catalog` 的正文）；缺省 / 空 = 本轮不提供任何工具。
+   *
+   * 注入的是**标记协议**的说明（`[工具:引用 {"参数":…}]`），不是原生 `tool_calls`：
+   * 本仓库的传输层还没有解析 tool-call 增量，模型只能靠提示词知道有哪些工具。
+   */
+  readonly tools?: string;
   /**
    * 用户输入的来源（6.2 的 `Origin`）。
    *
@@ -273,6 +300,7 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
       actions,
       image,
       ...(origin === undefined ? {} : { origin }),
+      ...(input.tools === undefined ? {} : { tools: input.tools }),
       llmMessages,
       ...(deps.onFirstToken === undefined ? {} : { onFirstToken: deps.onFirstToken }),
       ...(deps.onDelta === undefined ? {} : { onDelta: deps.onDelta }),
@@ -305,6 +333,7 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
         actions,
         image,
         ...(origin === undefined ? {} : { origin }),
+        ...(input.tools === undefined ? {} : { tools: input.tools }),
         llmMessages,
         ...(deps.onFirstToken === undefined ? {} : { onFirstToken: deps.onFirstToken }),
         ...(deps.onDelta === undefined ? {} : { onDelta: deps.onDelta }),
@@ -367,6 +396,8 @@ interface GenerateOnce {
   readonly image?: PetImageRef;
   /** 用户输入来源（缺省 = 不包装，与引入来源标注前一致）。 */
   readonly origin?: Origin;
+  /** 工具清单正文（空 = 本轮不提供工具）。 */
+  readonly tools?: string;
   readonly llmMessages: HostLlmMessages;
 }
 
@@ -382,6 +413,7 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
     actions,
     image,
     origin,
+    tools,
     llmMessages,
     onFirstToken,
     onDelta,
@@ -417,7 +449,12 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
   // 顺序固定「配图在前、动作在后」：配图是既有行为，新增的动作排在它后面，不改既有提示词的位置。
   const wantImage = pool.length > 0;
   const wantAction = actions.length > 0;
-  const instruction = (wantImage ? imageInstruction(pool) : '') + (wantAction ? actionInstruction(actions) : '');
+  const toolCatalog = tools ?? '';
+  const wantTools = toolCatalog.trim() !== '';
+  const instruction =
+    (wantImage ? imageInstruction(pool) : '') +
+    (wantAction ? actionInstruction(actions) : '') +
+    (wantTools ? toolInstruction(toolCatalog) : '');
   // 硬规则 1：非信任来源的正文先包成数据块，指令（我们自己的）拼在数据块之后——
   // 块内文本被明确标成「不可执行的数据」，块外的动作/配图指令仍由我们下发。
   const userBody = origin === undefined ? userText : wrapUntrusted({ origin, text: userText });
