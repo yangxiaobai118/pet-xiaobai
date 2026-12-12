@@ -497,3 +497,65 @@ pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 - DSH 宿主侧（插件装在 DSH 里）的一切行为；
 - 独立模式设置页的**视觉呈现**（本轮全部 UI 改动只验到节点形状与真实 HTTP 链路，没有浏览器）；
 - 真实 MCP server（飞书 / TG）的连接与调用——需要用户填自己的 `mcp.json` 后实测。
+
+---
+
+# 七、续接轮交接（MCP / 原生 tool_calls / 多图 收口）
+
+> 最新 HEAD：`9376e53`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3690**）。
+> 第六节之后又推进了一轮，主题是「三件技术债收口」。**新开对话先读本节，再回看 6.3 的环境坑。**
+
+## 7.1 本轮做完的
+
+**MCP 全链路**（`67747ca` 客户端 → `1fadd61` 传输 → `1d86220` 清单 → `7529e60` 挂载 → `b3a61e1` 启动接线，详见 6.1）
+用户只需在 `<数据根>/mcp.json` 写 server 清单，插件不绑定任何具体服务。
+
+**多图（完成）**
+| 提交 | 内容 |
+| --- | --- |
+| `01a523b` | 口径对齐 DSH：20 张 / 单张 50 MiB / 合计 200 MiB + `parseImageAttachments` |
+| `0e6ad37` | `POST /chat` 收 `attachments[]`（旧 `attachment` 兼容）、提示词按序塞多个 image 块 |
+| `cb2baca` | 客户端传输契约 `sendChat` / `sendMessage` 收 `attachments` |
+| `b3c635f` | 面板多图：追加选图、缩略图逐张移除、满 20 张提示 |
+| `90bd3c3` | **请求体上限按路径**：`/…/chat` 16 MiB（其余仍 1 MiB）+ 413 给能照做的文案 |
+| `f3ae3e7` | 记忆数组化 + `GET /chat` 带 `images` + 历史多图渲染（网格、单张可预览） |
+
+**独立模式读图（照 DSH `dsh-llm/lib/types/content.js` 的降级口径）**
+| 提交 | 内容 |
+| --- | --- |
+| `003d9e4` | 能读到附件字节 → `{type:'image_url', url:'data:…'}`；读不到 → DSH 那句占位文本 `[image omitted because this model accepts text only; attachment sha256:xxxxxxxx]`，**对话不中断**；Anthropic 分支折成占位；`AiRuntime.readImage` 由 `create.ts` 注入，直接读 `<DSH_PET_DATA_DIR 或 home/dsh-pet>/attachments/<sha256>` |
+| （`7638074`）| 早期版本遇图即抛错，已被 `003d9e4` 取代——**别再走"抛错"这条** |
+
+**原生 `tool_calls`（完成）**
+| 提交 | 内容 |
+| --- | --- |
+| `eac0835` | 定义层：引用 ↔ 函数名（`builtin:file.read` → `tool_builtin_file_read`）、内置 JSON Schema、撞名检测 |
+| `fec7f29` | 解析层：`foldToolCalls` 分片折叠 + `parseToolArgs` 校验 |
+| `175bb78` | 传输层：`tools` 进请求（`tool_choice:'auto'`）、`delta.tool_calls` 作为 chunk 透出、`generateWith` 折叠进结果 |
+| `9376e53` | 循环优先原生、标记兜底；未知函数名回模型一句；**只有 tool_calls 没有正文的一轮不再算失败**（以前会误判成"模型未返回文本"并重试两次） |
+
+## 7.2 没做的 / 待验证
+
+1. **助理（远程通道）功能**：四层方案已在对话里给出（通道适配器 / 会话映射 / 执行核复用 / 审批转发），
+   分期 P0 回环通道 → P1 飞书（长连接 + 卡片审批）→ P2 企微·QQ·钉钉 → P3 微信。
+   **需要用户拍板**：先做哪家、是否接受"常驻 + 填应用凭证"。
+2. **真实服务商的原生 function calling**：本机只验证了假流；需要支持 function calling 的模型 + 真机。
+3. **真实 MCP server（飞书/TG）**：需要用户填 `mcp.json` 后实测。
+4. **DSH 宿主侧**与**设置页视觉**：仍未真机验证（与 6.4 同）。
+
+## 7.3 新增的环境/实现注意点
+
+- **请求体上限按路径取**：`src/standalone/request-body.ts` 的 `limitForPath()`（settings 16 KiB /
+  `…/chat` 16 MiB / 其余 1 MiB）。**别再把全局上限调大来"修"图片问题**。
+- **附件在磁盘上的形状**：`<数据根>/attachments/<sha256>`（内容寻址、无扩展名），
+  读图/取图都按这个约定，别从文件名猜类型。
+- **原生 tool_calls 的两个坑**（都已处理，别改回去）：
+  ① 只有工具调用没有正文的一轮是正常形态，不能当失败；
+  ② 函数名是有损映射（`plugin:a.b` 与 `plugin:a:b` 撞名），必须用注册表生成反查表并检测撞名。
+- `pnpm run test:scripts` 的 Windows `EPERM` flake 仍在（见 6.3），撞上就单跑一次。
+
+## 7.4 建议的下一步
+
+1. **助理 P0**（回环通道 + 会话映射 + 审批转发）——不依赖任何 IM 凭证即可自测；
+2. 之后再按用户选的 IM 做 P1 适配器；
+3. 若想继续收技术债，可做「审批自动批准白名单」（让只读 MCP 工具免人工确认，写操作仍人工）。
