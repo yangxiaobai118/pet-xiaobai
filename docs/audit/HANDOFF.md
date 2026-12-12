@@ -291,6 +291,13 @@
     漏了闭合方括号就永远匹配不上——这个笔误是被新加的用例当场抓住的）。
     用例 +2：`chat-memory.test.ts` 的「第一块在生成结束前就到」与「工具标记行不流给客户端」。
 
+32. **真机反馈：「这个文件解不出图片」**。根因是**两个渲染面的 CSP 不一样**：设置页的回包头是
+    `img-src 'self' blob:`（**没有 data:**），桌面 helper 是 `img-src ... data:`（没有 blob:）。
+    `loadImage` 原来只走 data URL，于是设置页里选任何图都稳定失败。
+    改法：先 `URL.createObjectURL`（blob:），失败再降级 data URL，两条都不行才报错——
+    报错同时带上**文件类型与大小**（`（image/webp，4 KB）`），免得只给一句「解不出图片」。
+    用例 +3：`encode-load.test.ts` 用桩分别模拟「只放 blob:」「只放 data:」「两条都被拦」。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -360,7 +367,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3604 条单测
+pnpm test                           # 3607 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

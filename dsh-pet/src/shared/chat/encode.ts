@@ -55,19 +55,48 @@ export interface EncodedImage {
  * @throws 文件读不出来或解不出图片时。
  */
 export function loadImage(file: File): Promise<HTMLImageElement> {
+  // 两条路都试：两个渲染面的 CSP 不一样——设置页只放 `blob:`，桌面 helper 只放 `data:`。
+  // 只用其中一条，另一面就会稳定失败（表现为「这个文件解不出图片」）。
+  const describe = '（' + (file.type || '未知类型') + '，' + String(Math.round(file.size / 1024)) + ' KB）';
+  const fromBlob = async (): Promise<HTMLImageElement> => {
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') throw new Error('no blob url');
+    const url = URL.createObjectURL(file);
+    try {
+      return await loadFrom(url);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+  const fromDataUrl = async (): Promise<HTMLImageElement> => loadFrom(await readAsDataUrl(file));
+  return fromBlob()
+    .catch(() => fromDataUrl())
+    .catch(() => {
+      throw new Error('这个文件解不出图片' + describe);
+    });
+}
+
+/** 把一段图片地址装进 `<img>` 并等它解码。 */
+function loadFrom(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('decode failed'));
+    img.src = src;
+  });
+}
+
+/** 读成 data URL（桌面 helper 的 CSP 只放 `data:`）。 */
+function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('这个文件读不出来'));
     reader.onload = () => {
       const url = typeof reader.result === 'string' ? reader.result : '';
-      if (!url) {
+      if (url === '') {
         reject(new Error('这个文件读不出来'));
         return;
       }
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('这个文件解不出图片'));
-      img.src = url;
+      resolve(url);
     };
     reader.readAsDataURL(file);
   });
