@@ -20,7 +20,7 @@
 4. **可验证性**：8 项门禁（`docs/audit/gate.sh`，密钥扫描在第一位）、M1 指标实测（`M1-GATE.md`）。
 5. **安全**：提交前密钥扫描（含历史模式）、本机路径脱敏（工作区 + 全历史已改写）。
 6. **文档**：README / INSTALL 重写为独立产品口径。
-7. **T3-Azure 可视化配置**：设置页保存 Azure 语音密钥/区域到受控密钥文件；宿主按「设置页 → 凭据通道 → 环境变量」逐字段回落。密钥不进 `main-config.jsonc`、不回显。
+7. **T3-Azure 可视化配置（`ec61953`）**：设置页保存 Azure 语音密钥/区域到受控密钥文件；宿主按「设置页 → 凭据通道 → 环境变量」逐字段回落。密钥不进 `main-config.jsonc`、不回显。
 8. **T2 动画 fps 埋点**：渲染端 rAF 计数 → `pet:fps` → Helper 主进程 → `POST /dsh-pet-7340/fps`，`GET /fps` 读聚合。**实测均值 164.4 fps**（min 159 / max 165，约 58s），M1 唯一未测指标补上（`M1-GATE.md` 第八节）。窗口不可见时不上报（rAF 被节流得到的 0 不是「动画卡」）。
 9. **T1 凭据端口化（M2 第一件）**：`credentials` / `paths` / `llm.messages` 三件事从「host 直接 import 宿主包」改为 `core/host-api` 契约 + `adapters/dsh` 注入；Azure TTS 密钥/区域改为凭据通道优先、环境变量兜底。**结果**：`dsh-pet/src` 里 `from '@deepseek-ai` 只剩 `adapters/dsh/` 内；产物侧 `lib/standalone.js`、`lib/app.js` 的 `@deepseek-ai` 引用数均为 **0**，`lib/index.js` 恰好 3 个外部引用（就是这三个端口）。
 
@@ -68,7 +68,7 @@
 
 ### T3 其它（低优先）
 
-- ~~Azure 的可视化配置~~ —— **已完成**：设置页「模型连接」卡里填「Azure 语音密钥 / 资源区域」，保存进受控密钥文件 `standalone-ai.json`（0600/icacls，密钥不回显、可单独删除）；宿主解析优先级 = 设置页 → 凭据通道 → 环境变量（逐字段回落）。实现：`src/standalone/ai-config.ts`（字段与校验）、`settings-page/{chrome,script/ai}.ts`（表单）、`src/host/voice/azure.ts` 的 `createAzureConfigResolver({ credentials, local })`。
+- ~~Azure 的可视化配置~~ —— **已完成（`ec61953`）**：设置页「模型连接」卡里填「Azure 语音密钥 / 资源区域」，保存进受控密钥文件 `standalone-ai.json`（0600/icacls，密钥不回显、可单独删除）；宿主解析优先级 = 设置页 → 凭据通道 → 环境变量（逐字段回落）。实现：`src/standalone/ai-config.ts`（字段与校验）、`settings-page/{chrome,script/ai}.ts`（表单）、`src/host/voice/azure.ts` 的 `createAzureConfigResolver({ credentials, local })`。
 - 路由前缀 `/dsh-pet-7340` → 带兼容别名迁移（286 处、54 个测试，单独提交）。
 - 发版前把 `release-app.yml` 改成只构建 Windows（省分钟）——**已完成**（`8ecfcf2`，`build-linux` / `build-macos` 各加 `if: false`）。
 - `powercontext.test.ts` 的负载敏感用例（R-21）仍未修：全量跑时偶发红，隔离跑必过。
