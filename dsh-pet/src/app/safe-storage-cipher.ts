@@ -34,8 +34,18 @@ export interface SafeStorageLike {
   decryptString(payload: Buffer): string;
   /** 异步加密（Electron 45+）：与 {@link SafeStorageLike.decryptStringAsync} 成对存在时优先使用。 */
   encryptStringAsync?(plain: string): Promise<Buffer>;
-  /** 异步解密（Electron 45+）：产物是原始明文字节串，与同步接口完全等价。 */
-  decryptStringAsync?(payload: Buffer): Promise<string>;
+  /**
+   * 异步解密（Electron 45+）。**返回值形状随版本不同**：45.5 实测回
+   * `{ result, shouldReEncrypt }`，更早的实现回裸字符串——两种都要认，
+   * 否则「升级 Electron 之后旧密钥全读不出来」。
+   */
+  decryptStringAsync?(payload: Buffer): Promise<string | AsyncDecryptResult>;
+}
+
+/** Electron 45 异步解密的结果对象（45.5.0 实测；`result` 是明文）。 */
+export interface AsyncDecryptResult {
+  readonly result?: string;
+  readonly shouldReEncrypt?: boolean;
 }
 
 /** 写进密钥文件头的实现标识：换算法时改它，旧文件会按「解不开」明确失败而不是读出乱码。 */
@@ -82,7 +92,15 @@ export async function createSafeStorageCipher(
       id: SAFE_STORAGE_CIPHER_ID,
       // base64 只是为了能放进 JSON：密文本身仍是系统密钥加密后的字节，与同步接口同一编码。
       encrypt: async (plain) => (await encryptAsync.call(safeStorage, plain)).toString('base64'),
-      decrypt: async (payload) => await decryptAsync.call(safeStorage, Buffer.from(payload, 'base64')),
+      decrypt: async (payload) => {
+        const out = await decryptAsync.call(safeStorage, Buffer.from(payload, 'base64'));
+        // 裸字符串（旧实现）与 { result }（Electron 45.5 实测）都要认；认不出就明确失败，
+        // 别把对象当明文往 JSON.parse 里送（那会变成一句跟真因无关的报错）。
+        if (typeof out === 'string') return out;
+        const text = out !== null && typeof out === 'object' ? out.result : undefined;
+        if (typeof text !== 'string') throw new Error('safeStorage async decrypt returned no result');
+        return text;
+      },
     };
   }
   // 旧 Electron 没有异步接口：回落同步，日志里那两条 deprecation 警告是它仅有的代价。

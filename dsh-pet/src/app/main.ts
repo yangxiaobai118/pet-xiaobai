@@ -55,7 +55,7 @@ interface ElectronApp {
   /** 是否已打包；未打包时 exe 位于 node_modules，不能当程序根。 */
   readonly isPackaged: boolean;
   /** 取指定路径（只用到 exe）；打包后据此推出程序根。 */
-  getPath(name: 'exe'): string;
+  getPath(name: 'exe' | 'userData'): string;
   commandLine: {
     appendSwitch(name: string, value?: string): void;
     hasSwitch(name: string): boolean;
@@ -241,6 +241,9 @@ async function boot(): Promise<void> {
   } finally {
     delete process.env.DSH_PET_APP_TOKEN;
   }
+  // 密钥（safeStorage）的 OSCrypt key 就存在这个目录里：换一个 profile 同一份密文就解不开。
+  // 排障时第一眼看这一行——它必须跨版本稳定。
+  log('Electron profile ' + app.getPath('userData'));
 
   // Helper 的启动开关（autoplay-policy / DPI 线性化 / GPU 沙箱）都必须在 ready 之前生效，
   // 到此为止已经全部 require 完成。真实现的装配放在 ready 之后、且**走回调而不是 await**：
@@ -261,7 +264,14 @@ async function boot(): Promise<void> {
       // 装配失败（密钥文件损坏 / 解不开 / 权限不安全）。
       // 不能 app.exit(1)：双击之后没有任何窗口，用户只看到「没反应」，也没有入口去重填密钥。
       // 只记失败原因，不记文件内容。
-      log('独立 AI 服务装配失败：' + (error instanceof Error ? error.message : String(error)));
+      // 失败原因可能套了三层（createStandaloneAi → createAiConfig → 原始错误）：全打出来，排障才不用猜。
+      const chain: string[] = [];
+      let current: unknown = error;
+      for (let depth = 0; depth < 4 && current instanceof Error; depth += 1) {
+        chain.push(current.message);
+        current = current.cause;
+      }
+      log('独立 AI 服务装配失败：' + (chain.length > 0 ? chain.join(' ← ') : String(error)));
       const moved = quarantineBrokenAiSettings(currentPetDataDir(dshHomeDir()));
       if (moved === undefined) {
         // 没有可隔离的文件（或改名失败）：保持「AI 不可用」，应用照常起来。

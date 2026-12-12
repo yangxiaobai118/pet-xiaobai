@@ -181,6 +181,9 @@ export async function readAiSettings(home: string, cipher?: SecretCipher): Promi
   } catch {
     throw new SecretStorageError('decrypt-failed');
   }
+  // 解密接缝回的不是字符串（例如新版本 Electron 换了返回形状）：按解不开处理，
+  // 后面的 Buffer.byteLength / JSON.parse 会报一句与真因无关的错。
+  if (typeof plain !== 'string') throw new SecretStorageError('decrypt-failed');
   if (Buffer.byteLength(plain, 'utf8') > MAX_CONFIG_BYTES) throw new SecretStorageError('oversize');
   try {
     return { value: JSON.parse(plain) as unknown, encrypted: true };

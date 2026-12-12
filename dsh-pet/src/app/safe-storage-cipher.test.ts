@@ -112,6 +112,39 @@ test('探测优先用异步接口：同步探测根本不调用', async () => {
   assert.equal(syncProbes, 0, '有异步探测就不碰已废弃的同步探测');
 });
 
+test('异步解密回的是 { result } 对象（Electron 45.5 实测）时也能解出明文', async () => {
+  // 45.5.0 的 decryptStringAsync 返回 { shouldReEncrypt, result }，不是裸字符串；
+  // 直接把它当明文用会让「升级 Electron 后旧密钥全读不出来」。
+  const objectShape: SafeStorageLike = {
+    isAsyncEncryptionAvailable: async () => true,
+    encryptString: (plain) => Buffer.from('dpapi:' + plain, 'utf8'),
+    decryptString: (payload) => unwrap(payload),
+    encryptStringAsync: async (plain) => Buffer.from('dpapi:' + plain, 'utf8'),
+    async decryptStringAsync(payload: Buffer): Promise<{ result: string; shouldReEncrypt: boolean }> {
+      return { result: unwrap(payload), shouldReEncrypt: true };
+    },
+  };
+  const cipher = await createSafeStorageCipher(objectShape);
+  assert.ok(cipher);
+  const payload = await cipher.encrypt('{"apiKey":"old"}');
+  assert.equal(await cipher.decrypt(payload), '{"apiKey":"old"}');
+});
+
+test('异步解密回了不认识的形状：明确报错，不把对象当明文往下传', async () => {
+  const broken: SafeStorageLike = {
+    isAsyncEncryptionAvailable: async () => true,
+    encryptString: (plain) => Buffer.from('dpapi:' + plain, 'utf8'),
+    decryptString: (payload) => unwrap(payload),
+    encryptStringAsync: async (plain) => Buffer.from('dpapi:' + plain, 'utf8'),
+    decryptStringAsync: async () => ({}) as never,
+  };
+  const cipher = await createSafeStorageCipher(broken);
+  assert.ok(cipher);
+  await assert.rejects(async () => {
+    await cipher.decrypt('AAAA');
+  }, /no result/);
+});
+
 test('只有已废弃的同步接口时仍能用（老版本 Electron），产物与异步分支一致', async () => {
   const legacy = syncOnlySafeStorage();
   const cipher = await createSafeStorageCipher(legacy);
