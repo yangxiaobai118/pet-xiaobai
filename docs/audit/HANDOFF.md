@@ -396,9 +396,11 @@
   按命中的段切 `rest`；`request-security` 的免令牌判定也按段常量判，不再用 `dsh-pet-<n>` 正则）。
   **`docs/audit/*` 里的旧前缀是历史事实，保持不动**；旧段仍可用，所以按旧路径复测照样成立。
 - 发版前把 `release-app.yml` 改成只构建 Windows（省分钟）——**已完成**（`8ecfcf2`，`build-linux` / `build-macos` 各加 `if: false`）。
-- **Electron 45 起 `safeStorage` 的同步 API 已废弃**（`decryptString` / `encryptString`），当前仍在用：
-  每次读取加密配置会打一条 deprecation 警告。要彻底消掉得把 `ai-storage` / `ai-config` 改成异步，
-  属独立改动（会牵动 `createStandaloneAi` 的构造时机），别顺手改。
+- ~~**Electron 45 起 `safeStorage` 的同步 API 已废弃**~~ —— **已闭环（`d849f22`）**：`SecretCipher`
+  允许返回 Promise，`readAiSettings`/`writeAiSettings`/`createAiConfig`/`createStandaloneAi` 改成异步；
+  `createSafeStorageCipher` 优先 `encryptStringAsync`/`decryptStringAsync`、旧 Electron 回落同步。
+  文件格式与 `cipher` 标识没动，已有密钥文件照样解。**未做真实 Electron 冒烟**（本机不拉桌面窗口），
+  「警告消失」的证据是单测 + 构建产物里只剩异步调用。
 - ~~`powercontext.test.ts` 的负载敏感用例（R-21）~~ —— **已闭环**（`ef6905c`）：根因是本机 CRUD 超时 1s 在全量并发时被拖过，recall 提前收尾、根本没发检索请求。四项超时已可注入（生产默认值不动），单测注入宽松预算。同类若再出现，照这个思路「先分清是断言时机还是预算」再动手。
 
 ## 四、不要做的事
@@ -415,7 +417,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3959 条单测（3 条 skip：1 条既有 + 2 条 win32 符号链接）
+pnpm test                           # 3966 条单测（3 条 skip：1 条既有 + 2 条 win32 符号链接）
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自测（假模型 + 临时数据根）
@@ -506,7 +508,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 
 # 七、续接轮交接（MCP / 原生 tool_calls / 多图 收口）
 
-> 最新 HEAD：`adba6c5`（分支 `independent-main`，工作树干净，11 门禁全绿，unit **3959**）。
+> 最新 HEAD：`d849f22`（分支 `independent-main`，工作树干净，11 门禁全绿，unit **3966**）。
 > 本节前半是「三件技术债收口」（MCP / 原生 tool_calls / 多图），后半是**助理 P0**（回环通道 +
 > 会话映射 + 审批转发）。**新开对话先读本节，再回看 6.3 的环境坑**；助理的决策与不变量另见
 > `docs/audit/ASSISTANT-P0.md`（代码里只留摘要，别在注释里抄第二份）。
