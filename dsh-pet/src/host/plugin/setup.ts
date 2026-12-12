@@ -23,6 +23,8 @@ import { FpsStore } from '../fps.ts';
 import { LlmLatencyStore } from '../llm-latency.ts';
 import { createApprovalGate } from '../agent/approval-gate.ts';
 import { RunStore } from '../agent/run-store.ts';
+import { createPetToolRuntime, type PetToolRuntime } from '../agent/tool-calls.ts';
+import { createFileAuditSink } from '../agent/audit.ts';
 import { MenuRegistry } from '../menu.ts';
 import { PageVisibilityStore } from '../page-visibility.ts';
 import { PACKAGE_MEMES_DIR, PACKAGE_ROOT } from '../paths.ts';
@@ -99,6 +101,11 @@ export interface HostSetup {
   readonly runs: RunStore;
   /** 人工确认网关（M3-2）：`GET /agent/approvals` 与回应都走它。 */
   readonly approvals: ReturnType<typeof createApprovalGate>;
+  /**
+   * 工具运行时（M4）：内置文件工具的注册表 + 执行器，沙箱根是用户数据根。
+   * 对话链路拿它执行模型请求的工具调用；没有它就等于「本轮不提供任何工具」。
+   */
+  readonly tools: PetToolRuntime;
   /** 工作状态快照 */
   readonly workStatus: WorkStatusStore;
   /** 外部写入的固定会话 id */
@@ -285,6 +292,14 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
   // 都只活在本进程里：取消是「停掉这一轮」，重启后本来就没有在跑的 run。
   const runs = new RunStore();
   const approvals = createApprovalGate();
+  // 工具运行时（M4）：文件工具只在用户数据根里动（8.5 硬规则 3），L2 写操作走上面的审批网关。
+  // 审计落点（8.5 硬规则 6）：每次工具执行写一条（参数只写摘要，正文与密钥永不入审计）。
+  // 写失败只打日志、绝不影响执行——审计不能成为让工具挂掉的理由。
+  const agentAudit = createFileAuditSink({
+    dir: userRoot,
+    onError: (message) => log.warn('[pet-xiaobai] 审计写入失败：' + message),
+  });
+  const tools = createPetToolRuntime({ root: userRoot, approval: approvals.gate, audit: agentAudit });
 
   // 工作状态联动快照（/work-status 端点响应，浏览器 1s 轮询）：state = 当前活动状态（null = 空闲），
   // task = 当前任务详情。state 与 task 都按会话存——全局单值会让一次任务详情跟着此后所有会话活动
@@ -302,6 +317,7 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
 
   return {
     userRoot,
+    tools,
     log,
     configPaths,
     userConfigPath,

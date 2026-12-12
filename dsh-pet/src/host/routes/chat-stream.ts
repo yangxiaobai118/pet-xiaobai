@@ -103,6 +103,8 @@ export function chatStreamResult(
   const hooks: ChatStreamHooks = {
     onRun: ({ runId, model }) => queue.push(frame({ type: 'start', runId, model })),
     onDelta: (delta) => queue.push(frame({ type: 'text-delta', delta })),
+    // 工具往返原样转成事件：调用方据此渲染「正在用某工具」与结果，不必等正文
+    onTool: (event) => queue.push(frame(event as ChatEvent)),
   };
   // 生成与消费并行：生成侧把结果塞进队列，消费侧（HTTP）按序取出。返回的 promise 只负责
   // 收尾（关队），因此这里不 await——await 会把「边生成边下发」变回「等完再发」。

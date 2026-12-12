@@ -42,9 +42,27 @@ export type ChatGenerateResult =
  *
  * 两者都不改变这一轮的成败：钩子里抛错不该毁掉对话，回调方自己兜。
  */
+/** 工具往返的两种事件（6.2 的 `tool-call` / `tool-result` 子集）。 */
+export type ChatToolEvent =
+  | {
+      readonly type: 'tool-call';
+      readonly callId: string;
+      readonly tool: string;
+      readonly args: unknown;
+    }
+  | {
+      readonly type: 'tool-result';
+      readonly callId: string;
+      readonly ok: boolean;
+      readonly preview: string;
+      readonly origin: 'builtin';
+    };
+
 export interface ChatStreamHooks {
   readonly onRun?: (run: { runId: string; model: string }) => void;
   readonly onDelta?: (delta: string) => void;
+  /** 一次工具往返（`tool-call` 发出请求、`tool-result` 给出结论）。 */
+  readonly onTool?: (event: ChatToolEvent) => void;
 }
 
 /** 记忆中的一条消息：GET /chat 返回的窗口条目就是它。 */

@@ -62,9 +62,9 @@ POST /pet-xiaobai/chat?pet=run-probe&surface=web   {"text":"第三次"}
 | --- | --- | --- |
 | `/chat` 的 ChatEvent 事件流 | ~~生成侧只回整段文本~~ → **已补**（M4 第二片）：`POST /chat/stream` 以 SSE 发 `start → text-delta* → done｜error`，取消即 `error{ABORTED}`、模型请求真的停（`sendStream` + `deps.onDelta` + `chatStreamResult`） | 已完成 |
 | 聊天面板接流、审批卡片 UI | 未做 | M4 |
-| 审批队列在真机上为空 | 端点已就绪，但**产生审批的调用方（工具循环）尚未接入** | M4 |
+| 审批队列在真机上为空 | ~~端点已就绪，但产生审批的调用方尚未接入~~ → **已补**（M4 第三片）：模型用 `[工具:…]` 标记请求工具，L2 + 不可信输入时真的挂起审批；批准/拒绝两条路径与审计落盘均已端到端实测 | 已完成 |
 | `origin` 从聊天入口贯通到模型上下文 | ~~目前只贯通在工具执行层~~ → **已补**（M4 首片）：`POST /chat` 收 `origin` 并一路传到 `generateChat`，非信任来源经 `wrapUntrusted` 包成数据块（`src/host/chat-origin.test.ts` 6 条 + `src/host/routes/chat-origin.test.ts` 4 条 + `chat-memory.test.ts` 贯通 1 条） | 已完成 |
-| 审计落盘接线 | `audit.ts` 与执行器已接；宿主主流程尚未创建文件 sink | M4 |
+| 审计落盘接线 | ~~执行器已接、宿主未创建 sink~~ → **已补**：`setup.ts` 用 `createFileAuditSink` 建 sink，工具执行落 `<数据根>/audit-<日期>.jsonl` | 已完成 |
 
 ## 五、复现方式
 

@@ -28,6 +28,14 @@ import { configuredModel } from '../model-selection.ts';
 import { SLEEP_TALK_INSTRUCTION } from '../whisper.ts';
 import type { ModelFailureCode } from '../llm-failure.ts';
 import { type Origin, agentErrorCodeOf } from '../agent/contracts.ts';
+import {
+  MAX_TOOL_ROUNDS,
+  formatOutcomes,
+  parseToolCalls,
+  runToolCalls,
+  stripToolCalls,
+  type PetToolRuntime,
+} from '../agent/tool-calls.ts';
 import { pickVoiceSurface, type VoiceTarget } from '../surface.ts';
 import type { HostSetup } from './setup.ts';
 import type { HostContext } from './context.ts';
@@ -101,6 +109,8 @@ export type ChatMemoryInput = {
   Pick<HostSetup, 'messages'> &
   Pick<HostSetup, 'llmLatency'> &
   Pick<HostSetup, 'runs'> &
+  Pick<HostSetup, 'approvals'> &
+  Pick<HostSetup, 'tools'> &
   Pick<HostSetup, 'log'> &
   Pick<HostSetup, 'memeDirsFor'> &
   Pick<HostSetup, 'playback'> &
@@ -111,7 +121,20 @@ export type ChatMemoryInput = {
  * 创建对话与记忆。
  */
 export function createChatMemory(deps: ChatMemoryInput) {
-  const { ctx, configPaths, llmLatency, log, memeDirsFor, messages, playback, runs, state, userRoot } = deps;
+  const {
+    ctx,
+    configPaths,
+    llmLatency,
+    log,
+    memeDirsFor,
+    messages,
+    playback,
+    runs,
+    state,
+    userRoot,
+    tools,
+    approvals,
+  } = deps;
   /**
    * 首字回调：把生成侧报来的耗时按「调用性质」记进延迟现场。
    *
@@ -467,6 +490,87 @@ export function createChatMemory(deps: ChatMemoryInput) {
    * @param input - 与内置生成同形的输入。
    * @returns 回复文本与可选的配图名 / 动作名；失败时是结构化原因。
    */
+  /**
+   * 一次 run 内的生成 + 工具循环（M4-3）。
+   *
+   * 一轮最多做 {@link MAX_TOOL_ROUNDS} 次工具往返（6.6）；每次往返都复用**同一个 run**，
+   * 所以总时长预算与「取消能停下模型请求」这两条不会因为多跑了几轮而失效。
+   *
+   * 正文增量的处理有一个刻意的取舍：中间轮（模型写着 `[工具:…]` 那一轮）的增量先攒着，
+   * 只有**这一轮不再请求工具**时才一股脑递出去。否则用户会先看到一段带标记的草稿、
+   * 再看到最终回答——两段都像答案，谁也说不清哪段算数。
+   *
+   * @param run - 本轮 run（信号与账本都归它）。
+   * @param input - 与 generateChat 同形的输入。
+   * @param hooks - 流式观察钩子（可选）。
+   * @returns 最终回复；工具调用失败不会让整轮失败（结果作为资料喂回模型）。
+   */
+  const runWithTools = async (
+    run: ReturnType<typeof runs.start>,
+    input: ChatGenerateInput,
+    hooks?: ChatStreamHooks,
+  ): Promise<ChatGenerateResult> => {
+    let history = input.history;
+    let userText = input.userText;
+    let lastOk: { ok: true; text: string; image?: string; action?: string } | undefined;
+    for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
+      // 中间轮的增量攒着，确认这轮是最后一轮再递（见上面注释）
+      const buffered: string[] = [];
+      const result = await generateChat(
+        { ...input, history, userText, signal: run.signal },
+        {
+          messages,
+          onFirstToken: onFirstToken('chat'),
+          onDelta: (delta) => {
+            if (hooks?.onDelta === undefined) return;
+            buffered.push(delta);
+          },
+        },
+      );
+      if (!result.ok) return result;
+      const calls = tools === undefined ? [] : parseToolCalls(result.text);
+      if (calls.length === 0 || round === MAX_TOOL_ROUNDS - 1) {
+        if (hooks?.onDelta !== undefined) for (const delta of buffered) hooks.onDelta(delta);
+        lastOk = { ...result, text: stripToolCalls(result.text) };
+        return lastOk;
+      }
+      // 这一轮是在请求工具：中间正文不进气泡，也不递给客户端
+      for (const [index, call] of calls.entries()) {
+        hooks?.onTool?.({
+          type: 'tool-call',
+          callId: run.runId + '-call-' + String(index + 1),
+          tool: call.ref,
+          args: call.rawArgs,
+        });
+      }
+      const outcomes = await runToolCalls(tools as PetToolRuntime, calls, {
+        sessionId: run.record().sessionId,
+        runId: run.runId,
+        inputOrigin: input.origin ?? 'user-typed',
+        signal: run.signal,
+        approval: approvals.gate,
+      });
+      hooks?.onTool?.({
+        type: 'tool-result',
+        callId: run.runId + '-call-1',
+        ok: outcomes.every((one) => one.ok),
+        preview: outcomes
+          .map((one) => (one.ok ? one.content : (one.error ?? '')))
+          .join('\n')
+          .slice(0, 500),
+        origin: 'builtin',
+      });
+      history = [
+        ...history,
+        { role: 'assistant' as const, content: stripToolCalls(result.text), ts: Date.now() },
+        { role: 'user' as const, content: formatOutcomes(outcomes), ts: Date.now() },
+      ];
+      userText = '继续';
+    }
+    // 走到这里说明轮数用完（循环内已保证最后一次返回），兜底按失败处理
+    return lastOk ?? { ok: false, reason: 'generate-error', message: '工具循环轮数用尽', code: 'unknown' };
+  };
+
   const generateReply = async (
     provider: ChatMemoryProvider,
     input: ChatGenerateInput,
@@ -491,16 +595,8 @@ export function createChatMemory(deps: ChatMemoryInput) {
     const generate = provider.generate;
     if (!generate) {
       // 内置生成：把 run 的信号传进去，取消能真正停掉模型请求。
-      return settle(
-        await generateChat(
-          { ...input, signal: run.signal },
-          {
-            messages,
-            onFirstToken: onFirstToken('chat'),
-            ...(hooks?.onDelta === undefined ? {} : { onDelta: hooks.onDelta }),
-          },
-        ),
-      );
+      // 工具循环（M4）在这一次 run 里跑完：预算与取消都只认这一个 run。
+      return settle(await runWithTools(run, input, hooks));
     }
     const signal = AbortSignal.timeout(CHAT_TIMEOUT_MS);
     // 竞速而不是只传 signal：实现忽略 signal 时，核心不能跟着挂住。

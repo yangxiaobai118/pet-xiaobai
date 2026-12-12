@@ -124,6 +124,38 @@
     **仍属 M4 未做**：聊天面板接流（面板仍走 `POST /chat` 整段）、审批卡片 UI、
     审批队列的生产者（工具循环）、宿主审计文件 sink。DSH 宿主侧未在真机验证。
 
+18. **M4 第三片：工具循环 + 审批生产者 + 审计落盘**（把 M3 里「审批队列在生产里为空」补成真的）：
+    - **调用协议**：模型用标记请求工具，独占一行 `[工具:builtin:file.write {"path":"…","content":"…"}]`。
+      为什么不是原生 `tool_calls`：本仓库对话链路是纯文本流，`tool-call` 增量没有任何一端解析；
+      而 `[图:]` / `[动作:]` 这套标记已是既成做法。先把**执行与审批**做成真的，等传输层支持
+      原生 tool_calls 再换解析层——换的时候只有 `tool-calls.ts` 的前半段要动。
+    - **内核**（`src/host/agent/tool-calls.ts`）：解析 / 剥离 / 内置运行时 / 顺序执行 / 结果回填。
+      内置只有两个工具：`builtin:file.read`（L0，只读）与 `builtin:file.write`（L2，写），
+      都锁在用户数据根内；`fs-guard` 为此补了 `resolveWorkspaceTarget`（目标可以还不存在，
+      先 realpath 父目录再拼文件名，逃逸仍在解析之后判）。
+    - **循环**（`chat-memory.ts` 的 `runWithTools`）：一次 `chatWithPet` = **一个 run**，最多 6 轮
+      工具往返（6.6），每轮复用同一个 run 的信号与预算——所以「取消能停模型请求」与 10 分钟预算
+      不会因为多跑几轮而失效。中间轮（写着标记那轮）的正文增量先攒着，确认这轮不再请求工具
+      才递出去，避免用户先看到草稿再看到答案。
+    - **接线**：`setup.ts` 造 `PetToolRuntime`（沙箱根 = 用户数据根、审批 = `approvals.gate`、
+      审计 = `createFileAuditSink`），经 `HostSetup.tools` → `index.ts` → `createChatMemory`。
+      `/chat/stream` 把 `tool-call` / `tool-result` 原样转成事件帧。
+    - **审计**：每次工具执行写一行 `<数据根>/audit-<日期>.jsonl`（`approval` 字段记 approved/denied/timeout）。
+
+    **端到端实测**（独立模式 + 工具模式假模型，端口 3095/8098；`origin:"user-pasted"`）：
+    - 审批队列**真的有东西**：`GET /agent/approvals` 返回 L2 `builtin:file.write`、参数摘要与到期时刻；
+    - 批准 → 流里出现 `tool-call` → `tool-result{ok:true, preview:"已写入 note-from-model.txt（12 字节）"}`
+      → `text-delta`（第二轮回答）→ `done`；文件真的写进数据根，内容与模型参数一致；
+    - 拒绝 → `tool-result{ok:false, preview:"APPROVAL_REJECTED"}`，**文件没有写**，模型仍拿到结果并给出回答；
+    - 审计文件落盘一条：`{"action":"tool","tool":"builtin:file.write","inputOrigin":"user-pasted","approval":"approved","ok":true,"durationMs":2176,…}`。
+
+    用例 18 条：`agent/tool-calls.test.ts`(17) + `chat-memory.test.ts` 的工具往返贯通(1)。
+
+    **仍属 M4 未做 / 已知取舍**：聊天面板接流与审批卡片 UI（面板仍走 `POST /chat` 整段，
+    审批只能在接口层回应）、原生 `tool_calls`（当前是标记协议）、MCP / 插件工具（注册表支持，
+    但还没有加载器）、审计摘要里短文本仍会显示（长文本按 200 字符截断；要完全不含正文得改
+    `summarizeArgs` 规则）。DSH 宿主侧未在真机验证。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |

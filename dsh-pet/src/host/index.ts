@@ -122,6 +122,8 @@ export function apply(raw: HostContext | Record<string, unknown>): void {
     messages: setup.messages,
     llmLatency: setup.llmLatency,
     runs: setup.runs,
+    approvals: setup.approvals,
+    tools: setup.tools,
     playback,
     state,
     userRoot,

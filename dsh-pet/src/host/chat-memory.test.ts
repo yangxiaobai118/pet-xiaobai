@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 import { LlmLatencyStore } from './llm-latency.ts';
 import { RunStore } from './agent/run-store.ts';
 import { UNTRUSTED_PREAMBLE } from './agent/contracts.ts';
+import { createPetToolRuntime } from './agent/tool-calls.ts';
+import { createApprovalGate } from './agent/approval-gate.ts';
 import { createChatMemory, type ChatMemoryInput } from './plugin/chat-memory.ts';
 import type { ChatMemoryMessage } from './chat.ts';
 import type { ConfigPaths } from './config.ts';
@@ -74,6 +76,7 @@ function createMemory(
   },
   captured?: Record<string, unknown>[],
   ctxOverride?: unknown,
+  extra?: Record<string, unknown>,
 ) {
   return createChatMemory({
     ctx: ctxOverride ?? fakeCtx(reply, captured),
@@ -93,6 +96,7 @@ function createMemory(
       },
     },
     userRoot: ws.userRoot,
+    ...extra,
   } as unknown as ChatMemoryInput);
 }
 
@@ -415,6 +419,45 @@ describe('createChatMemory —— 提示词注入（配图 / 动作各自独立�
       assert.equal(userTextOf(captured[0]), '在吗');
     } finally {
       rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('工具调用：执行后把结果喂回模型，最终回复只留回答（M4-3）', async () => {
+    const ws = tempWorkspace({ chatImageEnabled: false, chatAnimationEnabled: false });
+    const sandbox = mkdtempSync(join(tmpdir(), 'dsh-pet-tools-'));
+    mkdirSync(ws.userRoot, { recursive: true });
+    const replies = [
+      '好的，我记一下\n[工具:builtin:file.write {"path":"note.txt","content":"记住这条"}]\n',
+      '已经写好了',
+    ];
+    let round = 0;
+    const ctx = {
+      agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) },
+      llm: {
+        resolveModelInfo: async () => ({}),
+        stream: () =>
+          (async function* () {
+            const text = replies[Math.min(round, replies.length - 1)] ?? '';
+            round += 1;
+            yield { type: 'text-delta', index: 0, text };
+          })(),
+      },
+    };
+    const approvals = createApprovalGate();
+    const tools = createPetToolRuntime({ root: ws.userRoot });
+    try {
+      const memory = createMemory('ignored', ws, undefined, undefined, undefined, ctx, {
+        approvals,
+        tools,
+      });
+      const result = await memory.chatWithPet('main', '我把网址存一下');
+      assert.equal(result.ok, true);
+      assert.equal(result.ok === true ? result.text : '', '已经写好了', '最终回复要剥掉工具标记');
+      assert.equal(readFileSync(join(ws.userRoot, 'note.txt'), 'utf8'), '记住这条', '工具真的执行了');
+      assert.equal(round, 2, '第二轮生成把工具结果喂回去了');
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+      rmSync(sandbox, { recursive: true, force: true });
     }
   });
 

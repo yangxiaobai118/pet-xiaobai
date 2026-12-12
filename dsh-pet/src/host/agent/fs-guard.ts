@@ -10,7 +10,7 @@
  * @module pet-xiaobai/src/host/agent/fs-guard
  */
 import { closeSync, fstatSync, openSync, readSync, realpathSync, statSync, constants } from 'node:fs';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 /** 拒绝原因：调用方据此给可操作提示，且不泄露宿主真实路径。 */
 export type FsDenyReason = 'absolute' | 'unc' | 'traversal' | 'escape' | 'missing' | 'not-file' | 'too-large';
@@ -73,6 +73,56 @@ export function resolveWorkspacePath(root: string, candidate: string): string {
   if (rel === '') return realRoot;
   if (rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).includes('..')) throw new FsGuardError('escape');
   return realTarget;
+}
+
+/**
+ * 把一段相对路径解析成工作区内**将要写入**的位置（目标可以还不存在）。
+ *
+ * 与 {@link resolveWorkspacePath} 的差别只有一处：目标不存在时不再拒绝，而是先 realpath
+ * 它的**父目录**、确认父目录在工作区内，再拼回文件名。这样既保住「逃逸判在解析之后」这条，
+ * 也让「写一个新文件」成为可能——否则写入工具永远只能覆盖已有文件。
+ *
+ * @param root - 工作区根（绝对路径）。
+ * @param candidate - 相对路径；绝对路径、UNC、含 `..` 的路径一律拒绝。
+ * @returns 目标绝对路径（可能尚不存在）。
+ * @throws {FsGuardError} 路径形态非法、父目录不存在或解析后跑出工作区时。
+ */
+export function resolveWorkspaceTarget(root: string, candidate: string): string {
+  if (typeof candidate !== 'string' || candidate.trim() === '') throw new FsGuardError('missing');
+  if (candidate.startsWith('\\\\') || candidate.startsWith('//')) throw new FsGuardError('unc');
+  if (isAbsolute(candidate) || /^[a-zA-Z]:/.test(candidate)) throw new FsGuardError('absolute');
+  const normalized = candidate.replace(/\\/g, '/');
+  if (normalized.split('/').includes('..')) throw new FsGuardError('traversal');
+
+  const realRoot = realpathSync(resolve(root));
+  const target = resolve(realRoot, candidate);
+  const parent = dirname(target);
+  let realParent: string;
+  try {
+    realParent = realpathSync(parent);
+  } catch {
+    // 父目录都不存在：不是「新文件」，是调用方编了一条路径
+    throw new FsGuardError('missing');
+  }
+  const rel = relative(realRoot, realParent);
+  if (rel !== '' && (rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).includes('..'))) {
+    throw new FsGuardError('escape');
+  }
+  // 已存在的目标要按真实落点判（符号链接指到工作区外时必须拒绝）；不存在的按父目录 + 文件名判
+  try {
+    const realTarget = realpathSync(target);
+    const targetRel = relative(realRoot, realTarget);
+    if (
+      targetRel !== '' &&
+      (targetRel.startsWith('..') || isAbsolute(targetRel) || targetRel.split(sep).includes('..'))
+    ) {
+      throw new FsGuardError('escape');
+    }
+    return realTarget;
+  } catch (error) {
+    if (error instanceof FsGuardError) throw error;
+    return join(realParent, basename(target));
+  }
 }
 
 /**
