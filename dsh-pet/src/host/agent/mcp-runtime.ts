@@ -12,7 +12,9 @@
  *
  * @module pet-xiaobai/src/host/agent/mcp-runtime
  */
-import type { McpServerConfig } from './mcp-config.ts';
+import { existsSync, readFileSync } from 'node:fs';
+
+import { parseMcpConfig, type McpServerConfig } from './mcp-config.ts';
 import { createMcpClient, type McpClient, type McpTransport } from './mcp-client.ts';
 import { createHttpTransport, createStdioTransport } from './mcp-transport.ts';
 import type { PetToolRuntime } from './tool-calls.ts';
@@ -108,4 +110,38 @@ export async function attachMcpServers(
   }
 
   return { connected, failed };
+}
+
+/**
+ * 读 `<用户数据根>/mcp.json` 并把里面的 server 挂上。
+ *
+ * 三种"没有"都按无事发生处理（不报错、不影响启动）：文件不存在、JSON 解析失败、清单为空。
+ * 只有「文件写了但内容不合规」才记 warn —— 那种是用户改错了，沉默会让人以为连上了。
+ *
+ * @param runtime - 工具运行时。
+ * @param file - 配置文件绝对路径。
+ * @param deps - 可注入的传输/客户端/日志（单测用）。
+ * @returns 挂载结果；文件不存在或内容为空时 undefined。
+ */
+export async function attachMcpConfigFile(
+  runtime: PetToolRuntime,
+  file: string,
+  deps: AttachDeps = {},
+): Promise<McpAttachResult | undefined> {
+  const log = deps.log ?? (() => undefined);
+  if (!existsSync(file)) return undefined;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    log('warn', '[pet-xiaobai] mcp.json 不是合法 JSON：' + (error instanceof Error ? error.message : String(error)));
+    return undefined;
+  }
+  const parsed = parseMcpConfig(raw);
+  if (!parsed.ok) {
+    log('warn', '[pet-xiaobai] mcp.json 未生效：' + parsed.message);
+    return { connected: [], failed: [{ name: 'config', message: parsed.message }] };
+  }
+  if (parsed.servers.length === 0) return undefined;
+  return attachMcpServers(runtime, parsed.servers, deps);
 }

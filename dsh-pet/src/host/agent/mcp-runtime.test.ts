@@ -5,11 +5,11 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { attachMcpServers } from './mcp-runtime.ts';
+import { attachMcpConfigFile, attachMcpServers } from './mcp-runtime.ts';
 import { createPetToolRuntime } from './tool-calls.ts';
 import type { McpClient } from './mcp-client.ts';
 import type { McpServerConfig } from './mcp-config.ts';
@@ -98,6 +98,72 @@ describe('attachMcpServers —— 接线', () => {
       assert.deepEqual(result.connected, []);
       assert.equal(result.failed.length, 1);
       assert.equal(rt.registry.resolve('mcp:flaky:x'), undefined);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('attachMcpConfigFile —— 读 <数据根>/mcp.json 并挂载', () => {
+  test('文件不存在 → 什么都不做（未配置 = 没开）', async () => {
+    const { rt, dir } = runtime();
+    try {
+      assert.equal(await attachMcpConfigFile(rt, join(dir, 'mcp.json')), undefined);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('JSON 坏了 → 只记 warn，不抛（不拖垮启动）', async () => {
+    const { rt, dir } = runtime();
+    const warns: string[] = [];
+    try {
+      const file = join(dir, 'mcp.json');
+      writeFileSync(file, '{oops', 'utf8');
+      const result = await attachMcpConfigFile(rt, file, {
+        log: (level, message) => level === 'warn' && warns.push(message),
+      });
+      assert.equal(result, undefined);
+      assert.match(warns[0] ?? '', /不是合法 JSON/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('清单内容不合规 → 返回 failed 并记 warn（沉默会让人以为连上了）', async () => {
+    const { rt, dir } = runtime();
+    const warns: string[] = [];
+    try {
+      const file = join(dir, 'mcp.json');
+      writeFileSync(file, JSON.stringify({ servers: [{ name: 'Bad Name', type: 'http', url: 'http://x' }] }), 'utf8');
+      const result = await attachMcpConfigFile(rt, file, {
+        log: (level, message) => level === 'warn' && warns.push(message),
+      });
+      assert.equal(result?.failed.length, 1);
+      assert.match(warns[0] ?? '', /未生效/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('合规清单 → 工具真的挂上（注入假客户端，不连真服务）', async () => {
+    const { rt, dir } = runtime();
+    try {
+      const file = join(dir, 'mcp.json');
+      writeFileSync(
+        file,
+        JSON.stringify({ servers: [{ name: 'demo', type: 'http', url: 'http://127.0.0.1:1/mcp' }] }),
+        'utf8',
+      );
+      const result = await attachMcpConfigFile(rt, file, {
+        clientOf: async () => ({
+          server: { name: 'd', version: '1' },
+          listTools: async () => [{ name: 'ping' }],
+          callTool: async () => 'pong',
+        }),
+      });
+      assert.deepEqual(result?.connected, [{ name: 'demo', tools: 1 }]);
+      assert.equal(rt.registry.resolve('mcp:demo:ping') !== undefined, true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

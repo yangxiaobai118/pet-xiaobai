@@ -25,6 +25,7 @@ import { createApprovalGate } from '../agent/approval-gate.ts';
 import { RunStore } from '../agent/run-store.ts';
 import { createPetToolRuntime, type PetToolRuntime } from '../agent/tool-calls.ts';
 import { createLocalAttachmentStore } from './attachments-local.ts';
+import { attachMcpConfigFile } from '../agent/mcp-runtime.ts';
 import { createFileAuditSink } from '../agent/audit.ts';
 import { MenuRegistry } from '../menu.ts';
 import { PageVisibilityStore } from '../page-visibility.ts';
@@ -308,6 +309,13 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
     onError: (message) => log.warn('[pet-xiaobai] 审计写入失败：' + message),
   });
   const tools = createPetToolRuntime({ root: userRoot, approval: approvals.gate, audit: agentAudit });
+  // MCP：读 <用户数据根>/mcp.json 并把工具挂上。**不阻塞启动**——server 起得慢、连不上，
+  // 都不该让桌宠起不来；失败只记日志（attach 内部已逐个隔离）。
+  void attachMcpConfigFile(tools, join(userRoot, 'mcp.json'), {
+    log: (level, message) => log[level](message),
+  }).catch((error: unknown) => {
+    log.warn('[pet-xiaobai] MCP 挂载异常：' + (error instanceof Error ? error.message : String(error)));
+  });
 
   // 工作状态联动快照（/work-status 端点响应，浏览器 1s 轮询）：state = 当前活动状态（null = 空闲），
   // task = 当前任务详情。state 与 task 都按会话存——全局单值会让一次任务详情跟着此后所有会话活动
