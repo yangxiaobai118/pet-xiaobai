@@ -6097,13 +6097,14 @@ components:
           hasEncryptKey,
           hasSignSecret,
           hasInboundSecret,
+          hasBotToken,
         ]
       properties:
         id:
           type: string
         type:
           type: string
-          enum: [feishu, webhook]
+          enum: [feishu, webhook, telegram]
         enabled:
           type: boolean
           description: "`false` = 用户主动停用：不注册，也不进 `pending`。"
@@ -6129,6 +6130,9 @@ components:
           type: boolean
         hasInboundSecret:
           type: boolean
+        hasBotToken:
+          type: boolean
+          description: Telegram 通道的 bot token 是否已保存（值永不回显）。
 
     AssistantChannelsConfig:
       type: object
@@ -6143,7 +6147,7 @@ components:
             $ref: "#/components/schemas/AssistantChannelView"
         overridden:
           type: object
-          required: [feishu, webhook]
+          required: [feishu, webhook, telegram]
           description: 被环境变量覆盖（因此面板只读）的字段名，按通道类型分组。
           properties:
             feishu:
@@ -6151,6 +6155,10 @@ components:
               items:
                 type: string
             webhook:
+              type: array
+              items:
+                type: string
+            telegram:
               type: array
               items:
                 type: string
@@ -6186,7 +6194,7 @@ components:
           description: 只允许小写字母、数字、`_` 与 `-`（1–32 位），不许重复，也不能是保留 id `loopback`。
         type:
           type: string
-          enum: [feishu, webhook]
+          enum: [feishu, webhook, telegram]
           description: 每种类型只能有一条（装配是一类一条）。
         enabled:
           type: boolean
@@ -6214,11 +6222,16 @@ components:
           items:
             type: string
           description: 白名单；空且没开 `*_ALLOW_ALL` 时通道拒所有人（装配会把它写进 `pending`）。
+        botToken:
+          type: string
+          description: |
+            Telegram 必填（BotFather 给的 token）。保存后宿主自己用 `getUpdates` 长轮询收消息，
+            不需要公网地址，也不用在 Telegram 后台配 webhook；不填则沿用同名旧条目的值。
         allowedChats:
           type: array
           items:
             type: string
-          description: 飞书可选；空 = 不限制会话，仍受发送者白名单约束。
+          description: 飞书 / Telegram 可选；空 = 不限制会话，仍受发送者白名单约束。
 
     AssistantChannelsRequest:
       type: object

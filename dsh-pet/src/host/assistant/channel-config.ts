@@ -44,12 +44,21 @@ export type StoredChannel =
       readonly inboundSecret?: string;
       readonly outboundUrl?: string;
       readonly allowedSenders: readonly string[];
+    }
+  | {
+      readonly id: string;
+      readonly type: 'telegram';
+      readonly enabled: boolean;
+      /** BotFather 给的 token（只回 hasBotToken）。 */
+      readonly botToken?: string;
+      readonly allowedSenders: readonly string[];
+      readonly allowedChats: readonly string[];
     };
 
 /** 一条通道的脱敏视图：密钥只回「有没有」。 */
 export interface ChannelView {
   readonly id: string;
-  readonly type: 'feishu' | 'webhook';
+  readonly type: 'feishu' | 'webhook' | 'telegram';
   readonly enabled: boolean;
   readonly allowedSenders: readonly string[];
   readonly allowedChats?: readonly string[];
@@ -60,6 +69,7 @@ export interface ChannelView {
   readonly hasEncryptKey: boolean;
   readonly hasSignSecret: boolean;
   readonly hasInboundSecret: boolean;
+  readonly hasBotToken: boolean;
 }
 
 /** `GET /assistant/channels` 里 `config` 字段（不含 HTTP 层的 ok）。 */
@@ -68,7 +78,11 @@ export interface ChannelConfigView {
   readonly file: string;
   readonly channels: readonly ChannelView[];
   /** 被环境变量覆盖（因此面板只读）的字段名，按通道类型分组。 */
-  readonly overridden: { readonly feishu: readonly string[]; readonly webhook: readonly string[] };
+  readonly overridden: {
+    readonly feishu: readonly string[];
+    readonly webhook: readonly string[];
+    readonly telegram: readonly string[];
+  };
   /** 非空表示文件现在读不出来（不是合法 JSON / 清单不合规），面板要显眼提示。 */
   readonly problem?: string;
 }
@@ -182,8 +196,8 @@ function parseChannel(
   const id = typeof raw.id === 'string' ? raw.id.trim() : '';
   if (!ID.test(id)) return { ok: false, message: where + '.id 只允许小写字母、数字、_ 与 -（1–32 位）' };
   if (RESERVED_IDS.has(id)) return { ok: false, message: where + '.id 是保留 id：' + id };
-  if (raw.type !== 'feishu' && raw.type !== 'webhook')
-    return { ok: false, message: where + '.type 只能是 feishu 或 webhook' };
+  if (raw.type !== 'feishu' && raw.type !== 'webhook' && raw.type !== 'telegram')
+    return { ok: false, message: where + '.type 只能是 feishu、webhook 或 telegram' };
   const enabled = raw.enabled === undefined ? true : raw.enabled;
   if (typeof enabled !== 'boolean') return { ok: false, message: where + '.enabled 必须是布尔值' };
   const senders = listOf(raw, 'allowedSenders', where);
@@ -204,6 +218,24 @@ function parseChannel(
         allowedSenders,
         ...(inboundSecret.value === undefined ? {} : { inboundSecret: inboundSecret.value }),
         ...(outboundUrl.value === undefined ? {} : { outboundUrl: outboundUrl.value }),
+      },
+    };
+  }
+
+  if (raw.type === 'telegram') {
+    const botToken = textOf(raw, 'botToken', where);
+    if ('error' in botToken) return { ok: false, message: botToken.error };
+    const chats = listOf(raw, 'allowedChats', where);
+    if ('error' in chats) return { ok: false, message: chats.error };
+    return {
+      ok: true,
+      channel: {
+        id,
+        type: 'telegram',
+        enabled,
+        allowedSenders,
+        allowedChats: chats.value ?? [],
+        ...(botToken.value === undefined ? {} : { botToken: botToken.value }),
       },
     };
   }
@@ -294,7 +326,15 @@ function viewOf(channel: StoredChannel): ChannelView {
     hasEncryptKey: false,
     hasSignSecret: false,
     hasInboundSecret: false,
+    hasBotToken: false,
   };
+  if (channel.type === 'telegram') {
+    return {
+      ...base,
+      allowedChats: channel.allowedChats,
+      hasBotToken: channel.botToken !== undefined && channel.botToken !== '',
+    };
+  }
   if (channel.type === 'webhook') {
     return {
       ...base,
@@ -313,7 +353,7 @@ function viewOf(channel: StoredChannel): ChannelView {
 }
 
 /** 环境变量覆盖：字段名 → 环境变量名（面板据此把输入框标只读）。 */
-const ENV_FIELDS: Readonly<Record<'feishu' | 'webhook', readonly (readonly [string, string])[]>> = {
+const ENV_FIELDS: Readonly<Record<'feishu' | 'webhook' | 'telegram', readonly (readonly [string, string])[]>> = {
   feishu: [
     ['verificationToken', 'DSH_PET_FEISHU_VERIFICATION_TOKEN'],
     ['botWebhook', 'DSH_PET_FEISHU_BOT_WEBHOOK'],
@@ -327,10 +367,15 @@ const ENV_FIELDS: Readonly<Record<'feishu' | 'webhook', readonly (readonly [stri
     ['outboundUrl', 'DSH_PET_WEBHOOK_OUTBOUND_URL'],
     ['allowedSenders', 'DSH_PET_WEBHOOK_ALLOWED_SENDERS'],
   ],
+  telegram: [
+    ['botToken', 'DSH_PET_TELEGRAM_BOT_TOKEN'],
+    ['allowedSenders', 'DSH_PET_TELEGRAM_ALLOWED_SENDERS'],
+    ['allowedChats', 'DSH_PET_TELEGRAM_ALLOWED_CHATS'],
+  ],
 };
 
 /** 算出被环境变量覆盖的字段。 */
-function overriddenFields(env: NodeJS.ProcessEnv, type: 'feishu' | 'webhook'): string[] {
+function overriddenFields(env: NodeJS.ProcessEnv, type: 'feishu' | 'webhook' | 'telegram'): string[] {
   return ENV_FIELDS[type].filter(([, name]) => (env[name] ?? '').trim() !== '').map(([field]) => field);
 }
 
@@ -346,6 +391,12 @@ function inherit(next: StoredChannel, previous: StoredChannel | undefined): Stor
       ...(next.outboundUrl === undefined && previous.outboundUrl !== undefined
         ? { outboundUrl: previous.outboundUrl }
         : {}),
+    };
+  }
+  if (next.type === 'telegram' && previous.type === 'telegram') {
+    return {
+      ...next,
+      ...(next.botToken === undefined && previous.botToken !== undefined ? { botToken: previous.botToken } : {}),
     };
   }
   if (next.type === 'feishu' && previous.type === 'feishu') {
@@ -378,6 +429,8 @@ function inherit(next: StoredChannel, previous: StoredChannel | undefined): Stor
 export function createChannelConfig(options: {
   readonly file: string;
   readonly env: NodeJS.ProcessEnv;
+  /** 可选日志出口：长轮询失败的告警走这里。 */
+  readonly log?: { warn(message: string): void };
 }): ChannelConfigService {
   const { file, env } = options;
   return {
@@ -392,13 +445,17 @@ export function createChannelConfig(options: {
       return {
         file,
         channels: read.channels.map(viewOf),
-        overridden: { feishu: overriddenFields(env, 'feishu'), webhook: overriddenFields(env, 'webhook') },
+        overridden: {
+          feishu: overriddenFields(env, 'feishu'),
+          webhook: overriddenFields(env, 'webhook'),
+          telegram: overriddenFields(env, 'telegram'),
+        },
         ...(read.problem === undefined ? {} : { problem: read.problem }),
       };
     },
 
     plan(): ChannelPlan {
-      return planChannels(env, readFile(file).channels);
+      return planChannels(env, readFile(file).channels, options.log === undefined ? {} : { log: options.log });
     },
 
     normalize(

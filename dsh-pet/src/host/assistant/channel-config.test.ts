@@ -98,7 +98,11 @@ describe('通道密钥文件：整份写入与脱敏', () => {
         plan.channels.map((channel) => channel.id),
         ['feishu', 'webhook'],
       );
-      assert.deepEqual(plan.pending, []);
+      assert.deepEqual(
+        plan.pending.map((item) => item.id),
+        ['telegram'],
+        'Telegram 没配，仍在 pending 里（与纯环境变量口径一致）',
+      );
     } finally {
       h.cleanup();
     }
@@ -242,8 +246,8 @@ describe('通道密钥文件：环境变量优先与装配', () => {
       assert.deepEqual(blocked.channels, []);
       assert.deepEqual(
         blocked.pending.map((one) => one.id),
-        ['feishu', 'webhook'],
-        '飞书没配 + webhook 缺白名单，两条都进 pending',
+        ['feishu', 'webhook', 'telegram'],
+        '飞书没配 + webhook 缺白名单 + Telegram 没配，三条都进 pending',
       );
       assert.match(blocked.pending[1]!.reason, /ALLOWED_SENDERS/);
 
@@ -252,8 +256,8 @@ describe('通道密钥文件：环境变量优先与装配', () => {
       assert.deepEqual(disabled.channels, []);
       assert.deepEqual(
         disabled.pending.map((one) => one.id),
-        ['feishu'],
-        '停用的 webhook 不注册也不进 pending（另一种没配的照旧说明缺什么）',
+        ['feishu', 'telegram'],
+        '停用的 webhook 不注册也不进 pending（其它没配的照旧说明缺什么）',
       );
     } finally {
       h.cleanup();
@@ -274,9 +278,69 @@ describe('通道密钥文件：环境变量优先与装配', () => {
       );
       assert.deepEqual(
         plan.pending.map((item) => item.id),
-        ['feishu'],
-        '没配的另一种仍在 pending 里（与纯环境变量口径一致）',
+        ['feishu', 'telegram'],
+        '没配的其它通道仍在 pending 里（与纯环境变量口径一致）',
       );
+    } finally {
+      h.cleanup();
+    }
+  });
+});
+
+describe('Telegram 通道：token 落盘但只回 hasBotToken', () => {
+  const TELEGRAM = {
+    id: 'telegram',
+    type: 'telegram' as const,
+    enabled: true,
+    botToken: '123456:AA-secret',
+    allowedSenders: ['42'],
+    allowedChats: ['-100'],
+  };
+
+  test('保存 → 视图只有 hasBotToken；装配拿到 telegram 通道', () => {
+    const h = harness();
+    try {
+      assert.equal(h.service.save({ channels: [TELEGRAM] }).ok, true);
+      const view = h.service.view();
+      const one = view.channels[0]!;
+      assert.equal(one.type, 'telegram');
+      assert.equal(one.hasBotToken, true);
+      assert.deepEqual(one.allowedSenders, ['42']);
+      assert.deepEqual(one.allowedChats, ['-100']);
+      assert.equal(JSON.stringify(view).includes('AA-secret'), false, 'token 不回显');
+      const plan = h.service.plan();
+      assert.deepEqual(
+        plan.channels.map((channel) => channel.id),
+        ['telegram'],
+      );
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  test('环境变量非空时覆盖 token，视图把 token 标为被覆盖', () => {
+    const h = harness({ DSH_PET_TELEGRAM_BOT_TOKEN: '777:env-token' });
+    try {
+      assert.equal(h.service.save({ channels: [TELEGRAM] }).ok, true);
+      const view = h.service.view();
+      assert.deepEqual(view.overridden.telegram, ['botToken']);
+      assert.equal(view.channels[0]!.hasBotToken, true, '文件里的旧值还在，只是不生效');
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  test('同名条目留空 = 保持：再存一次没填 token，文件里的旧值还在', () => {
+    const h = harness();
+    try {
+      assert.equal(h.service.save({ channels: [TELEGRAM] }).ok, true);
+      assert.equal(
+        h.service.save({ channels: [{ ...TELEGRAM, botToken: undefined, allowedChats: ['-200'] }] }).ok,
+        true,
+      );
+      const raw = JSON.parse(readFileSync(h.file, 'utf8')) as { channels: Array<Record<string, unknown>> };
+      assert.equal(raw.channels[0]?.botToken, '123456:AA-secret');
+      assert.deepEqual(raw.channels[0]?.allowedChats, ['-200']);
     } finally {
       h.cleanup();
     }

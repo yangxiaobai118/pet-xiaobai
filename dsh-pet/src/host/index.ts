@@ -238,6 +238,7 @@ export function apply(raw: HostContext | Record<string, unknown>): void {
   const assistantChannels = createChannelConfig({
     file: join(userRoot, ASSISTANT_CHANNELS_FILE),
     env: process.env,
+    log: { warn: (message: string) => log.warn(message) },
   });
   const channelPlan = assistantChannels.plan();
   for (const item of channelPlan.pending) {

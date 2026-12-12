@@ -110,3 +110,50 @@ describe('probeChannel：通用 webhook', () => {
     assert.equal(h.calls.length, 0);
   });
 });
+
+describe('probeChannel：Telegram', () => {
+  test('getMe 通 = 就绪（不往会话里发测试消息）', async () => {
+    const h = harness(
+      () => new Response(JSON.stringify({ ok: true, result: { id: 1, username: 'xiaobai_bot' } }), { status: 200 }),
+    );
+    const entry = {
+      id: 'telegram',
+      type: 'telegram' as const,
+      enabled: true,
+      botToken: '123:abc',
+      allowedSenders: ['42'],
+      allowedChats: [],
+    };
+    const result = await probeChannel(entry, { fetchImpl: h.fetchImpl, apiBase: 'https://tg.test' });
+    assert.equal(result.ok, true);
+    assert.match(result.message, /@xiaobai_bot/);
+    assert.deepEqual(
+      h.calls.map((one) => one.url),
+      ['https://tg.test/bot123:abc/getMe'],
+    );
+  });
+
+  test('token 无效 → 失败并带上 Telegram 的原话；缺 token 不发请求', async () => {
+    const h = harness(() => new Response(JSON.stringify({ ok: false, description: 'Unauthorized' }), { status: 401 }));
+    const entry = {
+      id: 'telegram',
+      type: 'telegram' as const,
+      enabled: true,
+      botToken: 'bad',
+      allowedSenders: ['42'],
+      allowedChats: [],
+    };
+    const result = await probeChannel(entry, { fetchImpl: h.fetchImpl, apiBase: 'https://tg.test' });
+    assert.equal(result.ok, false);
+    assert.match(result.message, /Unauthorized|无效/);
+
+    const noToken = harness(() => new Response('{}', { status: 200 }));
+    const missing = await probeChannel(
+      { ...entry, botToken: undefined },
+      { fetchImpl: noToken.fetchImpl, apiBase: 'https://tg.test' },
+    );
+    assert.equal(missing.ok, false);
+    assert.match(missing.message, /Bot token/);
+    assert.equal(noToken.calls.length, 0);
+  });
+});

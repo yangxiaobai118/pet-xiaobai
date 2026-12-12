@@ -555,6 +555,13 @@ test('MCP / 助理通道的「测试连接」：按草稿测，结果落在那�
   assert.doesNotMatch(bodyOf('testAssistantChannel'), /saveAssistantChannels|PUT/);
 });
 
+test('助理通道支持 Telegram：填 bot token 即可（原生长轮询，不用桥）', () => {
+  assert.match(settingsScript, /'telegram'/, '类型下拉含 telegram');
+  assert.match(settingsScript, /Telegram 机器人/, '类型文案');
+  assert.match(settingsScript, /botToken/, '提交体带 botToken');
+  assert.match(settingsScript, /DSH_PET_TELEGRAM_BOT_TOKEN/, '环境变量覆盖提示里带 token 变量');
+});
+
 test('配置卡片：保存按钮在顶部、保存后给回执、当前生效的通道/服务一眼可见', () => {
   // 保存动作置顶：填完直接看得到（用户反馈：按钮在卡片底部，不知道有没有保存成功）。
   assert.match(settingsScript, /text: assistantChannelView\.saving \? '正在保存…' : '保存并生效'/, '通道保存按钮');

@@ -22,11 +22,18 @@
  * 变量清单（通用 webhook）：
  * - `DSH_PET_WEBHOOK_INBOUND_SECRET`、`DSH_PET_WEBHOOK_OUTBOUND_URL`（必填）
  * - `DSH_PET_WEBHOOK_ALLOWED_SENDERS`、`DSH_PET_WEBHOOK_ALLOW_ALL`
+ *
+ * 变量清单（Telegram，原生 Bot API 长轮询，只要一个 token）：
+ * - `DSH_PET_TELEGRAM_BOT_TOKEN`（必填）BotFather 给的 token
+ * - `DSH_PET_TELEGRAM_ALLOWED_SENDERS`（逗号分隔的数字 user id；不填且不放开 = 全拒）
+ * - `DSH_PET_TELEGRAM_ALLOWED_CHATS`（可选）chat id 白名单
+ * - `DSH_PET_TELEGRAM_ALLOW_ALL=1`（危险，显式放开白名单）
  * @module pet-xiaobai/src/host/assistant/channels/plan
  */
 import { createFeishuChannel, FEISHU_CHANNEL_ID, type FeishuConfig } from './feishu.ts';
+import { createTelegramChannel, TELEGRAM_CHANNEL_ID, type TelegramConfig } from './telegram.ts';
 import { createWebhookChannel, WEBHOOK_CHANNEL_ID, type WebhookConfig } from './webhook.ts';
-import type { WebhookChannel } from '../channel.ts';
+import type { AssistantChannel } from '../channel.ts';
 
 /** 一条没起起来的通道：id、展示名与「缺什么」。 */
 export interface PendingChannel {
@@ -36,10 +43,15 @@ export interface PendingChannel {
   readonly reason: string;
 }
 
+/** 装配时可选的日志出口（长轮询失败要说出来）。 */
+export interface PlanOptions {
+  readonly log?: { warn(message: string): void };
+}
+
 /** 装配结论。 */
 export interface ChannelPlan {
-  /** 可以注册的通道（已配齐凭证）。 */
-  readonly channels: readonly WebhookChannel[];
+  /** 可以注册的通道（已配齐凭证；webhook 与长轮询两类都在这里）。 */
+  readonly channels: readonly AssistantChannel[];
   /** 没起起来的通道（缺项），面板据此说明「为什么没有飞书」。 */
   readonly pending: readonly PendingChannel[];
 }
@@ -64,7 +76,7 @@ export interface WebhookFileConfig {
 /** 密钥文件里的一条通道（装配只关心这些字段，id / enabled 由装配层判）。 */
 export interface ChannelFileEntry {
   readonly id: string;
-  readonly type: 'feishu' | 'webhook';
+  readonly type: 'feishu' | 'webhook' | 'telegram';
   readonly enabled: boolean;
   readonly verificationToken?: string;
   readonly botWebhook?: string;
@@ -74,6 +86,8 @@ export interface ChannelFileEntry {
   readonly outboundUrl?: string;
   readonly allowedSenders?: readonly string[];
   readonly allowedChats?: readonly string[];
+  /** Telegram：BotFather 给的 token。 */
+  readonly botToken?: string;
 }
 
 /** 逗号分隔列表：去空白、丢空项、去重。 */
@@ -189,6 +203,44 @@ export function webhookConfigFrom(env: NodeJS.ProcessEnv, file?: WebhookFileConf
   return { ok: true, config: { inboundSecret, outboundUrl, allowedSenders, allowAll } };
 }
 
+/** 密钥文件里 Telegram 通道的字段。 */
+export interface TelegramFileConfig {
+  readonly botToken?: string;
+  readonly allowedSenders?: readonly string[];
+  readonly allowedChats?: readonly string[];
+}
+
+/** Telegram 通道的配置装配结论。 */
+type TelegramPlan = { ok: true; config: TelegramConfig } | { ok: false; reason: string };
+
+/**
+ * 从环境变量（与可选的密钥文件条目）读 Telegram 配置。
+ *
+ * 只要一个 bot token：收消息走长轮询，不需要公网地址，也不需要在 Telegram 后台配任何 URL。
+ *
+ * @param env - 进程环境（测试注入）。
+ * @param file - 密钥文件里这一条（没有就是纯环境变量装配）。
+ * @returns 配齐的配置，或「缺哪几项」。
+ */
+export function telegramConfigFrom(env: NodeJS.ProcessEnv, file?: TelegramFileConfig): TelegramPlan {
+  const botToken = pick(env, 'DSH_PET_TELEGRAM_BOT_TOKEN', file?.botToken);
+  if (botToken === '') {
+    return { ok: false, reason: '缺少 DSH_PET_TELEGRAM_BOT_TOKEN（面板里也能填）' };
+  }
+  const allowedSenders = pickList(env, 'DSH_PET_TELEGRAM_ALLOWED_SENDERS', file?.allowedSenders);
+  const allowedChats = pickList(env, 'DSH_PET_TELEGRAM_ALLOWED_CHATS', file?.allowedChats);
+  const allowAll = flagOf(env, 'DSH_PET_TELEGRAM_ALLOW_ALL');
+  if (allowedSenders.length === 0 && !allowAll) {
+    return {
+      ok: false,
+      reason:
+        'Telegram 通道已拿到 bot token，但没有白名单：设置 DSH_PET_TELEGRAM_ALLOWED_SENDERS=' +
+        '<数字 user id,...>（或 DSH_PET_TELEGRAM_ALLOW_ALL=1 显式放开，或在面板里填）后才对外服务',
+    };
+  }
+  return { ok: true, config: { botToken, allowedSenders, allowedChats, allowAll } };
+}
+
 /**
  * 装配这次要注册的通道。
  *
@@ -199,11 +251,15 @@ export function webhookConfigFrom(env: NodeJS.ProcessEnv, file?: WebhookFileConf
  * @param stored - 密钥文件里的通道（可选；不传等价于纯环境变量装配）。
  * @returns 可注册的通道与没起起来的通道。
  */
-export function planChannels(env: NodeJS.ProcessEnv, stored?: readonly ChannelFileEntry[]): ChannelPlan {
-  const channels: WebhookChannel[] = [];
+export function planChannels(
+  env: NodeJS.ProcessEnv,
+  stored?: readonly ChannelFileEntry[],
+  options: PlanOptions = {},
+): ChannelPlan {
+  const channels: AssistantChannel[] = [];
   const pending: PendingChannel[] = [];
 
-  const entryOf = (type: 'feishu' | 'webhook'): ChannelFileEntry | undefined =>
+  const entryOf = (type: 'feishu' | 'webhook' | 'telegram'): ChannelFileEntry | undefined =>
     (stored ?? []).find((one) => one.type === type);
 
   const feishuEntry = entryOf('feishu');
@@ -218,6 +274,22 @@ export function planChannels(env: NodeJS.ProcessEnv, stored?: readonly ChannelFi
     const webhook = webhookConfigFrom(env, webhookEntry);
     if (webhook.ok) channels.push(createWebhookChannel(webhook.config).channel);
     else pending.push({ id: WEBHOOK_CHANNEL_ID, label: '通用 webhook', reason: webhook.reason });
+  }
+
+  const telegramEntry = entryOf('telegram');
+  if (telegramEntry === undefined || telegramEntry.enabled) {
+    const telegram = telegramConfigFrom(env, telegramEntry);
+    if (telegram.ok) {
+      // DSH_PET_TELEGRAM_API_BASE 只给自测用（指向假 Bot API）；生产不设，走官方地址。
+      const apiBase = (env.DSH_PET_TELEGRAM_API_BASE ?? '').trim();
+      channels.push(
+        createTelegramChannel({
+          ...telegram.config,
+          ...(apiBase === '' ? {} : { apiBase }),
+          ...(options.log === undefined ? {} : { log: options.log }),
+        }).channel,
+      );
+    } else pending.push({ id: TELEGRAM_CHANNEL_ID, label: 'Telegram', reason: telegram.reason });
   }
 
   return { channels, pending };

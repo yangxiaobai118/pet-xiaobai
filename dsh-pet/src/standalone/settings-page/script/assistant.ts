@@ -109,6 +109,11 @@ function assistantChannelEnvName(type, field) {
       allowedSenders: 'DSH_PET_FEISHU_ALLOWED_SENDERS',
       allowedChats: 'DSH_PET_FEISHU_ALLOWED_CHATS',
     },
+    telegram: {
+      botToken: 'DSH_PET_TELEGRAM_BOT_TOKEN', // secret-scan: ignore —— 这是环境变量名，不是密钥值
+      allowedSenders: 'DSH_PET_TELEGRAM_ALLOWED_SENDERS',
+      allowedChats: 'DSH_PET_TELEGRAM_ALLOWED_CHATS',
+    },
     webhook: {
       inboundSecret: 'DSH_PET_WEBHOOK_INBOUND_SECRET', // secret-scan: ignore —— 这是环境变量名，不是密钥值
       outboundUrl: 'DSH_PET_WEBHOOK_OUTBOUND_URL',
@@ -139,6 +144,8 @@ function assistantChannelDraft(config) {
     hasEncryptKey: one.hasEncryptKey === true,
     hasSignSecret: one.hasSignSecret === true,
     hasInboundSecret: one.hasInboundSecret === true,
+    botToken: '',
+    hasBotToken: one.hasBotToken === true,
   }));
 }
 
@@ -153,6 +160,14 @@ function assistantChannelBody() {
         enabled: row.enabled !== false,
         allowedSenders: assistantListOf(row.allowedSenders),
       };
+      if (row.type === 'telegram') {
+        const token = String(row.botToken || '').trim();
+        return Object.assign(
+          base,
+          { allowedChats: assistantListOf(row.allowedChats) },
+          token === '' ? {} : { botToken: token },
+        );
+      }
       if (row.type === 'webhook') {
         const secret = String(row.inboundSecret || '').trim();
         const url = String(row.outboundUrl || '').trim();
@@ -203,6 +218,8 @@ function addAssistantChannel(type) {
     encryptKey: '',
     signSecret: '',
     inboundSecret: '',
+    botToken: '',
+    hasBotToken: false,
     hasVerificationToken: false,
     hasBotWebhook: false,
     hasEncryptKey: false,
@@ -387,7 +404,9 @@ function assistantChannelField(row, index, overridden, field, label, options) {
 /** 「通道配置」卡：在面板里填凭证与白名单，保存即写受控文件并重新装配。 */
 function assistantChannelConfigCard(config, liveChannels) {
   const rows = Array.isArray(assistantChannelView.draft) ? assistantChannelView.draft : [];
-  const types = ['feishu', 'webhook'].filter((type) => !rows.some((row) => row.type === type));
+  const types = ['feishu', 'telegram', 'webhook'].filter((type) => !rows.some((row) => row.type === type));
+  /** 类型的中文名（面板里只有这三处要用，不另建字典）。 */
+  const typeLabel = (type) => (type === 'feishu' ? '飞书' : type === 'telegram' ? 'Telegram 机器人' : '通用 webhook');
   const overriddenOf = (type) => {
     const block = config && config.overridden ? config.overridden[type] : null;
     return Array.isArray(block) ? block : [];
@@ -419,7 +438,15 @@ function assistantChannelConfigCard(config, liveChannels) {
           enabled,
           make('span', { class: 'rowCheckTitle', text: '启用这条通道（停用后不注册，也不报缺配置）' }),
         ]));
-        if (row.type === 'webhook') {
+        if (row.type === 'telegram') {
+        const token = String(row.botToken || '').trim();
+        return Object.assign(
+          base,
+          { allowedChats: assistantListOf(row.allowedChats) },
+          token === '' ? {} : { botToken: token },
+        );
+      }
+      if (row.type === 'webhook') {
           fields.push(assistantChannelField(row, index, overridden, 'inboundSecret', '入站共享密钥（Authorization: Bearer）', {
             password: true,
             saved: row.hasInboundSecret,
@@ -475,7 +502,7 @@ function assistantChannelConfigCard(config, liveChannels) {
           make('div', { class: 'rowMain' }, [
             make('span', {
               class: 'rowTitle',
-              text: (row.type === 'feishu' ? '飞书' : '通用 webhook') + '（' + row.id + '）',
+              text: typeLabel(row.type) + '（' + row.id + '）',
             }),
             make('span', {
               class: 'rowDesc',
@@ -501,7 +528,7 @@ function assistantChannelConfigCard(config, liveChannels) {
   if (types.length > 0) {
     const select = make('select', { id: 'assistant-channel-new' });
     for (const type of types) {
-      select.append(make('option', { value: type, text: type === 'feishu' ? '飞书' : '通用 webhook' }));
+      select.append(make('option', { value: type, text: typeLabel(type) }));
     }
     addRow.push(select, make('button', {
       class: 'btn ghost',

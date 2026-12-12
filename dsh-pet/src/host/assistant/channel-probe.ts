@@ -38,6 +38,8 @@ export interface ChannelProbeOptions {
   readonly timeoutMs?: number;
   /** 注入时钟（签名用；测试用）。 */
   readonly now?: () => number;
+  /** Telegram Bot API 基址（测试用；缺省 `https://api.telegram.org`）。 */
+  readonly apiBase?: string;
 }
 
 /**
@@ -63,6 +65,31 @@ export async function probeChannel(
   const limitedFetch: typeof fetch = (input, init) =>
     rawFetch(input, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   const draft: OutboundDraft = { conversationId: 'probe', kind: 'notice', text: CHANNEL_PROBE_TEXT };
+
+  if (entry.type === 'telegram') {
+    // 只验 token（getMe）：长轮询由宿主在保存后自己起，这里不该往用户会话里发测试消息。
+    if (entry.botToken === undefined || entry.botToken === '') {
+      return done(false, '缺少 Bot token（BotFather 给的那串）');
+    }
+    const apiBase = (options.apiBase ?? 'https://api.telegram.org').replace(/\/+$/, '');
+    try {
+      const response = await limitedFetch(apiBase + '/bot' + entry.botToken + '/getMe');
+      const payload = (await response.json().catch(() => null)) as {
+        ok?: unknown;
+        result?: { username?: unknown };
+        description?: unknown;
+      } | null;
+      if (!response.ok || payload === null || payload.ok !== true) {
+        const why =
+          payload && typeof payload.description === 'string' ? payload.description : 'HTTP ' + String(response.status);
+        return done(false, 'Bot token 无效：' + why);
+      }
+      const username = payload.result && typeof payload.result.username === 'string' ? payload.result.username : '';
+      return done(true, '机器人' + (username === '' ? '' : ' @' + username) + ' 就绪（保存后自动开始长轮询）');
+    } catch (error) {
+      return done(false, error instanceof Error ? error.message : String(error));
+    }
+  }
 
   if (entry.type === 'webhook') {
     if (entry.outboundUrl === undefined || entry.outboundUrl === '') {

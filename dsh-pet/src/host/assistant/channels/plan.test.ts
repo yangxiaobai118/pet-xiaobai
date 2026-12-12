@@ -81,12 +81,12 @@ describe('通用 webhook：环境变量装配', () => {
 });
 
 describe('planChannels', () => {
-  test('空环境：两条通道都挂「缺什么」，没有可注册通道', () => {
+  test('空环境：三种通道都挂「缺什么」，没有可注册通道', () => {
     const plan = planChannels({});
     assert.equal(plan.channels.length, 0);
     assert.deepEqual(
       plan.pending.map((item) => item.id),
-      ['feishu', 'webhook'],
+      ['feishu', 'webhook', 'telegram'],
     );
   });
 
@@ -102,7 +102,7 @@ describe('planChannels', () => {
     );
     assert.deepEqual(
       plan.pending.map((item) => item.id),
-      ['feishu'],
+      ['feishu', 'telegram'],
     );
   });
 
@@ -167,17 +167,62 @@ describe('密钥文件 × 环境变量：环境变量优先', () => {
     assert.deepEqual(plan.channels, []);
     assert.match(plan.pending[0]?.reason ?? '', /DSH_PET_FEISHU_BOT_WEBHOOK/);
 
-    // 停用的通道不注册、也不进 pending；另一种没配的照旧在 pending 里说清缺什么。
+    // 停用的通道不注册、也不进 pending；其它没配的照旧在 pending 里说清缺什么。
     const disabled = planChannels({}, [{ ...FEISHU_FILE, enabled: false }]);
     assert.deepEqual(disabled.channels, []);
     assert.deepEqual(
       disabled.pending.map((item) => item.id),
-      ['webhook'],
+      ['webhook', 'telegram'],
     );
   });
 
   test('文件里没配时保持纯环境变量口径', () => {
     const plan = planChannels({}, []);
-    assert.equal(plan.pending.length, 2, '两种通道都缺配置');
+    assert.equal(plan.pending.length, 3, '三种通道都缺配置');
+  });
+
+  test('Telegram：一个 bot token + 白名单就能起；缺白名单/缺 token 各自说清', () => {
+    const ok = planChannels({
+      DSH_PET_TELEGRAM_BOT_TOKEN: '123:abc',
+      DSH_PET_TELEGRAM_ALLOWED_SENDERS: '42',
+    });
+    assert.deepEqual(
+      ok.channels.map((channel) => channel.id),
+      ['telegram'],
+    );
+    assert.equal(ok.channels[0]?.capabilities.approvals, true);
+
+    const noToken = planChannels({ DSH_PET_TELEGRAM_ALLOWED_SENDERS: '42' });
+    assert.match(noToken.pending.find((item) => item.id === 'telegram')?.reason ?? '', /DSH_PET_TELEGRAM_BOT_TOKEN/);
+
+    const noList = planChannels({ DSH_PET_TELEGRAM_BOT_TOKEN: '123:abc' });
+    assert.match(noList.pending.find((item) => item.id === 'telegram')?.reason ?? '', /ALLOWED_SENDERS/);
+  });
+
+  test('Telegram：文件里只存 token，环境变量可覆盖；enabled:false 不注册也不 pending', () => {
+    const file = {
+      id: 'telegram',
+      type: 'telegram' as const,
+      enabled: true,
+      botToken: 'file-token',
+      allowedSenders: ['42'],
+      allowedChats: [],
+    };
+    const fromFile = planChannels({}, [file]);
+    assert.deepEqual(
+      fromFile.channels.map((channel) => channel.id),
+      ['telegram'],
+    );
+    const overridden = planChannels({ DSH_PET_TELEGRAM_BOT_TOKEN: 'env-token' }, [file]);
+    assert.deepEqual(
+      overridden.channels.map((channel) => channel.id),
+      ['telegram'],
+    );
+    const disabled = planChannels({}, [{ ...file, enabled: false }]);
+    assert.equal(
+      disabled.pending.some((item) => item.id === 'telegram'),
+      false,
+      '停用的不进 pending',
+    );
   });
 });
