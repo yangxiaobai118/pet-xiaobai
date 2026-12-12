@@ -415,7 +415,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3772 条单测（1 条既有 skip）
+pnpm test                           # 3774 条单测（1 条既有 skip）
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自测（假模型 + 临时数据根）
@@ -496,14 +496,16 @@ pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自
 ## 6.4 仍未真机验证的
 
 - DSH 宿主侧（插件装在 DSH 里）的一切行为；
-- 独立模式设置页的**视觉呈现**（本轮全部 UI 改动只验到节点形状与真实 HTTP 链路，没有浏览器）；
+- ~~独立模式设置页的**视觉呈现**~~ **已验证（2026-12-12）**：用户在 Chrome 里逐屏看过整页
+  （宠物 / 全局开关 / 语音 / 余额 / 外观字体 / 拖拽手感 / 动作频率 / 对话上下文 / 长期记忆 / 环境定位 /
+  高级 / 模型连接），布局与控件状态正常；顺带修了两处交互歧义（见 7.1 本轮那一行）；
 - 真实 MCP server（飞书 / TG）的连接与调用——需要用户填自己的 `mcp.json` 后实测。
 
 ---
 
 # 七、续接轮交接（MCP / 原生 tool_calls / 多图 收口）
 
-> 最新 HEAD：`824927d`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3772**）。
+> 最新 HEAD：`0cf5926`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3774**）。
 > 本节前半是「三件技术债收口」（MCP / 原生 tool_calls / 多图），后半是**助理 P0**（回环通道 +
 > 会话映射 + 审批转发）。**新开对话先读本节，再回看 6.3 的环境坑**；助理的决策与不变量另见
 > `docs/audit/ASSISTANT-P0.md`（代码里只留摘要，别在注释里抄第二份）。
@@ -547,6 +549,11 @@ pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自
 | --- | --- |
 | `824927d` | `plugin/approval-watch.ts`：把人工确认网关包一层——等确认期间 run 进 `waiting-approval`（`GET /agent/runs` 读得到），同时桌宠弹一条「需要你确认：<工具> <参数摘要>」的气泡（30s、不抢动画；裁决后回到 `running`，回复接手气泡）。`M3-SCOPE.md` 的 M3-4 状态回填：事件流 / 面板审批卡 / `origin` 贯通 / 工具循环这四个「未完成」其实早已落地。e2e 增 2 条断言（等确认时 `["waiting-approval"]`、批准后 `["done"]`），自测总数到 **27 项** |
 
+**设置页视觉验证 + 两处交互消歧**（`0cf5926`）
+| 提交 | 内容 |
+| --- | --- |
+| `0cf5926` | 用户整页截图确认设置页视觉可用（6.4 那一项销掉）。顺带：① 同一页两套保存——`#pet-save`→「保存桌宠配置」、`#save`→「保存模型设置」，回执也分开；② 语音识别的下拉不再列「DSH 语音插件」（这个页面只在独立模式跑，含 `HIDDEN_SPEECH_IDS` 注入自 `DSH_SPEECH_PROVIDER_ID`），当前值不可用时显示「未选择」。宿主目录与 DSH 侧一行未动 |
+
 ## 7.2 没做的 / 待验证
 
 1. **助理 P1（真 IM 适配器）**：P0 的四层已通（见 7.1），`assistant/channel.ts` 的契约就是 P1 的落点——
@@ -555,7 +562,8 @@ pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自
    是否接受「常驻 + 填应用凭证」、要不要做发话人白名单。
 2. **真实服务商的原生 function calling**：本机只验证了假流；需要支持 function calling 的模型 + 真机。
 3. **真实 MCP server（飞书/TG）**：需要用户填 `mcp.json` 后实测。
-4. **DSH 宿主侧**与**设置页视觉**：仍未真机验证（与 6.4 同）。
+4. **DSH 宿主侧**：仍未真机验证（插件装在 DSH 里的一切行为，与 6.4 同）。
+   设置页视觉已于本轮验证，见 7.1。
 
 ## 7.3 新增的环境/实现注意点
 
