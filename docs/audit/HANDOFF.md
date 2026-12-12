@@ -315,6 +315,12 @@
       `img-src 'self' blob:` → 补上 `data:`（图片不执行脚本，放行不影响 CSP 的初衷）。
     用例：`chat-image.test.ts` 把「文本为空先报错」改成「只有图 = 合法」+「啥都没有 = bad-request」。
 
+35. **真机反馈：回复「一段一段蹦」**，要逐字。根因在**增量粒度**：上游把若干字打成一个 SSE 增量
+    （常见 3–10 字），我们整块刷 UI 就一顿一顿。宿主侧无法把增量切细（那是模型给什么就是什么），
+    所以在客户端补一层**打字机**：`src/client/chat/typewriter.ts` 维护「已显示 / 待显示」两段，
+    每 16ms 把待显示的头部搬过去；待显示越长每拍搬得越多（约 8 拍追平），流结束时 `flush()` 一次放完，
+    避免尾巴拖住「已结束」。用例 6 条（手动调度器推进，不依赖真实定时器）。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -384,7 +390,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3610 条单测
+pnpm test                           # 3616 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

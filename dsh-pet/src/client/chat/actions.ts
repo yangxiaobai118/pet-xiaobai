@@ -8,6 +8,7 @@
 import { encodeImageFile } from '../../shared/chat/encode.ts';
 import type { ChatOrigin } from '../../shared/chat/send.ts';
 import { cancelRun } from '../../shared/chat/cancel.ts';
+import { createTypewriter } from './typewriter.ts';
 import { streamChat } from '../../shared/chat/stream.ts';
 import { ROUTE_PATH } from '../../shared/constants.ts';
 import {
@@ -133,12 +134,12 @@ export function createSendActions(ports: ActionPorts): {
         }
         // 纯文本走事件流：边到边显示，工具调用实时可见
         const url = ROUTE_PATH + '/chat/stream?pet=' + encodeURIComponent(data.petId) + '&surface=any';
-        let streamed = '';
+        // 上游把若干字打成一个增量，直接整块刷会「一段一段蹦」；这里铺成逐字出现
+        const typer = createTypewriter((shown) => ports.patch({ streamText: shown }));
         const state = await streamChat(url, text, origin, {
           onEvent: (event) => {
             if (event.type === 'text-delta') {
-              streamed += event.delta;
-              ports.patch({ streamText: streamed });
+              typer.push(event.delta);
               return;
             }
             // run 身份一到就记下来：这一刻起「停止」按钮才有事可做
@@ -150,6 +151,8 @@ export function createSendActions(ports: ActionPorts): {
             else if (event.type === 'tool-result') ports.patch({ streamTool: undefined });
           },
         });
+        // 无论成败：先把还没显示完的尾巴放出来（否则最后一句会卡在打字机里）
+        typer.flush();
         if (!state.ok) {
           // 已经被后来的插话顶掉：这一轮的状态不归我管了，别把新一轮的草稿/气泡清掉
           if (ports.generation.current !== myGen) return;
