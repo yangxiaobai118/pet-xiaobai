@@ -79,6 +79,9 @@ const assistantChannelView = {
   signature: null,
   dirty: false,
   issues: {},
+  /** 「测试连接」的每行结果与进行态（按下标存，重画不丢）。 */
+  probes: {},
+  probing: {},
   saving: false,
   overwrite: false,
   note: '',
@@ -207,6 +210,8 @@ function addAssistantChannel(type) {
     hasInboundSecret: false,
   });
   assistantChannelView.dirty = true;
+  assistantChannelView.probes = {};
+  assistantChannelView.probing = {};
   renderAssistant();
 }
 
@@ -233,6 +238,8 @@ async function removeAssistantChannel(index) {
   assistantChannelView.draft.splice(index, 1);
   assistantChannelView.dirty = true;
   assistantChannelView.issues = {};
+  assistantChannelView.probes = {};
+  assistantChannelView.probing = {};
   if (saved) {
     assistantChannelView.note = '已删除「' + row.id + '」，正在保存并重新装配…';
     renderAssistant();
@@ -247,6 +254,35 @@ async function removeAssistantChannel(index) {
   }
   assistantChannelView.note = '已从草稿移除；点「保存通道配置」后生效。';
   renderAssistant();
+}
+
+/**
+ * 测一条通道：按草稿里的这一条**发一条测试消息**（不保存、不改装配）。
+ * 只验出站那一半；入站 Token 只有 IM 真推事件时才参与校验，没法用一次请求验。
+ */
+async function testAssistantChannel(index) {
+  const rows = assistantChannelView.draft;
+  if (!Array.isArray(rows) || !rows[index] || assistantChannelView.probing[index] === true) return;
+  const body = assistantChannelBody().channels[index];
+  assistantChannelView.probing[index] = true;
+  assistantChannelView.probes[index] = { state: 'pending', text: '正在发送测试消息…' };
+  renderAssistant();
+  try {
+    const result = await callApi('POST', '/assistant/channels/test', { channel: body });
+    if (result && result.ok === true) {
+      assistantChannelView.probes[index] = {
+        state: 'ok',
+        text: String(result.message || '已送达') + ' · ' + String(Number(result.durationMs) || 0) + 'ms',
+      };
+    } else {
+      assistantChannelView.probes[index] = { state: 'bad', text: String((result && result.message) || '发送失败') };
+    }
+  } catch (error) {
+    assistantChannelView.probes[index] = { state: 'bad', text: error && error.message ? error.message : String(error) };
+  } finally {
+    assistantChannelView.probing[index] = false;
+    renderAssistant();
+  }
 }
 
 /** 保存通道配置（整份替换 + 重新装配）。失败时逐条标红；需要覆盖时给二次确认按钮。 */
@@ -421,6 +457,15 @@ function assistantChannelConfigCard(config) {
           }));
         }
         if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
+        const probe = assistantChannelView.probes[index];
+        if (probe) {
+          fields.push(make('p', {
+            class: 'fieldHint',
+            ...(probe.state === 'ok' ? { 'data-ok': 'true' } : {}),
+            ...(probe.state === 'bad' ? { 'data-error': 'true' } : {}),
+            text: (probe.state === 'ok' ? '✓ ' : probe.state === 'bad' ? '✗ ' : '… ') + String(probe.text),
+          }));
+        }
         return make('div', { class: 'rowItem tall' }, [
           make('span', { class: 'rowIcon', text: '⇄' }),
           make('div', { class: 'rowMain' }, [
@@ -436,6 +481,13 @@ function assistantChannelConfigCard(config) {
             }),
           ].concat(fields)),
           make('span', { class: 'rowActions' }, [
+            make('button', {
+              class: 'btn ghost',
+              type: 'button',
+              text: assistantChannelView.probing[index] === true ? '测试中…' : '测试连接',
+              disabled: assistantChannelView.probing[index] === true,
+              onclick: () => void testAssistantChannel(index),
+            }),
             make('button', { class: 'btn ghost', type: 'button', text: '删除', onclick: () => void removeAssistantChannel(index) }),
           ]),
         ]);
@@ -519,6 +571,8 @@ function renderAssistant() {
       assistantChannelView.signature = signature;
       assistantChannelView.issues = {};
       assistantChannelView.overwrite = false;
+      assistantChannelView.probes = {};
+      assistantChannelView.probing = {};
       const savedChannels = Array.isArray(channelConfig.channels) ? channelConfig.channels : [];
       assistantChannelView.savedIds = new Set(savedChannels.map((one) => String(one.id || '')));
     }

@@ -6,6 +6,7 @@
  * @module pet-xiaobai/src/host/routes/assistant
  */
 import { LOOPBACK_CHANNEL_ID } from '../assistant/loopback.ts';
+import { probeChannel } from '../assistant/channel-probe.ts';
 import { type RouteResult } from '../http.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 import { failResult, invalidJson, methodNotAllowed, okResult, statusResult } from './result.ts';
@@ -129,6 +130,26 @@ export async function handleAssistantRoutes(deps: PetRouteDeps, input: RouteInpu
     if (method !== 'POST') return methodNotAllowed();
     deps.assistant.applyChannels(deps.assistantChannels.plan());
     return okResult({ ok: true, ...channelsPayload(deps) });
+  }
+
+  // 「测试连接」（面板通道配置）：按当前草稿发一条测试消息出去，**不写文件、不改装配**。
+  // 校验与保存同一套口径；同名条目没填的密钥沿用文件里的（否则测已保存的通道会因缺密钥假失败）。
+  if (rest === 'assistant/channels/test') {
+    if (method !== 'POST') return methodNotAllowed();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body ?? 'null');
+    } catch {
+      return invalidJson('请求体必须是 JSON');
+    }
+    const entry =
+      parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as { channel?: unknown }).channel
+        : undefined;
+    const prepared = deps.assistantChannels.normalize(entry);
+    if (!prepared.ok) return failResult('bad-request', prepared.message);
+    const probe = deps.channelProbe ?? probeChannel;
+    return okResult(await probe(prepared.channel));
   }
 
   // 会话映射清单：外部会话 ↔ 内部会话 id / 宠物 / 最近一轮。

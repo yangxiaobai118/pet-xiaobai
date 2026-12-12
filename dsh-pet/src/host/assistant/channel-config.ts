@@ -112,6 +112,13 @@ export interface ChannelConfigService {
   view(): ChannelConfigView;
   /** 按「环境变量 + 文件」装配这次要注册的通道。 */
   plan(): ChannelPlan;
+  /**
+   * 把面板提交的一条原始配置整理成可用的通道（用于「测试连接」）：
+   * 校验同一套口径，同名条目没填的密钥沿用文件里的值；不写文件。
+   */
+  normalize(
+    raw: unknown,
+  ): { readonly ok: true; readonly channel: StoredChannel } | { readonly ok: false; readonly message: string };
   /** 整份写入并返回规范化后的清单；失败时不写文件。 */
   save(raw: unknown, options?: ChannelSaveOptions): ChannelSaveResult;
 }
@@ -392,6 +399,15 @@ export function createChannelConfig(options: {
 
     plan(): ChannelPlan {
       return planChannels(env, readFile(file).channels);
+    },
+
+    normalize(
+      raw: unknown,
+    ): { readonly ok: true; readonly channel: StoredChannel } | { readonly ok: false; readonly message: string } {
+      const parsed = parseChannel(raw, 0);
+      if (!parsed.ok) return { ok: false, message: stripWhere(parsed.message) };
+      const previous = readFile(file).channels.find((one) => one.id === parsed.channel.id);
+      return { ok: true, channel: inherit(parsed.channel, previous) };
     },
 
     save(raw: unknown, saveOptions: ChannelSaveOptions = {}): ChannelSaveResult {

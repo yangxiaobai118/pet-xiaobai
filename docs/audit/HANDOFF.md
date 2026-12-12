@@ -609,6 +609,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 | A：MCP 服务清单（`60b2898`） | `GET\|PUT /agent/mcp/servers`：GET 回脱敏视图（`env`/`headers` 只给键名），PUT 整份替换 + 校验（复用 `parseMcpConfig` + `main.mcp.allowedRunners`，失败逐条 `issues`、文件坏了要 `overwrite:true`）后**自动重连**；MCP 分区「服务清单」卡（增删改、失败逐行标红、需要覆盖时二次确认）；`--seed-mcp` 截图；单测 9 条 |
 | B：助理通道配置 | `<数据根>/assistant-channels.json` 走受控私密文件（`host/private-file`：0600 / 仅当前 SID + 原子替换；顺手把这段从 `standalone/ai-storage` 抽出来共用）；`GET\|PUT /assistant/channels` + `POST /assistant/channels/reload`；`planChannels(env, file)` 环境变量优先、`enabled:false` 不注册也不 pending；`surface.applyChannels` 热替换（注销旧的再注册新的，回环通道不动）；助理分区「通道配置」卡（密钥留空 = 保持、被 env 覆盖的字段只读、保存失败逐行标红、文件坏了二次确认、密钥只回 `has*`）；`--seed-assistant` 截图；单测 16 条 |
 | 面板细节（密钥眼睛 + 删除即生效） | 密钥框右侧加眼睛（`keyEye`，SVG 由 `createElementNS` 画，**不用 innerHTML**）：只切换「正在输入的那串」的掩码/明文，**保存后自动收回掩码**，已保存的密钥仍然不回显；MCP 服务与助理通道里**删掉已保存的条目**改成「确认 → 立刻写回整份并重连/重装配」（新加的那条仍只改草稿并提示点保存）；长表单行改 `rowItem tall` 贴顶，删除按钮落在配置末尾而不是半中间；截图工具加 `--click2` 验两步确认流 |
+| 「测试连接」（MCP / 助理通道） | 面板每行一个「测试连接」：MCP 走 `POST /agent/mcp/test`（按草稿握手 + 列工具，10s 超时、结束一定收掉传输；**不写文件、不注册**；同名条目没带的 env/headers 沿用文件里的）、助理通道走 `POST /assistant/channels/test`（**只验出站**：飞书机器人 webhook / 通用出站地址各发一条测试消息；入站 Token 没法用一次请求验，缺了如实说）。连不上回 `200 + ok:false`（不是 bad-request），面板把 ✓/✗ 落在那一行下面。单测 11 + 路由 8；真机 e2e 14 项（本地假 MCP + 假出站：握手/列工具/身份回显/连不上/配置不合规/出站带 Bearer/测试正文/无令牌 401） |
 | TG 桥（开发工具，`scripts/dev/tg-bridge.mjs`） | 宿主只认通用 webhook 协议、Telegram 的 Update / `sendMessage` 形状不同，所以加一层薄桥：`getUpdates` 长轮询 → 宿主 `POST /assistant/webhook/webhook`（Bearer 共享密钥）；本地 `POST /tg-out` 收宿主出站 → `sendMessage`（超 4000 字自动分条）。token / 共享密钥只走环境变量；不填 `PET_WEBHOOK_URL` 时从 `<PET_DATA_DIR>/standalone-runtime.json` 读**实际端口**（宿主 3080 被占会顺延，写死端口会连错）。**实测**：假 Telegram + 假宿主的 10 项桥自测（Bearer 401 / 无会话提示忽略 / 正文原样），以及**真独立模式宿主**整链路（通道注册 → TG 消息入站 200 → 宿主失败提示经桥回到原 chat → 桥日志无 token/密钥） |
 
 验证：`bash docs/audit/gate.sh` 11 项全绿；独立模式真起服务实测 22 项（无令牌 PUT 被拒 / 保存后 webhook 立刻注册 / 响应不含密钥值 / 文件确有密钥且 ACL 只剩当前用户一条 `(F)`、无继承项与 Everyone / 不合规整份拒绝且文件原样不动 / `reload` 后停用的通道真的注销）。
@@ -729,6 +730,8 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
   这也是「导入只认这个目录」的代价与好处——路径面小到能一眼看全。
 - **设置页截图工具的四个新参数**（`--seed-pack` / `--entry` / `--click` / `--click2`）：`shots/` 只被 `.gitignore` 忽略，
   **`prettier --check .` 仍会扫到它**（门禁真撞过一次），别往里写脚本中间产物。
+- **「测试连接」不写文件、不改装配**：MCP 探测结束一定 `close()`（stdio 否则会留子进程），
+  通道测试只发一条测试消息；两者都复用保存时的校验与「留空 = 保持」口径。改这块时别让它们悄悄写盘。
 - **TG 桥的入站地址按运行状态发现**：`PET_WEBHOOK_URL` 不填时读 `<PET_DATA_DIR>/standalone-runtime.json` 的 `port`
   （默认数据根 = `%APPDATA%/independent-ai-pet`；便携模式要显式给 `PET_DATA_DIR`）。宿主端口默认 3080 且被占会顺延，
   **别把端口写死**；桥与宿主都在本机回环上，token / 共享密钥只进环境变量。

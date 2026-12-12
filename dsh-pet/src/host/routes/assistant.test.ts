@@ -39,9 +39,14 @@ let gate: ReturnType<typeof createApprovalGate>;
 
 /** 最近一次执行核收到的正文（假执行核回它）。 */
 let lastText = '';
+/** 「测试连接」的假实现：记录收到的通道，结论可由用例改。 */
+let probed: Array<{ id: string; type: string; inboundSecret?: string; botWebhook?: string }> = [];
+let probeReply: Record<string, unknown> = { ok: true, message: '已送达', durationMs: 5 };
 
 beforeEach(() => {
   lastText = '';
+  probed = [];
+  probeReply = { ok: true, message: '已送达', durationMs: 5 };
   dir = mkdtempSync(join(tmpdir(), 'assistant-routes-'));
   channelConfig = createChannelConfig({ file: join(dir, 'assistant-channels.json'), env: {} });
   let n = 0;
@@ -73,7 +78,14 @@ afterEach(async () => {
  * 查询串留在 `url` 里），否则「带参」的用例测不到同一件事。
  */
 async function call(restWithQuery: string, method = 'GET', body?: string) {
-  const deps = { assistant: surface as AssistantSurface, assistantChannels: channelConfig } as unknown as PetRouteDeps;
+  const deps = {
+    assistant: surface as AssistantSurface,
+    assistantChannels: channelConfig,
+    channelProbe: async (channel: { id: string; type: string; inboundSecret?: string; botWebhook?: string }) => {
+      probed.push(channel);
+      return probeReply;
+    },
+  } as unknown as PetRouteDeps;
   const url = new URL('http://127.0.0.1/pet-xiaobai/' + restWithQuery);
   const rest = decodeURIComponent(url.pathname.slice('/pet-xiaobai/'.length));
   return handleAssistantRoutes(deps, {
@@ -203,6 +215,66 @@ describe('/assistant/channels —— 通道配置（面板表单）', () => {
     assert.equal(body.ok, true);
     assert.equal((surface as AssistantSurface).channels.get('webhook')?.id, 'webhook');
     assert.equal(((await call('assistant/channels/reload', 'GET')) as { status: number }).status, 405);
+  });
+});
+
+describe('/assistant/channels/test —— 通道「测试连接」', () => {
+  /** 一条配齐的通用 webhook 通道（与保存用例同一份形状）。 */
+  const WEBHOOK = {
+    id: 'webhook',
+    type: 'webhook',
+    enabled: true,
+    inboundSecret: 'in-secret',
+    outboundUrl: 'https://example.test/out',
+    allowedSenders: ['alice'],
+  };
+
+  test('按草稿发测试消息：不保存、不改装配，没重填的密钥沿用文件里的', async () => {
+    assert.equal(channelConfig.save({ channels: [WEBHOOK] }).ok, true);
+    const before = (surface as AssistantSurface).channels.list().length;
+    const body = objOf(
+      await call(
+        'assistant/channels/test',
+        'POST',
+        JSON.stringify({
+          channel: {
+            id: 'webhook',
+            type: 'webhook',
+            outboundUrl: 'https://example.test/out',
+            allowedSenders: ['alice'],
+          },
+        }),
+      ),
+    );
+    assert.equal(body.ok, true);
+    assert.equal(body.message, '已送达');
+    assert.equal(probed.length, 1);
+    assert.equal(probed[0]?.inboundSecret, 'in-secret', '没重填的密钥沿用文件里的');
+    assert.equal((surface as AssistantSurface).channels.list().length, before, '测试不动装配');
+  });
+
+  test('不合规的通道：bad-request，且不触发探测', async () => {
+    const body = objOf(
+      await call('assistant/channels/test', 'POST', JSON.stringify({ channel: { id: 'Bad Id', type: 'feishu' } })),
+    );
+    assert.equal(body.ok, false);
+    assert.equal(body.reason, 'bad-request');
+    assert.equal(probed.length, 0);
+  });
+
+  test('探测失败原样转述；方法错 405、坏 JSON 400', async () => {
+    probeReply = { ok: false, message: '缺少自定义机器人 webhook', durationMs: 1 };
+    const body = objOf(
+      await call(
+        'assistant/channels/test',
+        'POST',
+        JSON.stringify({ channel: { id: 'feishu', type: 'feishu', verificationToken: 'vt' } }),
+      ),
+    );
+    assert.equal(body.ok, false);
+    assert.match(String(body.message), /机器人 webhook/);
+    assert.equal(((await call('assistant/channels/test')) as { status: number }).status, 405);
+    assert.equal(((await call('assistant/channels/test', 'POST', '{oops')) as { status: number }).status, 400);
   });
 });
 

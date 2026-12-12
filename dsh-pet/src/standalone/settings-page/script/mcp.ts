@@ -23,6 +23,9 @@ const mcpView = {
   signature: '',
   dirty: false,
   issues: {},
+  /** 「测试连接」的每行结果与进行态（按下标存，重画不丢）。 */
+  probes: {},
+  probing: {},
   note: '',
   noteBad: false,
   loadingConfig: false,
@@ -159,6 +162,8 @@ async function saveMcpServers(overwrite, successNote) {
       if (saved) {
         mcpView.draft = mcpDraftFrom(saved);
         mcpView.signature = JSON.stringify(saved);
+        mcpView.probes = {};
+        mcpView.probing = {};
         const savedServers = Array.isArray(saved.servers) ? saved.servers : [];
         mcpView.savedNames = new Set(savedServers.map((one) => String(one.name || '')));
       }
@@ -197,7 +202,46 @@ function addMcpRow() {
   if (!Array.isArray(mcpView.draft)) mcpView.draft = [];
   mcpView.draft.push({ name: '', type: 'stdio', command: '', args: '', url: '', headers: '', headerKeys: [], envKeys: [] });
   mcpView.dirty = true;
+  mcpView.probes = {};
+  mcpView.probing = {};
   renderMcp();
+}
+
+/**
+ * 测一行：按草稿里的这一台去握手 + 列工具（不保存、不注册、不动正在跑的服务）。
+ * 成功报工具数与名字，失败报传输层/协议层的原因；结果只留在这一行的下方。
+ */
+async function testMcpRow(index) {
+  const rows = mcpView.draft;
+  if (!Array.isArray(rows) || !rows[index] || mcpView.probing[index] === true) return;
+  const built = mcpRowBody(rows[index]);
+  if (built.error) {
+    mcpView.probes[index] = { state: 'bad', text: built.error };
+    renderMcp();
+    return;
+  }
+  mcpView.probing[index] = true;
+  mcpView.probes[index] = { state: 'pending', text: '正在连接…' };
+  renderMcp();
+  try {
+    const result = await callApi('POST', '/agent/mcp/test', { server: built.value });
+    if (result && result.ok === true) {
+      const names = Array.isArray(result.tools) ? result.tools.map(String) : [];
+      const shown = names.slice(0, 6).join('、') + (names.length > 6 ? ' 等' : '');
+      mcpView.probes[index] = {
+        state: 'ok',
+        text: '已连上：' + String(names.length) + ' 个工具' + (names.length === 0 ? '' : '（' + shown + '）') +
+          ' · ' + String(Number(result.durationMs) || 0) + 'ms',
+      };
+    } else {
+      mcpView.probes[index] = { state: 'bad', text: String((result && result.message) || '连不上') };
+    }
+  } catch (error) {
+    mcpView.probes[index] = { state: 'bad', text: error && error.message ? error.message : String(error) };
+  } finally {
+    mcpView.probing[index] = false;
+    renderMcp();
+  }
 }
 
 /**
@@ -225,6 +269,8 @@ async function removeMcpRow(index) {
   rows.splice(index, 1);
   mcpView.dirty = true;
   mcpView.issues = {};
+  mcpView.probes = {};
+  mcpView.probing = {};
   if (saved) {
     mcpView.note = '已删除「' + name + '」，正在保存并重连…';
     renderMcp();
@@ -301,6 +347,8 @@ function renderMcp() {
       mcpView.signature = signature;
       mcpView.issues = {};
       mcpView.overwrite = false;
+      mcpView.probes = {};
+      mcpView.probing = {};
       const savedServers = Array.isArray(config.servers) ? config.servers : [];
       mcpView.savedNames = new Set(savedServers.map((one) => String(one.name || '')));
     }
@@ -483,10 +531,27 @@ function mcpServersCard() {
         }
         if (hints.length > 0) fields.push(make('p', { class: 'fieldHint', text: hints.join(' ') }));
         if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
+        // 「测试连接」的结果留在这一行下面：绿字说明连上了几个工具，红字说为什么连不上。
+        const probe = mcpView.probes[index];
+        if (probe) {
+          fields.push(make('p', {
+            class: 'fieldHint',
+            ...(probe.state === 'ok' ? { 'data-ok': 'true' } : {}),
+            ...(probe.state === 'bad' ? { 'data-error': 'true' } : {}),
+            text: (probe.state === 'ok' ? '✓ ' : probe.state === 'bad' ? '✗ ' : '… ') + String(probe.text),
+          }));
+        }
         return make('div', { class: 'rowItem tall' }, [
           make('span', { class: 'rowIcon', text: '✎' }),
           make('div', { class: 'rowMain' }, fields),
           make('span', { class: 'rowActions' }, [
+            make('button', {
+              class: 'btn ghost',
+              type: 'button',
+              text: mcpView.probing[index] === true ? '测试中…' : '测试连接',
+              disabled: mcpView.probing[index] === true,
+              onclick: () => void testMcpRow(index),
+            }),
             make('button', { class: 'btn ghost', type: 'button', text: '删除', onclick: () => void removeMcpRow(index) }),
           ]),
         ]);

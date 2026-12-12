@@ -526,6 +526,26 @@ test('新增的配置条目能删掉：先确认，再立刻写回（MCP / 助�
   assert.match(settingsScript, /flags\.password\s*\?\s*keyField\(/, '助理通道的密钥框也带眼睛');
 });
 
+test('MCP / 助理通道的「测试连接」：按草稿测，结果落在那一行（7.4.2 续）', () => {
+  assert.equal(settingsScript.includes("'/agent/mcp/test'"), true, 'MCP 测试走新端点');
+  assert.equal(settingsScript.includes("'/assistant/channels/test'"), true, '通道测试走新端点');
+  assert.match(settingsScript, /async function testMcpRow/, 'MCP 每行一个测试动作');
+  assert.match(settingsScript, /async function testAssistantChannel/, '通道每行一个测试动作');
+  assert.match(settingsScript, /'测试连接'/, '按钮文案');
+  assert.match(settingsScript, /'测试中…'/, '测试中按钮禁用');
+  assert.match(settingsScript, /result\.tools/, '成功时把工具数列出来');
+  assert.match(settingsScript, /data-ok/, '成功是绿字、失败是红字');
+  // 测试只发一次请求，不碰保存（不能顺手写文件）：函数体取到下一个 async function 为止。
+  const bodyOf = (name: string): string => {
+    const start = settingsScript.indexOf('async function ' + name);
+    assert.ok(start >= 0, name + ' 不存在');
+    const end = settingsScript.indexOf('async function ', start + 20);
+    return settingsScript.slice(start, end < 0 ? settingsScript.length : end);
+  };
+  assert.doesNotMatch(bodyOf('testMcpRow'), /saveMcpServers|PUT/);
+  assert.doesNotMatch(bodyOf('testAssistantChannel'), /saveAssistantChannels|PUT/);
+});
+
 test('启动卡：读 /app/autostart 并给开关（写系统启动项前先亮出命令）', () => {
   assert.match(settingsPage, /id="autostart-card"/);
   assert.match(settingsScript, /function renderAutostart/);

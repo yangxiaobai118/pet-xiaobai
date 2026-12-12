@@ -16,6 +16,7 @@ import { join } from 'node:path';
 
 import { type RouteResult } from '../http.ts';
 import { readMcpForm, writeMcpForm } from '../agent/mcp-form.ts';
+import { prepareMcpServerForProbe, probeMcpServer } from '../agent/mcp-probe.ts';
 import { parseHistoryQuery } from '../agent/history.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 import { failResult, invalidJson, methodNotAllowed, okResult } from './result.ts';
@@ -81,6 +82,26 @@ export async function handleAgentRoutes(deps: PetRouteDeps, input: RouteInput): 
     } catch (error) {
       return failResult('internal-error', error instanceof Error ? error.message : String(error));
     }
+  }
+
+  // 「测试连接」（面板服务清单）：按当前草稿握一次手、列一次工具，**不写文件、不注册工具**。
+  // 校验口径与保存一致（parseMcpConfig + 命令白名单）；同名条目没带的 env / headers 沿用文件里的。
+  if (rest === 'agent/mcp/test') {
+    if (method !== 'POST') return methodNotAllowed();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body ?? 'null');
+    } catch {
+      return invalidJson('请求体必须是 JSON');
+    }
+    const entry =
+      parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as { server?: unknown }).server
+        : undefined;
+    const prepared = prepareMcpServerForProbe(join(deps.userRoot, 'mcp.json'), entry, deps.plugins.allowedRunners());
+    if (!prepared.ok) return failResult('bad-request', prepared.message);
+    const probe = deps.mcpProbe ?? probeMcpServer;
+    return okResult(await probe(prepared.server));
   }
 
   // MCP 重挂（P2 控制面板）：先收旧传输与旧工具，再按当前 mcp.json 重连；

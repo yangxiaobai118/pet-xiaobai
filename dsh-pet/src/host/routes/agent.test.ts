@@ -453,3 +453,99 @@ describe('agent/mcp/servers —— 面板服务清单表单', () => {
     }
   });
 });
+
+describe('agent/mcp/test —— 服务「测试连接」', () => {
+  /** 造一份带临时数据根、假白名单与假探测的路由依赖。 */
+  function probeHarness(options: { runners?: string[]; existing?: string } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'mcp-test-'));
+    const file = join(dir, 'mcp.json');
+    if (options.existing !== undefined) writeFileSync(file, options.existing, 'utf8');
+    const seen: Array<Record<string, unknown>> = [];
+    const deps = {
+      userRoot: dir,
+      plugins: { allowedRunners: () => options.runners ?? ['node', 'npx'] },
+      mcpProbe: async (server: Record<string, unknown>) => {
+        seen.push(server);
+        return { ok: true, durationMs: 7, tools: ['read_file'], server: { name: 'demo', version: '1.0.0' } };
+      },
+    } as unknown as PetRouteDeps;
+    const call = (method: string, body?: string) =>
+      handleAgentRoutes(deps, {
+        url: new URL('http://127.0.0.1/pet-xiaobai/agent/mcp/test'),
+        rest: 'agent/mcp/test',
+        method,
+        ...(body === undefined ? {} : { body }),
+      } as RouteInput);
+    return { dir, file, call, seen };
+  }
+
+  test('合法配置交给探测，结论原样回；不写文件', async () => {
+    const h = probeHarness();
+    try {
+      const body = objOf(
+        await h.call(
+          'POST',
+          JSON.stringify({ server: { name: 'demo', type: 'http', url: 'https://example.test/mcp' } }),
+        ),
+      );
+      assert.equal(body.ok, true);
+      assert.deepEqual(body.tools, ['read_file']);
+      assert.equal(h.seen.length, 1);
+      assert.equal(h.seen[0]?.type, 'http');
+      assert.equal(existsSync(h.file), false, '测试连接不写 mcp.json');
+    } finally {
+      rmSync(h.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('同名条目没带的 headers 沿用文件里的', async () => {
+    const h = probeHarness({
+      existing: JSON.stringify({
+        servers: [
+          { name: 'remote', type: 'http', url: 'https://example.test/mcp', headers: { authorization: 'Bearer t' } },
+        ],
+      }),
+    });
+    try {
+      const body = objOf(
+        await h.call(
+          'POST',
+          JSON.stringify({ server: { name: 'remote', type: 'http', url: 'https://example.test/mcp' } }),
+        ),
+      );
+      assert.equal(body.ok, true);
+      assert.deepEqual(h.seen[0]?.headers, { authorization: 'Bearer t' });
+    } finally {
+      rmSync(h.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('不合规整份拒绝（坏地址 / 名单外命令），且不触发探测', async () => {
+    const h = probeHarness({ runners: ['node'] });
+    try {
+      const badUrl = objOf(
+        await h.call('POST', JSON.stringify({ server: { name: 'x', type: 'http', url: 'not-a-url' } })),
+      );
+      assert.equal(badUrl.ok, false);
+      assert.equal(badUrl.reason, 'bad-request');
+      const denied = objOf(
+        await h.call('POST', JSON.stringify({ server: { name: 'x', type: 'stdio', command: 'curl' } })),
+      );
+      assert.equal(denied.ok, false);
+      assert.match(String(denied.message), /allowedRunners/);
+      assert.equal(h.seen.length, 0);
+    } finally {
+      rmSync(h.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('方法错 405、坏 JSON 400', async () => {
+    const h = probeHarness();
+    try {
+      assert.equal(((await h.call('GET')) as { status: number }).status, 405);
+      assert.equal(((await h.call('POST', '{oops')) as { status: number }).status, 400);
+    } finally {
+      rmSync(h.dir, { recursive: true, force: true });
+    }
+  });
+});

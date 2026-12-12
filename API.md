@@ -89,9 +89,11 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `POST /pet-xiaobai/agent/mcp/reload` | 重读 `mcp.json` 重挂（先关旧子进程、摘旧工具，再按当前配置重连；回同一份快照） |
 | `GET /pet-xiaobai/agent/mcp/servers` | 读 `mcp.json` 的服务清单（`env`/`headers` 只回键名，值不回显；文件坏了带 `problem`） |
 | `PUT /pet-xiaobai/agent/mcp/servers` | 整份替换服务清单并重连（校验同加载口径 + 命令白名单；不合规整份拒绝、逐行回 `issues`；同名条目没带的 `env`/`headers`/`cwd` 沿用文件里的；现有文件解析失败要显式 `overwrite`） |
+| `POST /pet-xiaobai/agent/mcp/test` | 按面板草稿测试一台 MCP server：握手 + 列工具（**不写文件、不注册**）；连不上回 `200` + `ok:false`，配置不合规才 `bad-request` |
 | `GET /pet-xiaobai/assistant/channels` | 列出助理通道与服务能力（`loopback` / `feishu` / `webhook`），`pending` 里是配了一半的真 IM 通道（缺凭证/缺白名单，附缺什么）；`config` 是通道密钥文件的**脱敏视图**（密钥只回 `has*`，被环境变量覆盖的字段列在 `overridden`） |
 | `PUT /pet-xiaobai/assistant/channels` | 整份替换 `<数据根>/assistant-channels.json` 并重新装配通道（环境变量优先；密钥不回显；不合规整份拒绝、逐条回 `issues`；同名条目没填的密钥沿用旧值；现有文件解析失败要显式 `overwrite`） |
 | `POST /pet-xiaobai/assistant/channels/reload` | 重读密钥文件并按「环境变量 + 文件」重新装配（手改文件后不用重启；回同一份快照） |
+| `POST /pet-xiaobai/assistant/channels/test` | 按面板草稿发一条测试消息（**只验出站**：飞书机器人 webhook / 通用 webhook 出站地址；不写文件、不改装配） |
 | `POST /pet-xiaobai/assistant/webhook/{channelId}` | **IM 的 webhook 入站**：飞书事件订阅（挑战/事件体，可选加密）或通用 webhook（Bearer 密钥）；凭证在通道手里，不认进程令牌 |
 | `GET /pet-xiaobai/assistant/sessions` | 列出「外部会话 → 内部会话 / 宠物」的映射（`sessionId` 重启不变，`turns` 是已完成轮数） |
 | `POST /pet-xiaobai/assistant/inbound` | **投一条 IM 入站消息**：解析会话 → 排队 → 走 `/chat` 那条执行核（不等生成结果） |

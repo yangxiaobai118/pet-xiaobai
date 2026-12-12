@@ -799,6 +799,48 @@ paths:
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 
+  /pet-xiaobai/agent/mcp/test:
+    post:
+      tags: [Action]
+      operationId: testMcpServer
+      summary: 按面板草稿测试一台 MCP server（握手 + 列工具，不写文件）
+      description: |
+        面板「测试连接」：用请求里的这一份配置握一次手、列一次工具，然后立刻收掉连接。
+        **不写 `mcp.json`、不注册工具、不动正在跑的服务**——它只回答「这样配能不能连上、能拿到哪些工具」。
+
+        校验口径与保存完全一致（`parseMcpConfig` + `main.mcp.allowedRunners`）；同名条目没带的
+        `env` / `headers` / `cwd` 沿用文件里的值。`name` 可以留空（测试不需要它，内部用 `probe` 占位）。
+
+        连不上不是「请求不合法」：配置合法但连不上时回 `200` + `{ "ok": false, "message": "…" }`，
+        面板把这句话显示在那一行下面；只有配置本身不合规才回 `bad-request`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [server]
+              properties:
+                server:
+                  $ref: "#/components/schemas/McpServerInput"
+      responses:
+        "200":
+          description: 探测结论（成功带工具名与 server 身份；失败带一句原因）。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/McpProbeResponse"
+                  - $ref: "#/components/schemas/FailureResponse"
+        "400":
+          description: "请求体不是合法 JSON（`reason: invalid-json`）。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
   /pet-xiaobai/assistant/channels:
     get:
       tags: [Assistant]
@@ -883,6 +925,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AssistantChannelsResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/assistant/channels/test:
+    post:
+      tags: [Assistant]
+      operationId: testAssistantChannel
+      summary: 按面板草稿发一条测试消息（只验出站，不写文件）
+      description: |
+        面板「测试连接」：用请求里的这一条通道配置发一条测试正文，**不写文件、不改装配、不注册通道**。
+
+        - 飞书：往「自定义机器人 webhook」发一条文本（配了签名密钥就按同一口径签名）；
+        - 通用 webhook：带 `Authorization: Bearer <共享密钥>` 往出站地址 POST 一条 `{conversationId,kind,text}`。
+
+        同名条目没填的密钥沿用 `assistant-channels.json` 里的值（与保存同口径）。
+        **入站那一半没法用一次请求验**（Verification Token / Encrypt Key 只在 IM 推事件时参与校验），
+        缺字段时只在 `message` 里说清楚，不假装验过。发送失败回 `200` + `{ "ok": false, "message": "…" }`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel]
+              properties:
+                channel:
+                  $ref: "#/components/schemas/AssistantChannelInput"
+      responses:
+        "200":
+          description: 探测结论（成功/失败都带一句说明与耗时）。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ChannelProbeResponse"
+                  - $ref: "#/components/schemas/FailureResponse"
+        "400":
+          description: "请求体不是合法 JSON（`reason: invalid-json`）。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 
@@ -6147,6 +6231,50 @@ components:
         overwrite:
           type: boolean
           description: 现有 `assistant-channels.json` 解析失败时，必须显式带 `true` 才允许整份覆盖。
+
+    McpProbeResponse:
+      type: object
+      required: [ok, durationMs]
+      description: "「测试连接」的结论；`ok: false` 时只有 `message` 与 `durationMs`。"
+      properties:
+        ok:
+          type: boolean
+          description: 握手 + 列工具都成功才为 true。
+        durationMs:
+          type: integer
+          minimum: 0
+          description: 从建传输层到拿完结果的耗时。
+        tools:
+          type: array
+          description: 成功时列到的工具名（只回名字，**不注册**）。
+          items:
+            type: string
+        server:
+          type: object
+          description: 成功时 server 在 initialize 里自报的身份。
+          required: [name, version]
+          properties:
+            name:
+              type: string
+            version:
+              type: string
+        message:
+          type: string
+          description: 失败原因（传输层 / 协议层原话，或「测试超时」）。
+
+    ChannelProbeResponse:
+      type: object
+      required: [ok, durationMs, message]
+      description: 通道「测试连接」的结论（只验出站）。
+      properties:
+        ok:
+          type: boolean
+        durationMs:
+          type: integer
+          minimum: 0
+        message:
+          type: string
+          description: 成功说到哪一步（哪个地址、什么状态），失败说为什么。
 
     ErrorResponse:
       type: object

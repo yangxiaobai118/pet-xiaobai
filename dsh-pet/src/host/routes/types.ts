@@ -117,6 +117,13 @@ export interface PetRouteDeps {
   readonly assistant: AssistantSurface;
   /** 助理通道密钥文件（面板表单）：读脱敏视图、整份写入、按「环境变量 + 文件」装配。 */
   readonly assistantChannels: import('../assistant/channel-config.ts').ChannelConfigService;
+  /** 「测试连接」的可注入实现（单测用；缺省走真实探测：握手 + 列工具，或发一条测试消息）。 */
+  readonly mcpProbe?: (
+    server: import('../agent/mcp-config.ts').McpServerConfig,
+  ) => Promise<import('../agent/mcp-probe.ts').McpProbeResult>;
+  readonly channelProbe?: (
+    channel: import('../assistant/channel-config.ts').StoredChannel,
+  ) => Promise<import('../assistant/channel-probe.ts').ChannelProbeResult>;
   /** 独立模式的开机自启（P3）：`GET|POST /app/autostart`。 */
   readonly autostart: import('../autostart.ts').AutostartService;
   /** 插件包存储（P4）：`/plugins*` 与 MCP 管理器共用这一份。 */

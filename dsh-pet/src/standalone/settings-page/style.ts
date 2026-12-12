@@ -80,6 +80,7 @@ a{color:var(--dsw-static-blue-500)}
 .field>label,.fieldLabel{display:block;margin:0 0 6px;font-size:13px;font-weight:500;color:var(--dsw-alias-label-secondary)}
 .fieldHint{margin:6px 0 0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-tertiary)}
 .fieldHint[data-error=true]{color:var(--dsw-static-red-500)}
+.fieldHint[data-ok=true]{color:#15803d}
 .row{display:flex;gap:8px;align-items:center}
 .row>input{flex:1;min-width:0}
 input[type=text],input[type=url],input[type=password],input[type=number],select,textarea{display:block;width:100%;min-height:36px;padding:7px 10px;border:1px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:14px}
