@@ -379,7 +379,8 @@ describe('HTTP boundary protects every route and settings', () => {
       );
       assert.equal((await fetch(base + '/standalone-ai/settings')).status, 403);
       const read = await fetch(base + '/standalone-ai/settings', { headers });
-      assert.deepEqual(await read.json(), { protocol: 'anthropic', model: 'x', hasKey: true });
+      // brokenKeyFiles 是「被隔离的旧密钥文件名」清单：这里没有隔离文件，回空数组。
+      assert.deepEqual(await read.json(), { protocol: 'anthropic', model: 'x', hasKey: true, brokenKeyFiles: [] });
       for (const body of ['null', '{broken', '{"whisperIntervalSec":59}']) {
         assert.equal((await fetch(base + '/standalone-ai/settings', { method: 'POST', headers, body })).status, 400);
       }

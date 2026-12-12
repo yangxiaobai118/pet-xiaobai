@@ -16,7 +16,7 @@
  * 明确失败（`needs-cipher`）且不改动文件——那条不变量在 `ai-storage` 里，别在这里顺手改掉。
  * @module pet-xiaobai/src/standalone/ai-recovery
  */
-import { existsSync, renameSync } from 'node:fs';
+import { existsSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** 密钥文件名（与 `standalone/ai-storage` 的落盘名一致）。 */
@@ -25,6 +25,29 @@ export const AI_SETTINGS_FILE = 'standalone-ai.json';
 /** 生成文件名里的时间戳：去掉 Windows 不允许的 `:` 与 `.`。 */
 function stampOf(now: Date): string {
   return now.toISOString().replace(/[:.]/g, '-');
+}
+
+/**
+ * 列出数据根里已被隔离的旧密钥文件（只回文件名，不读内容）。
+ *
+ * 设置页据此提示「旧密钥解不开、已改名保留，请重新填写」——否则用户只会看到
+ * 「还没有密钥」，以为配置被应用清掉了。
+ *
+ * @param dataDir - 数据根。
+ * @param limit - 最多列几个（提示条放不下更多，默认 5）。
+ * @returns 按名字排序的文件名；目录读不出来时为空数组。
+ */
+export function listBrokenAiSettings(dataDir: string, limit = 5): string[] {
+  let names: string[];
+  try {
+    names = readdirSync(dataDir);
+  } catch {
+    return [];
+  }
+  return names
+    .filter((name) => name.startsWith(AI_SETTINGS_FILE + '.broken-'))
+    .sort()
+    .slice(0, limit);
 }
 
 /**

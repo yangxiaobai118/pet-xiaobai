@@ -232,6 +232,7 @@ async function setupPage(): Promise<Page> {
           automaticWhispers: false,
           whisperIntervalSec: 300,
           maxTokens: 1024,
+          brokenKeyFiles: ['standalone-ai.json.broken-20260101'],
         }),
       };
     },
@@ -603,6 +604,15 @@ test('启动：地址片段被清掉，密钥框清空并显示已保存', async
     page.aiRequests().every(({ options }) => options.headers['X-Pet-Xiaobai-Token'] === 'process-capability'),
     'AI 请求必须带本次运行的访问令牌',
   );
+});
+
+test('旧密钥解不开：模型卡片顶部列出被隔离的文件，说明要重填', async () => {
+  const page = await setupPage();
+  const banner = page.element('key-broken');
+  assert.equal(banner.hidden, false, '有隔离文件时显示');
+  assert.match(banner.textContent, /standalone-ai\.json\.broken-20260101/);
+  assert.match(banner.textContent, /无法解密|重新填写/);
+  assert.match(settingsPage, /id="key-broken"/);
 });
 
 test('保存：密钥只写不回显，按当前服务商提交 keys 与 profile', async () => {

@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-import { AI_SETTINGS_FILE, quarantineBrokenAiSettings } from './ai-recovery.ts';
+import { AI_SETTINGS_FILE, listBrokenAiSettings, quarantineBrokenAiSettings } from './ai-recovery.ts';
 
 /** 造一份带密钥文件的临时数据根。 */
 function harness(content = '{"format":"pet-xiaobai-secret"}'): { dir: string; file: string; cleanup: () => void } {
@@ -65,5 +65,27 @@ describe('quarantineBrokenAiSettings', () => {
     } finally {
       h.cleanup();
     }
+  });
+});
+
+describe('listBrokenAiSettings', () => {
+  test('只列隔离出来的密钥文件，按名字排序，其它文件不混进来', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ai-recovery-list-'));
+    try {
+      writeFileSync(join(dir, AI_SETTINGS_FILE + '.broken-2026-01-02'), '{}', 'utf8');
+      writeFileSync(join(dir, AI_SETTINGS_FILE + '.broken-2026-01-01'), '{}', 'utf8');
+      writeFileSync(join(dir, 'main-config.jsonc'), '{}', 'utf8');
+      assert.deepEqual(listBrokenAiSettings(dir), [
+        AI_SETTINGS_FILE + '.broken-2026-01-01',
+        AI_SETTINGS_FILE + '.broken-2026-01-02',
+      ]);
+      assert.deepEqual(listBrokenAiSettings(dir, 1), [AI_SETTINGS_FILE + '.broken-2026-01-01']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('目录不存在时回空数组，不抛', () => {
+    assert.deepEqual(listBrokenAiSettings(join(tmpdir(), 'no-such-dir-for-ai-recovery-' + String(Date.now()))), []);
   });
 });

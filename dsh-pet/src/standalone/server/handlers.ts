@@ -28,13 +28,21 @@ function asDraft(body: unknown): ModelDiscoveryInput {
   return body !== null && typeof body === 'object' && !Array.isArray(body) ? (body as ModelDiscoveryInput) : {};
 }
 
+/** 处理器可注入的附加信息。 */
+export interface SettingsHandlerOptions {
+  /** 数据根里无法解密的旧密钥文件名（每次 GET 现读：隔离/清理之后立刻反映）。 */
+  readonly brokenKeyFiles?: () => readonly string[];
+}
+
 /**
  * 创建设置读写处理器（GET 读，POST 存）。
  * @param ai - 设置服务。
+ * @param options - 附加信息（旧密钥文件清单）。
  * @returns 处理请求的异步函数。
  */
 export function settingsHandler(
   ai: StandaloneSettingsService | undefined,
+  options: SettingsHandlerOptions = {},
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   let windowStart = Date.now();
   let count = 0;
@@ -44,7 +52,9 @@ export function settingsHandler(
       return;
     }
     if (req.method === 'GET') {
-      sendJson(res, 200, publicSettings(ai.getSettings()));
+      // 旧密钥文件解不开时会被改名隔离：把名字一起回给面板，让它在模型卡片顶部说清楚。
+      const brokenKeyFiles = [...(options.brokenKeyFiles?.() ?? [])];
+      sendJson(res, 200, { ...publicSettings(ai.getSettings()), brokenKeyFiles });
       return;
     }
     if (req.method !== 'POST') {

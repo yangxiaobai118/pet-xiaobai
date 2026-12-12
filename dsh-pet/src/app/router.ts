@@ -24,6 +24,9 @@ import { sendIcon } from '../standalone/server/respond.ts';
 import { readChatPanelScript } from '../standalone/chat-panel-asset.ts';
 import { readSettingsIcon } from '../standalone/icon.ts';
 import { settingsPage, settingsScript, settingsStyle } from '../standalone/settings-page.ts';
+import { listBrokenAiSettings } from '../standalone/ai-recovery.ts';
+import { currentPetDataDir } from '../host/pet-data-location.ts';
+import { dshHomeDir } from '../host/helper-process.ts';
 
 /** 路由依赖：安全校验、AI 处理器与两个页面的数据源，全部注入以脱离 Electron 测试。 */
 interface RouterDeps {
@@ -45,7 +48,9 @@ export function startRouter(
   routes: RegisteredRoute[],
   deps: RouterDeps,
 ): Promise<{ port: number; close: () => Promise<void> }> {
-  const settings = settingsHandler(deps.ai);
+  const settings = settingsHandler(deps.ai, {
+    brokenKeyFiles: () => listBrokenAiSettings(currentPetDataDir(dshHomeDir())),
+  });
   const chatPanelScript = deps.chatPanelScript ?? readChatPanelScript;
   const tester = testHandler(deps.ai);
   const models = modelsHandler(deps.ai);

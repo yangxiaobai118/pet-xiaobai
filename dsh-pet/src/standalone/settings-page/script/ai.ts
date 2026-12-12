@@ -123,6 +123,17 @@ function populateAi(data) {
   byId('azureSpeechKey').value = '';
   byId('azureSpeechKey').disabled = false;
   byId('azureSpeechRegion').value = typeof data.azureSpeechRegion === 'string' ? data.azureSpeechRegion : '';
+  // 旧密钥文件解不开时会被改名隔离（standalone-ai.json.broken-*）：在卡片顶部说清楚，
+  // 否则用户只看到「还没有密钥」，会以为配置被应用清掉了。
+  const broken = byId('key-broken');
+  if (broken) {
+    const names = Array.isArray(data.brokenKeyFiles) ? data.brokenKeyFiles.map(String) : [];
+    broken.hidden = names.length === 0;
+    broken.textContent = names.length === 0
+      ? ''
+      : '检测到 ' + String(names.length) + ' 个无法解密的旧密钥文件：' + names.join('、') +
+        '（已改名保留，内容无法恢复）。请重新填写下面的密钥。';
+  }
 }
 
 /** 用户换了服务商：回填该家自己的协议/地址/模型，其余状态跟着走。 */

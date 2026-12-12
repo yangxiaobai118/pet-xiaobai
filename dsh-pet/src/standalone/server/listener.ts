@@ -11,6 +11,9 @@ import { timingSafeEqual } from 'node:crypto';
 import { settingsPage, settingsScript, settingsStyle } from '../settings-page.ts';
 import { petPage, petPageCss, petPageJs } from '../pet-page.ts';
 import { readChatPanelScript } from '../chat-panel-asset.ts';
+import { listBrokenAiSettings } from '../ai-recovery.ts';
+import { currentPetDataDir } from '../../host/pet-data-location.ts';
+import { dshHomeDir } from '../../host/helper-process.ts';
 import { readSettingsIcon } from '../icon.ts';
 import { boundedRequest, limitForPath } from '../request-body.ts';
 import { type StandaloneLogger } from '../../core/host-api/context.ts';
@@ -24,7 +27,9 @@ function dispatch(
   options: StandaloneServerOptions,
   shutdownSecurity?: RequestSecurity,
 ): (req: IncomingMessage, res: ServerResponse, pathname: string) => void {
-  const settings = settingsHandler(options.ai);
+  const settings = settingsHandler(options.ai, {
+    brokenKeyFiles: () => listBrokenAiSettings(currentPetDataDir(dshHomeDir())),
+  });
   const tester = testHandler(options.ai);
   const models = modelsHandler(options.ai);
   const balance = balanceHandler(options.ai);
