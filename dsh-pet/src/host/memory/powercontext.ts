@@ -67,6 +67,8 @@ export interface PowerContextDeps {
   readonly token: () => string;
   /** 把这句话连同最近两轮改写成检索查询；缺省或返回 undefined 时用原句。 */
   readonly rewrite?: (input: RewriteInput) => Promise<string | undefined>;
+  /** 时间预算覆盖项；缺省用 {@link DEFAULT_POWERCONTEXT_BUDGETS}（生产口径）。 */
+  readonly budgets?: Partial<PowerContextBudgets>;
 }
 
 /** 检索命中里本模块真正用到的两个字段。 */
@@ -94,6 +96,8 @@ interface RecallLayers {
  * @returns 注册表认得的内置实现。
  */
 export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProvider {
+  /** 本次实例的生效预算：未覆盖的项沿用生产默认值。 */
+  const budgets: PowerContextBudgets = { ...DEFAULT_POWERCONTEXT_BUDGETS, ...deps.budgets };
   /** 已探测到的 scope：一只宠物一份，键里带上地址——换了服务器不能继续往旧 scope 写。 */
   const scopes = new Map<string, string>();
 
@@ -113,7 +117,7 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
     const page = await callApi(deps, {
       method: 'GET',
       path: '/v1/scopes?query=' + encodeURIComponent(title) + '&query_field=title&limit=50',
-      timeoutMs: CRUD_TIMEOUT_MS,
+      timeoutMs: budgets.crudMs,
     });
     const items = (page as { items?: unknown } | undefined)?.items;
     if (!Array.isArray(items)) return undefined;
@@ -132,7 +136,7 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
         summary: scopeSummaryOf(petId),
         idempotency_key: scopeKeyOf(petId),
       },
-      timeoutMs: CRUD_TIMEOUT_MS,
+      timeoutMs: budgets.crudMs,
     });
     const id = (created as { scope_id?: unknown } | undefined)?.scope_id;
     if (typeof id !== 'string' || id === '') return undefined;
@@ -142,10 +146,14 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
 
   /** 查询串：改写优先（带最近两轮还原指代），没有就用原话；按字节截断，服务端限 8192。 */
   const buildQuery = async (req: RecallRequest): Promise<string> => {
-    const rewritten = await rewriteWithin(deps.rewrite, {
-      userText: req.userText,
-      history: req.prepared.history.slice(-REWRITE_HISTORY_ROUNDS * 2),
-    });
+    const rewritten = await rewriteWithin(
+      deps.rewrite,
+      {
+        userText: req.userText,
+        history: req.prepared.history.slice(-REWRITE_HISTORY_ROUNDS * 2),
+      },
+      budgets.rewriteMs,
+    );
     return truncateBytes(rewritten ?? req.userText, QUERY_BYTES);
   };
 
@@ -155,7 +163,10 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
     const query = await buildQuery(req);
     if (query === '') return undefined;
     // 两层并行：总耗时取较慢的那一路，不让一层慢拖成两层的和。
-    const [topics, atoms] = await Promise.all([searchTopics(deps, scopeId, query), search(deps, scopeId, query)]);
+    const [topics, atoms] = await Promise.all([
+      searchTopics(deps, scopeId, query, budgets.searchMs),
+      search(deps, scopeId, query, budgets.searchMs),
+    ]);
     const evidence = formatEvidence({ topics, atoms });
     if (evidence === '') {
       logEmptyRecall(req.petId, topics, atoms);
@@ -178,14 +189,14 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
         source_id: 'dsh-pet:' + turn.ts,
         content: '用户：' + turn.userText + '\n宠物：' + turn.replyText,
       },
-      timeoutMs: CRUD_TIMEOUT_MS,
+      timeoutMs: budgets.crudMs,
     });
   };
 
   return {
     id: POWERCONTEXT_MEMORY_ID,
     name: 'PowerContext',
-    timeoutMs: RECALL_TIMEOUT_MS,
+    timeoutMs: budgets.recallMs,
     recall,
     capture,
   };
@@ -252,7 +263,12 @@ async function callApi(deps: PowerContextDeps, call: ApiCall): Promise<unknown> 
 }
 
 /** 检索原子记忆（逐条偏好与事实）；响应形状不对按失败处理。 */
-async function search(deps: PowerContextDeps, scopeId: string, query: string): Promise<MemoryHit[] | undefined> {
+async function search(
+  deps: PowerContextDeps,
+  scopeId: string,
+  query: string,
+  timeoutMs: number,
+): Promise<MemoryHit[] | undefined> {
   const result = await callApi(deps, {
     method: 'POST',
     path: '/v1/atomic-memory/search',
@@ -262,7 +278,7 @@ async function search(deps: PowerContextDeps, scopeId: string, query: string): P
       mode: 'hybrid',
       limit: RECALL_LIMIT,
     },
-    timeoutMs: SEARCH_TIMEOUT_MS,
+    timeoutMs,
   });
   const hits = (result as { hits?: unknown } | undefined)?.hits;
   if (!Array.isArray(hits)) return undefined;
@@ -270,7 +286,12 @@ async function search(deps: PowerContextDeps, scopeId: string, query: string): P
 }
 
 /** 检索主题记忆（多轮对话沉淀成的摘要）；响应形状不对同样按失败处理。 */
-async function searchTopics(deps: PowerContextDeps, scopeId: string, query: string): Promise<TopicHit[] | undefined> {
+async function searchTopics(
+  deps: PowerContextDeps,
+  scopeId: string,
+  query: string,
+  timeoutMs: number,
+): Promise<TopicHit[] | undefined> {
   const result = await callApi(deps, {
     method: 'POST',
     path: '/v1/topic-memory/search',
@@ -279,12 +300,38 @@ async function searchTopics(deps: PowerContextDeps, scopeId: string, query: stri
       query,
       limit: TOPIC_RECALL_LIMIT,
     },
-    timeoutMs: SEARCH_TIMEOUT_MS,
+    timeoutMs,
   });
   const hits = (result as { hits?: unknown } | undefined)?.hits;
   if (!Array.isArray(hits)) return undefined;
   return hits.map(toTopicHit).filter((hit): hit is TopicHit => hit !== undefined);
 }
+
+/**
+ * 时间预算（ms）：四项超时集中在这里，测试可整体或逐项覆盖。
+ *
+ * 为什么要可注入：这些值决定「一次慢响应算不算失败」，而单测跑在共享机器上时，
+ * 事件循环可能被并行的测试进程饿住——真实耗时与预算无关地漂移。用例要钉的是请求形状与
+ * 业务结论，不该被机器负载判死；需要验证超时行为的用例则显式给一个小预算。
+ */
+export interface PowerContextBudgets {
+  /** 探 / 建 scope 与写证据这类本机 CRUD。 */
+  readonly crudMs: number;
+  /** 检索：hybrid 要现场跑一次远程向量化。 */
+  readonly searchMs: number;
+  /** 整轮召回预算（作为 provider.timeoutMs 交给 core 掐超时）。 */
+  readonly recallMs: number;
+  /** 改写查询的预算。 */
+  readonly rewriteMs: number;
+}
+
+/** 生产默认预算：与上面四个常量一致。 */
+export const DEFAULT_POWERCONTEXT_BUDGETS: Readonly<PowerContextBudgets> = Object.freeze({
+  crudMs: CRUD_TIMEOUT_MS,
+  searchMs: SEARCH_TIMEOUT_MS,
+  recallMs: RECALL_TIMEOUT_MS,
+  rewriteMs: REWRITE_BUDGET_MS,
+});
 
 /** 一条命中 → `{ kind, text }`；缺字段或空文本当没有这一条。 */
 function toHit(value: unknown): MemoryHit | undefined {
@@ -406,9 +453,13 @@ function logEmptyRecall(
 }
 
 /** 在预算内改写查询；超时、抛错、返回空串都当没改写。 */
-async function rewriteWithin(rewrite: PowerContextDeps['rewrite'], input: RewriteInput): Promise<string | undefined> {
+async function rewriteWithin(
+  rewrite: PowerContextDeps['rewrite'],
+  input: RewriteInput,
+  budgetMs: number,
+): Promise<string | undefined> {
   if (rewrite === undefined) return undefined;
-  const budget = AbortSignal.timeout(REWRITE_BUDGET_MS);
+  const budget = AbortSignal.timeout(budgetMs);
   const deadline = new Promise<undefined>((resolve) => {
     budget.addEventListener('abort', () => resolve(undefined), { once: true });
   });

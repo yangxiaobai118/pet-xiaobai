@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 
 import type { CaptureTurn, ChatRequest, ChatTurn, RecallRequest } from '../chat-memory-provider.ts';
-import { createPowerContextMemory } from './powercontext.ts';
+import { createPowerContextMemory, DEFAULT_POWERCONTEXT_BUDGETS, type PowerContextDeps } from './powercontext.ts';
 
 /** 一次被记下的请求。 */
 interface Recorded {
@@ -68,6 +68,25 @@ async function startStub(handler: (req: Recorded) => Reply): Promise<Stub> {
     requests,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
+}
+
+/**
+ * 这些用例断言的是「请求长什么样」与「业务结论」，不该被机器负载判死。
+ *
+ * 生产预算（CRUD 1s / 检索 5s / 整轮 6s）由 `provider.timeoutMs` 与默认常量那条用例钉住；
+ * 这里给足时间，把「慢」这个变量从断言里摘掉——R-21 的偶发红就是并行跑 3000 条用例时
+ * 本机替身服务的响应被拖过了 1s，recall 提前收尾，于是根本没发出检索请求。
+ */
+const GENEROUS_BUDGETS = { crudMs: 60_000, searchMs: 60_000, recallMs: 60_000 } as const;
+
+/** 造一个指向替身服务的实现；`extra` 可覆盖预算或注入改写。 */
+function providerOf(stub: Stub, extra: Omit<Partial<PowerContextDeps>, 'endpoint' | 'token'> = {}) {
+  return createPowerContextMemory({
+    endpoint: () => stub.endpoint,
+    token: () => '',
+    ...extra,
+    budgets: { ...GENEROUS_BUDGETS, ...extra.budgets },
+  });
 }
 
 /** 一份可用的召回请求；用例只改自己关心的字段。 */
@@ -130,7 +149,7 @@ describe('PowerContext —— 召回', () => {
   test('scope 已存在 → 不创建，直接用查到的 id 检索', async () => {
     const stub = await startStub(defaultHandler());
     try {
-      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const provider = providerOf(stub);
       await provider.recall?.(recallRequest(), new AbortController().signal);
       const creates = stub.requests.filter((req) => req.method === 'POST' && req.path === '/v1/scopes');
       assert.equal(creates.length, 0, '已存在就不该再创建');
@@ -157,7 +176,7 @@ describe('PowerContext —— 召回', () => {
       return { json: { mode: 'hybrid', hits: [] } };
     });
     try {
-      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const provider = providerOf(stub);
       await provider.recall?.(recallRequest('红烧肉', undefined, 'pet-2'), new AbortController().signal);
       await provider.recall?.(recallRequest('红烧肉', undefined, 'baimao1'), new AbortController().signal);
       const searched = stub.requests
@@ -185,7 +204,7 @@ describe('PowerContext —— 召回', () => {
       return { json: { mode: 'hybrid', hits: [] } };
     });
     try {
-      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const provider = providerOf(stub);
       await provider.recall?.(recallRequest(), new AbortController().signal);
       const create = stub.requests.find((req) => req.method === 'POST' && req.path === '/v1/scopes');
       assert.ok(create, '应该创建 scope');
@@ -204,7 +223,7 @@ describe('PowerContext —— 召回', () => {
   test('检索请求带 hybrid 与三条上限，查询用用户原话', async () => {
     const stub = await startStub(defaultHandler());
     try {
-      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const provider = providerOf(stub);
       await provider.recall?.(recallRequest('晚饭吃什么好'), new AbortController().signal);
       const search = stub.requests.find((req) => req.path === '/v1/atomic-memory/search');
       assert.deepEqual(
@@ -219,7 +238,7 @@ describe('PowerContext —— 召回', () => {
   test('有命中 → 证据块前插到 userText，system 与 history 不动', async () => {
     const stub = await startStub(defaultHandler());
     try {
-      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const provider = providerOf(stub);
       const req = recallRequest('晚饭吃什么好');
       const result = await provider.recall?.(req, new AbortController().signal);
       assert.ok(result, '应该返回请求体');
@@ -255,7 +274,7 @@ describe('PowerContext —— 召回', () => {
       return { json: { mode: 'hybrid', hits: [{ memory: { kind: 'preference', text: '用户不吃香菜' } }] } };
     });
     try {
-      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const provider = providerOf(stub);
       const result = await provider.recall?.(recallRequest('介绍一下你的家人'), new AbortController().signal);
       assert.ok(result, '两层都有命中时应该返回请求体');
       assert.ok(result.userText.includes('[主题记忆]'), '主题段要有自己的标题');
@@ -281,7 +300,7 @@ describe('PowerContext —— 召回', () => {
       return { json: { mode: 'hybrid', hits: [{ memory: { kind: 'fact', text: '用户养了一只猫' } }] } };
     });
     try {
-      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const provider = providerOf(stub);
       const result = await provider.recall?.(recallRequest(), new AbortController().signal);
       assert.ok(result, '一层失败不该让整轮召回作废');
       assert.ok(result.userText.includes('用户养了一只猫'));
@@ -294,7 +313,7 @@ describe('PowerContext —— 召回', () => {
   test('没有命中 → 返回 undefined，不拿空证据块去污染提示词', async () => {
     const stub = await startStub(defaultHandler({ hits: [] }));
     try {
-      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const provider = providerOf(stub);
       assert.equal(await provider.recall?.(recallRequest(), new AbortController().signal), undefined);
     } finally {
       await stub.close();
@@ -311,7 +330,7 @@ describe('PowerContext —— 召回', () => {
     }));
     const stub = await startStub(defaultHandler({ hits }));
     try {
-      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const provider = providerOf(stub);
       const result = await provider.recall?.(recallRequest(original), new AbortController().signal);
       assert.ok(result);
       // 返回的 userText 是「证据块 + 空行 + 用户原话」，封顶只约束证据块那一段
@@ -327,11 +346,7 @@ describe('PowerContext —— 召回', () => {
   test('改写成功 → 用改写结果检索', async () => {
     const stub = await startStub(defaultHandler());
     try {
-      const provider = createPowerContextMemory({
-        endpoint: () => stub.endpoint,
-        token: () => '',
-        rewrite: async () => '香菜 忌口',
-      });
+      const provider = providerOf(stub, { rewrite: async () => '香菜 忌口' });
       await provider.recall?.(recallRequest('我女朋友是不是不吃香菜来着'), new AbortController().signal);
       const search = stub.requests.find((req) => req.path === '/v1/atomic-memory/search');
       assert.equal((search?.body as { query: string }).query, '香菜 忌口');
@@ -344,9 +359,7 @@ describe('PowerContext —— 召回', () => {
     const seen: Array<{ userText: string; contents: string[] }> = [];
     const stub = await startStub(defaultHandler());
     try {
-      const provider = createPowerContextMemory({
-        endpoint: () => stub.endpoint,
-        token: () => '',
+      const provider = providerOf(stub, {
         rewrite: async (input) => {
           seen.push({ userText: input.userText, contents: input.history.map((turn) => turn.content) });
           return '它 是什么';
@@ -372,9 +385,7 @@ describe('PowerContext —— 召回', () => {
   test('改写抛错 → 退回用户原话继续检索', async () => {
     const stub = await startStub(defaultHandler());
     try {
-      const provider = createPowerContextMemory({
-        endpoint: () => stub.endpoint,
-        token: () => '',
+      const provider = providerOf(stub, {
         rewrite: async () => {
           throw new Error('模型不可用');
         },
@@ -390,10 +401,10 @@ describe('PowerContext —— 召回', () => {
   test('改写卡住 → 预算到点就用原话，不拖住对话', async () => {
     const stub = await startStub(defaultHandler());
     try {
-      const provider = createPowerContextMemory({
-        endpoint: () => stub.endpoint,
-        token: () => '',
+      // 改写永远不返回：预算必须把它掐掉，召回照常用原话检索（给一个小预算，别等生产的 800ms）
+      const provider = providerOf(stub, {
         rewrite: () => new Promise<string>(() => {}),
+        budgets: { rewriteMs: 100 },
       });
       const started = Date.now();
       await provider.recall?.(recallRequest('晚饭吃什么好'), new AbortController().signal);
@@ -415,7 +426,7 @@ describe('PowerContext —— 召回', () => {
         : { json: { items: [{ scope_id: 'scp_1', title: 'dsh-pet:main' }] } },
     );
     try {
-      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const provider = providerOf(stub);
       const result = await provider.recall?.(recallRequest(), new AbortController().signal);
       assert.ok(result, '3.2s 的检索不该被掐掉');
       assert.ok(result.userText.includes('用户养了一只猫'));
@@ -427,7 +438,7 @@ describe('PowerContext —— 召回', () => {
   test('服务返回 500 → 返回 undefined，不抛错', async () => {
     const stub = await startStub(() => ({ status: 500, json: {} }));
     try {
-      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const provider = providerOf(stub);
       assert.equal(await provider.recall?.(recallRequest(), new AbortController().signal), undefined);
     } finally {
       await stub.close();
@@ -441,7 +452,7 @@ describe('PowerContext —— 召回', () => {
         : { json: { items: [{ scope_id: 'scp_1', title: 'dsh-pet:main' }] } },
     );
     try {
-      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const provider = providerOf(stub);
       assert.equal(await provider.recall?.(recallRequest(), new AbortController().signal), undefined);
     } finally {
       await stub.close();
@@ -462,6 +473,7 @@ describe('PowerContext —— 召回', () => {
       const provider = createPowerContextMemory({
         endpoint: () => 'http://127.0.0.1:' + port,
         token: () => 'tk-123',
+        budgets: GENEROUS_BUDGETS,
       });
       await provider.recall?.(recallRequest(), new AbortController().signal);
       assert.equal(headers[0], 'Bearer tk-123');
@@ -469,6 +481,47 @@ describe('PowerContext —— 召回', () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+});
+
+test('本机服务慢过 1s 就算失败（生产口径）；用例注入宽松预算后同一场景照常拿到检索请求（R-21）', async () => {
+  // 这条用例把 R-21 的机制钉死：并行跑全量时，本机替身服务的响应会被拖过 1s 的 CRUD 预算，
+  // recall 于是提前收尾、根本没发出检索请求——测试看到的就是「请求体是空的」。
+  // 造一个比生产预算更慢的替身，两条结论各自成立：默认预算下这轮明确放弃；注入宽松预算后正常。
+  const stub = await startStub((req) =>
+    req.path.startsWith('/v1/scopes')
+      ? { delayMs: 1_200, json: { items: [{ scope_id: 'scp_1', title: 'dsh-pet:main' }] } }
+      : { json: { mode: 'hybrid', hits: [] } },
+  );
+  try {
+    const strict = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+    assert.equal(await strict.recall?.(recallRequest(), new AbortController().signal), undefined, '慢过预算即放弃这轮');
+    assert.equal(
+      stub.requests.filter((req) => req.path === '/v1/atomic-memory/search').length,
+      0,
+      '放弃时不该再发检索',
+    );
+
+    const relaxed = providerOf(stub);
+    await relaxed.recall?.(recallRequest(), new AbortController().signal);
+    assert.equal(
+      stub.requests.filter((req) => req.path === '/v1/atomic-memory/search').length,
+      1,
+      '注入宽松预算后检索照常发出',
+    );
+  } finally {
+    await stub.close();
+  }
+});
+
+test('生产预算未被测试改动：CRUD 1s / 检索 5s / 整轮 6s / 改写 800ms', () => {
+  // R-21 的修法是「让用例注入宽松预算」，不是把生产超时调大——这条用例把生产口径钉住，
+  // 免得哪天有人为了让测试变快把默认值改掉。
+  assert.deepEqual(
+    { ...DEFAULT_POWERCONTEXT_BUDGETS },
+    { crudMs: 1_000, searchMs: 5_000, recallMs: 6_000, rewriteMs: 800 },
+  );
+  const provider = createPowerContextMemory({ endpoint: () => '', token: () => '' });
+  assert.equal(provider.timeoutMs, 6_000, '整轮预算作为 provider.timeoutMs 交给 core');
 });
 
 describe('PowerContext —— 存储', () => {
@@ -481,7 +534,7 @@ describe('PowerContext —— 存储', () => {
       return { json: { items: [{ scope_id: 'scp_1', title: 'dsh-pet:main' }] } };
     });
     try {
-      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const provider = providerOf(stub);
       await provider.capture?.(turn);
       await provider.capture?.(turn);
       const posts = stub.requests.filter((req) => req.method === 'POST' && req.path === '/v1/sources/content');
