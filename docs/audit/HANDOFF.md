@@ -415,7 +415,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3893 条单测（3 条 skip：1 条既有 + 2 条 win32 符号链接）
+pnpm test                           # 3935 条单测（3 条 skip：1 条既有 + 2 条 win32 符号链接）
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自测（假模型 + 临时数据根）
@@ -506,7 +506,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 
 # 七、续接轮交接（MCP / 原生 tool_calls / 多图 收口）
 
-> 最新 HEAD：`8199317`（分支 `independent-main`，工作树干净，11 门禁全绿，unit **3893**）。
+> 最新 HEAD：`7ef934c`（分支 `independent-main`，工作树干净，11 门禁全绿，unit **3935**）。
 > 本节前半是「三件技术债收口」（MCP / 原生 tool_calls / 多图），后半是**助理 P0**（回环通道 +
 > 会话映射 + 审批转发）。**新开对话先读本节，再回看 6.3 的环境坑**；助理的决策与不变量另见
 > `docs/audit/ASSISTANT-P0.md`（代码里只留摘要，别在注释里抄第二份）。
@@ -575,12 +575,23 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 | --- | --- |
 | `8199317` | `host/pet-pack`：一套文件宠物（`pet/<根>-config.json(c)` + `<根>-memes/` + `<根>-animation/` + `<根>-character.<ext>`）导出成 `<数据根>/pet-packs/<根>-<时间>/`（含 `pet-pack.json` 清单），再导回 `pet/`。三条硬约定：只认数据根内的路径（导入只收 `pet-packs/` 下的包，不做上传压缩包）；覆盖前旧那套移到 `pet-trash/`（可恢复）；清单不可信（路径须在包目录内、须是普通文件、只能带这只宠物自己的文件，200 文件 / 64 MB 上限，配置最后复制所以中途失败不留半只宠物）。路由 `GET /pet-packs`、`POST /pet-packs/export`、`POST /pet-packs/import`（冲突回 `needOverwrite`）；设置页「宠物 → 宠物包」卡（导出当前条目、逐包导入、覆盖前弹确认、包目录亮出来）。截图工具加 `--seed-pack` / `--entry` / `--click`，用来拍这张卡与覆盖确认弹窗（已拍图确认）。openapi 78 路径 / 92 操作，顺带删掉 API.md 第四节四行重复。新增 22 条单测 |
 
+**助理 P1：真 IM 通道（飞书 + 通用 webhook）+ 入站鉴权白名单**（`7ef934c`，决策见 `docs/audit/ASSISTANT-P1.md`）
+| 内容 | 说明 |
+| --- | --- |
+| 飞书通道 | `assistant/channels/feishu.ts`：**事件订阅**收消息（Verification Token 常量时间校验、配了 Encrypt Key 就按 AES-256-CBC 解密）、**自定义机器人 webhook** 发消息（可带 `timestamp`/`sign` 签名）；`event_id` 去重、机器人自己的消息不收、非文本忽略、`@_user_N` 占位符去掉 |
+| 通用 webhook 通道 | `assistant/channels/webhook.ts`：`Authorization: Bearer <共享密钥>` + `{conversationId,senderId,text}`，给「没被点名支持」的 IM / 自建中转用 |
+| 审批呈现 | `assistant/channels/approval-commands.ts`：自定义机器人只能发文本，所以审批 = 文本卡片 + 短码命令（`批准 <8位码>` / `拒绝 <8位码>`）；网关先出结果时卡片收尾并回一句「已由本机界面处理」 |
+| 装配与安全 | `assistant/channels/plan.ts` 从环境变量装配（**凭证不落盘**）；白名单空且没 `ALLOW_ALL` → 通道**不注册**、只在 `pending` 里说缺什么；`request-security` 只对 `POST /assistant/webhook/<id>` 豁免进程令牌（IM 不可能带我们的令牌） |
+| HTTP 面 | `POST /assistant/webhook/{channelId}`（挑战原样回；鉴权失败给真实 401/403；未知通道 404）、`GET /assistant/channels` 增 `status`/`pending` |
+| 面板 | 「助理 → 通道」显示每个通道的 webhook 地址、白名单条数、最近事件/错误；「未启用」列出缺哪几个环境变量 |
+| 验证 | 单测 40+ 条（`channels/*.test.ts`、`routes/assistant-webhook.test.ts`、`request-security.test.ts`）；端到端自测加**本机假飞书机器人**：挑战回原文、错 token 403、陌生人 403 且无出站、事件 → 审批文本 → 回「批准 <码>」文件真落盘、回「拒绝 <码>」不落盘、会话映射出现 `assistant:feishu:oc_e2e` |
+
 ## 7.2 没做的 / 待验证
 
-1. **助理 P1（真 IM 适配器）**：P0 的四层已通（见 7.1），`assistant/channel.ts` 的契约就是 P1 的落点——
-   实现 `start`（长连接 / webhook）、`awaitApproval`（交互卡片）、`settleApproval`（卡片终态）后
-   注册进 `surface.ts` 即可，上层一行不改。**仍需用户拍板**：先做哪家（飞书 / 企微 / QQ / 钉钉 / 微信）、
-   是否接受「常驻 + 填应用凭证」、要不要做发话人白名单。
+1. **助理 P1 已落地**（见 7.1）：飞书 + 通用 webhook 两条通道、入站鉴权与白名单、短码审批。
+   **剩下的只有真租户联调**（要飞书后台 + 公网隧道）与 **P2 的交互卡片**（要 `app_id`/`app_secret`
+   与卡片回调）。企业微信 / 钉钉 / Telegram 不必再写宿主适配器：用通用 webhook 通道自己接一层，
+   或者按 `feishu.ts` 的样子加一个同形状的文件。
 2. **真实服务商的原生 function calling**：本机只验证了假流；需要支持 function calling 的模型 + 真机。
 3. **真实 MCP server（飞书/TG）**：需要用户填 `mcp.json` 后实测。
 4. **DSH 宿主侧**：仍未真机验证（插件装在 DSH 里的一切行为，与 6.4 同）。
@@ -607,6 +618,16 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 - **`GET /assistant/*` 在独立模式下要令牌**（与 `/chat`、`/whisper` 同档）：出站队列里是回给别人的话。
 - **助理 e2e 用临时 `APPDATA` / `DSH_HOME` 隔离**：`DSH_PET_DATA_DIR` 会被独立模式入口重新算并覆盖，
   外部设它没用（想在无头环境跑自测就看 `scripts/dev/assistant-e2e.mjs`）。
+- **IM webhook 入站是唯一豁免进程令牌的路径**（`POST /pet-xiaobai/assistant/webhook/<id>`，
+  `request-security` 的 `CHANNEL_WEBHOOK_PATH`）：它的凭证在通道自己手里（飞书 Verification Token /
+  通用 webhook 的 Bearer），Host 校验也一并放行（隧道会保留公开 Host）。**别顺手把别的路径也豁免掉**——
+  `assistant.test.ts` 与 `request-security.test.ts` 都钉着这条边界。
+- **助理的通道凭证只走环境变量**：`DSH_PET_FEISHU_*` / `DSH_PET_WEBHOOK_*`。配齐才注册，缺项写进
+  `GET /assistant/channels` 的 `pending`；白名单空且没 `ALLOW_ALL` 时通道拒所有人的消息（默认拒绝）。
+- **装了真 IM 通道后 `POST /assistant/inbound` 要显式带 `channelId`**（注册了多个通道就没有默认值了）；
+  设置页与自测脚本都已显式传 `loopback`。
+- **助理的多条会话共用一只宠物的对话历史**（执行核的历史键是宠物，不是会话）：假模型/排障时别假设
+  「这一轮只看得到这一条会话」。
 - **宠物包的「素材根」就是条目 key**（`pet/` 里文件名前缀）：导出按它找配置与素材，导入按它判冲突。
   别把它当成 `pets[].id`——同一个 `pets[].id` 可以在不同条目里各有一只。
 - **`pet-packs/` 与 `pet-trash/` 都在数据根下**：删包、清回收目录由用户自己用文件管理器做（故意没有端点），
@@ -630,8 +651,8 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
    触发条件写在 `PANEL-IA.md` 的 P4 末段——别为了「补齐」提前做。
 
 
-1. **助理 P1（按用户选的 IM 做适配器）**——P0 的通道契约就是接口，见 7.2 第 1 条与
-   `ASSISTANT-P0.md` 第四节第 2 条；
-2. **助理的鉴权与白名单**：P0 只靠本机回环 + 独立模式令牌，谁调得动 `/assistant/inbound` 就能让桌宠干活；
+1. **助理的真租户联调**：飞书后台配订阅地址 + 机器人 + 白名单，验「挑战能过、事件能收、机器人能发」；
+   P2 再做交互卡片（应用凭证 + 卡片回调）；
+2. ~~助理的鉴权与白名单~~ **已完成**（见 7.1）：Verification Token + 发送者/会话白名单 + 默认拒绝；
 3. **审批自动批准白名单**（让只读 MCP 工具免人工确认，写操作仍人工）——可直接复用网关新加的
    `subscribe` 接缝（`approval-gate.ts`），不必再动 MCP 那侧。

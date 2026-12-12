@@ -1,7 +1,8 @@
 # 控制面板信息架构（PANEL-IA）
 
-> **实施状态：P1 / P2 / P3 / P4 已完成，P3 的 Pet Pack 补做**（P1 `d35d507`，P2–P4 `afac661`，
-> 宠物包 `8199317`）。九个分区全部有真数据，没有占位页了。新增后端：`GET /agent/stats`、
+> **实施状态：P1 / P2 / P3 / P4 已完成，P3 的 Pet Pack 与助理 P1 补做**（P1 `d35d507`，P2–P4 `afac661`，
+> 宠物包 `8199317`、助理 P1 `7ef934c`）。助理 P1（飞书 + 通用 webhook 通道、入站鉴权白名单、短码审批）见
+> `docs/audit/ASSISTANT-P1.md`。九个分区全部有真数据，没有占位页了。新增后端：`GET /agent/stats`、
 > `GET /memory/overview`（P1）；`GET /agent/history`、`GET /agent/mcp`、`POST /agent/mcp/reload`（P2）；
 > `GET|POST /app/autostart`（P3）；`/plugins`、`/plugins/install`、`/plugins/{id}/{enable|disable|uninstall}`（P4）；
 > `GET /pet-packs`、`POST /pet-packs/export`、`POST /pet-packs/import`（宠物包）。
@@ -29,7 +30,7 @@
 | --- | --- | --- | --- | --- |
 | 1 | **首页** | 宠物主卡、Agent 状态、当前任务、模型状态 | `GET /config`、`/pet-avatar`、`GET /agent/runs`、`GET /agent/approvals`、`GET /state`（workStatus）、`/standalone-ai/settings`、`GET /llm-latency` | 累计计数（说过的话 / 播过的动画 / 状态分布）→ 需埋点 |
 | 2 | **聊天** | 对话与历史、工具调用记录、任务执行记录、审批历史 | `GET/POST /chat`、`GET /chat/stream`、`DELETE /chat?ts=`、`GET /agent/runs`、`GET /agent/approvals` | **工具执行 / 审批历史没有出口**（审计只在磁盘）→ `GET /agent/history` |
-| 3 | **助理** | 通道与能力、会话映射、出站队列、审批卡片、发一条测试消息 | `GET /assistant/channels`、`/assistant/sessions`、`/assistant/outbox`、`POST /assistant/inbound`、`POST /assistant/approvals/:id` | 后端已齐；缺 UI。真 IM 适配器属 P1 另立（见 `ASSISTANT-P0.md`） |
+| 3 | **助理** | 通道与能力（含真 IM 通道与未启用原因）、会话映射、出站队列、审批卡片、发一条测试消息 | `GET /assistant/channels`（含 `status`/`pending`）、`/assistant/sessions`、`/assistant/outbox`、`POST /assistant/inbound`、`POST /assistant/approvals/:id`、`POST /assistant/webhook/{channelId}` | 无（真 IM 通道已接：飞书 + 通用 webhook，见 `ASSISTANT-P1.md`；交互卡片留 P2） |
 | 4 | **模型** | Provider 切换、API Key、模型（拉取/手填）、测试连接、余额 | `/standalone-ai/settings|test|models|balance`、`GET /voice/voices` | 无后端；从「集成」拆出来单独成区 |
 | 5 | **MCP** | 服务连接状态、工具清单与风险等级、权限（风险覆盖 / 免审白名单）、重载 | `mcp.json`（stdio/http）+ 挂载 + `ToolRegistry`（ref / risk / readOnly） | **完全没有 HTTP 出口**→ `GET /agent/mcp`、`POST /agent/mcp/reload`、权限写配置 |
 | 6 | **插件** | 已装清单、安装、启用、禁用、卸载 | 无（本仓库自身是 DSH 插件，没有第三方插件宿主） | 全缺。建议先做「配置式工具包」，代码插件另立（见第四节） |
