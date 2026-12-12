@@ -555,6 +555,17 @@ test('MCP / 助理通道的「测试连接」：按草稿测，结果落在那�
   assert.doesNotMatch(bodyOf('testAssistantChannel'), /saveAssistantChannels|PUT/);
 });
 
+test('配置卡片：保存按钮在顶部、保存后给回执、当前生效的通道/服务一眼可见', () => {
+  // 保存动作置顶：填完直接看得到（用户反馈：按钮在卡片底部，不知道有没有保存成功）。
+  assert.match(settingsScript, /text: assistantChannelView\.saving \? '正在保存…' : '保存并生效'/, '通道保存按钮');
+  assert.match(settingsScript, /已保存并生效（/, '保存成功带时间回执');
+  assert.match(settingsScript, /id: 'assistant-live'/, '通道卡片显示当前已生效的通道');
+  assert.match(settingsScript, /id: 'mcp-live'/, 'MCP 卡片显示当前已连接台数');
+  assert.match(settingsScript, /有未保存的改动/, '改过但没保存时提示');
+  // 测试连接失败时，如果是连不上出站地址，提示先把 TG 桥跑起来。
+  assert.match(settingsScript, /tg-bridge/, 'fetch failed 时给出可照做的提示');
+});
+
 test('启动卡：读 /app/autostart 并给开关（写系统启动项前先亮出命令）', () => {
   assert.match(settingsPage, /id="autostart-card"/);
   assert.match(settingsScript, /function renderAutostart/);

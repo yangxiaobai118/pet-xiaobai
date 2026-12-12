@@ -565,7 +565,6 @@ function mcpServersCard() {
       });
 
   const actions = [
-    make('button', { class: 'btn ghost', type: 'button', text: '增加一台服务', onclick: () => addMcpRow() }),
     make('button', {
       class: 'btn primary',
       type: 'button',
@@ -582,20 +581,34 @@ function mcpServersCard() {
           onclick: () => void saveMcpServers(true),
         })
       : null,
+    mcpView.dirty ? make('span', { class: 'fieldHint', 'data-error': 'true', text: '有未保存的改动' }) : null,
     make('span', {
       class: 'status',
       'data-error': mcpView.noteBad ? 'true' : 'false',
       text: mcpView.note,
     }),
   ];
+  // 当前已连上的服务数：保存完不用再去上面翻状态卡。状态来自 GET /agent/mcp 的快照。
+  const statusServers = overview && overview.mcp && Array.isArray(overview.mcp.servers) ? overview.mcp.servers : [];
+  const connected = statusServers.filter((one) => one && one.state === 'connected').length;
+  const liveLine = make('p', {
+    class: 'fieldHint',
+    id: 'mcp-live',
+    text: '当前已连接 ' + String(connected) + ' 台 / 清单 ' + String(rows.length) + ' 台（保存后这里会刷新）',
+  });
 
   return cardWith(
     '服务清单（可编辑）',
     '保存会整份替换 mcp.json（其它顶层键保留）并立刻重连；命令须在 main.mcp.allowedRunners 里；env / headers 的值不回显——留空沿用文件里的，填了就替换。',
+    // 保存动作放最上面：填完直接看得到，不用滚到卡片底部找。
     [
       make('div', {}, head),
-      make('div', { class: 'rowList' }, body),
+      liveLine,
       make('div', { class: 'testRow' }, actions),
+      make('div', { class: 'rowList' }, body),
+      make('div', { class: 'testRow' }, [
+        make('button', { class: 'btn ghost', type: 'button', text: '增加一台服务', onclick: () => addMcpRow() }),
+      ]),
     ],
   );
 }

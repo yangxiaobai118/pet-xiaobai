@@ -278,7 +278,11 @@ async function testAssistantChannel(index) {
       assistantChannelView.probes[index] = { state: 'bad', text: String((result && result.message) || '发送失败') };
     }
   } catch (error) {
-    assistantChannelView.probes[index] = { state: 'bad', text: error && error.message ? error.message : String(error) };
+    const message = error && error.message ? String(error.message) : String(error);
+    const hint = /fetch failed|ECONNREFUSED|Failed to fetch/i.test(message)
+      ? '（连不上出站地址：填的是 http://127.0.0.1:8787/tg-out 的话，先把 tg-bridge 跑起来）'
+      : '';
+    assistantChannelView.probes[index] = { state: 'bad', text: message + hint };
   } finally {
     assistantChannelView.probing[index] = false;
     renderAssistant();
@@ -314,7 +318,7 @@ async function saveAssistantChannels(overwrite, successNote) {
       overview = Object.assign({}, overview || {}, { channels: result });
       assistantChannelView.dirty = false;
       assistantChannelView.overwrite = false;
-      assistantChannelView.note = successNote || '已保存并重新装配通道。';
+      assistantChannelView.note = successNote || '已保存并生效（' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '）';
       assistantChannelView.noteBad = false;
       const savedChannels = result.config && Array.isArray(result.config.channels) ? result.config.channels : [];
       assistantChannelView.savedIds = new Set(savedChannels.map((one) => String(one.id || '')));
@@ -381,7 +385,7 @@ function assistantChannelField(row, index, overridden, field, label, options) {
 }
 
 /** 「通道配置」卡：在面板里填凭证与白名单，保存即写受控文件并重新装配。 */
-function assistantChannelConfigCard(config) {
+function assistantChannelConfigCard(config, liveChannels) {
   const rows = Array.isArray(assistantChannelView.draft) ? assistantChannelView.draft : [];
   const types = ['feishu', 'webhook'].filter((type) => !rows.some((row) => row.type === type));
   const overriddenOf = (type) => {
@@ -511,7 +515,7 @@ function assistantChannelConfigCard(config) {
     make('button', {
       class: 'btn primary',
       type: 'button',
-      text: assistantChannelView.saving ? '正在保存…' : '保存通道配置',
+      text: assistantChannelView.saving ? '正在保存…' : '保存并生效',
       disabled: assistantChannelView.saving || config === null,
       onclick: () => void saveAssistantChannels(false),
     }),
@@ -531,6 +535,9 @@ function assistantChannelConfigCard(config) {
           onclick: () => void saveAssistantChannels(true),
         })
       : null,
+    assistantChannelView.dirty
+      ? make('span', { class: 'fieldHint', 'data-error': 'true', text: '有未保存的改动' })
+      : null,
     make('span', {
       class: 'status',
       'data-error': assistantChannelView.noteBad ? 'true' : 'false',
@@ -538,13 +545,26 @@ function assistantChannelConfigCard(config) {
     }),
   ];
 
+  // 保存前先给「现在生效的是什么」：用户改完表单最想知道的就是这一条。
+  const live = Array.isArray(liveChannels) ? liveChannels : [];
+  const liveLine = make('p', {
+    class: 'fieldHint',
+    id: 'assistant-live',
+    text: live.length === 0
+      ? '当前还没有真 IM 通道生效（回环通道只在本机）。'
+      : '当前已生效：' + live.map((one) => String(one.id || '')).join('、') +
+        '（保存后这里会刷新；通道状态见上面的「通道」卡）',
+  });
   return cardWith(
     '通道配置',
     '凭证与白名单存到 <数据根>/assistant-channels.json（0600 / 仅当前用户）。环境变量优先：被覆盖的字段在下面是只读的；密钥只回「有没有」，值不回显。',
+    // 保存动作放最上面：填完直接看得到，不用滚到卡片底部找。
     [].concat(
       head,
+      [liveLine],
+      [make('div', { class: 'testRow' }, actions)],
       [make('div', { class: 'rowList' }, body)],
-      [make('div', { class: 'testRow' }, addRow.concat(actions))],
+      addRow.length > 0 ? [make('div', { class: 'testRow' }, addRow)] : [],
     ),
   );
 }
@@ -669,7 +689,7 @@ function renderAssistant() {
       ),
     );
   }
-  channelCards.push(assistantChannelConfigCard(channelConfig));
+  channelCards.push(assistantChannelConfigCard(channelConfig, channels));
   mount(host, [
     ...channelCards,
     cardWith('会话映射', '外部会话 → 内部会话 id；重启也从 assistant-sessions.json 接着用。', [
