@@ -616,6 +616,39 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
    `pet-packs/` 导回」。
    设置页视觉已于本轮验证，见 7.1。
 
+### 7.4.2 待做：面板里的配置表单（MCP 服务清单 + 助理通道）
+
+**问题**：能力都有，入口没有——MCP 只显示状态、让你手写 `mcp.json` 再点重载；助理通道只从环境变量读，
+面板只列「未启用 / 缺什么」。用户明确要求补表单（「两个都要」）。
+
+#### A. MCP 服务清单表单（先做：纯本地、无密钥落盘争议）
+- **路由**：`PUT /agent/mcp/servers`，体 = `{ servers: [...] }`，整份替换写 `<数据根>/mcp.json` 后**自动 reload**，回与
+  `GET /agent/mcp` 同一份快照。校验复用 `agent/mcp-config.ts` 的解析口径 + 命令白名单
+  （`main.mcp.allowedRunners` 或指向插件包内可执行文件，与 `plugin-host/store` 同一把尺）；不合规**整份拒绝**
+  （200 + `bad-request` + 逐条原因），不做「写一半」。
+- **openapi + API.md 必须同步**（`check:openapi` 是门禁）。
+- **UI（MCP 分区）**：「服务清单」卡：每行 name / type(stdio|http) / command+args 或 url+headers，可增删；
+  「保存并重连」走新端点 → 刷新 `server` 状态卡；保存失败逐行标红。
+- **测试**：路由契约（写成功/命令不合规拒绝/坏 JSON/非 POST）、写后 `mcp.json` 内容断言、UI 脚本断言
+  （表单存在、保存走新端点、不把 headers 里的密钥回显）。
+
+#### B. 助理通道表单（需要先落「受控密钥文件」这条路）
+- **决策（已定）**：允许通道密钥落到 `<数据根>/assistant-channels.json`（0600 / icacls，复用 `ai-storage` 的
+  `restrictFile` 与原子写口径）；**环境变量优先**，面板对「被 env 覆盖的字段」标注只读。
+  不这么做，表单填了也不生效，等于摆设。
+- **结构**：`{ channels: [{ id, type: 'feishu'|'webhook', enabled, verificationToken?, botWebhook?, encryptKey?,
+  signSecret?, allowedSenders: string[], allowedChats: string[], inboundSecret?, outboundUrl? }] }`；
+  GET 时**密钥只回 `has*: boolean`**，绝不回显。
+- **路由**：`PUT /assistant/channels`（整份替换 + 白名单重建 + 重新装配通道），`POST /assistant/channels/reload`。
+- **装配**：`planChannels(env, fileConfig)`——env 覆盖同名字段；两条都缺按现有「pending + 缺什么」口径。
+- **UI（助理分区）**：「通道配置」卡：通道下拉（feishu/webhook）+ 对应字段 + 白名单（逗号分隔）+ 保存；
+  保存后刷新通道状态卡；「发送测试消息」保持现有回环通道那条。
+- **测试**：文件读写与权限、env 覆盖优先、GET 不回显密钥、装配优先级、路由契约。
+
+#### 共同验收
+`bash docs/audit/gate.sh` 11 项全绿（基线 unit 3972 / script 71），openapi/API.md 同步，设置页截图各一张
+（`node scripts/dev/settings-shot.mjs --tab mcp` / `--tab assistant`）。
+
 ### 7.4.1 待做：独立模式宠物页 `/pet/`（本轮两次子代理都没做成，方案已收敛）
 
 **为什么**：独立应用只提供 `/`（状态 JSON）与 `/standalone-ai/`（设置页），没有任何页面渲染宠物；
