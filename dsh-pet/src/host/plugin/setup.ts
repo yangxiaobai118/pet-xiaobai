@@ -33,6 +33,7 @@ import { PACKAGE_MEMES_DIR, PACKAGE_ROOT } from '../paths.ts';
 import { PlaybackStore } from '../playback.ts';
 import { resolveAsset } from '../http.ts';
 import { PollStateStore } from '../state.ts';
+import { createHostStats, type HostStats } from '../stats.ts';
 import { WorkStatusStore } from '../work-status.ts';
 import type { StandaloneWhisperPolicy } from '../whisper-policy.ts';
 import type { HostCredentialPort, HostLlmMessages, HostPorts } from '../../core/host-api/types.ts';
@@ -89,6 +90,8 @@ export interface HostSetup {
   readonly messages: HostLlmMessages;
   /** 轮询快照 */
   readonly state: PollStateStore;
+  /** 进程内计数（P1 控制面板）：状态写入旁路记账，`GET /agent/stats` 读它。 */
+  readonly stats: HostStats;
   /** 第三方菜单注册表 */
   readonly menuRegistry: MenuRegistry;
   /** 播放记录表 */
@@ -244,9 +247,12 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
     return [memesUserRoot, PACKAGE_MEMES_DIR];
   };
 
+  // 进程内计数（P1 控制面板）：状态写入时顺手记一笔。纯内存、重启清零，不影响状态本身。
+  const stats = createHostStats();
+
   // 轮询状态（/state）：前端 1s 轮询的唯一数据源（余额 / 工作状态 / 通知 / 宠物说话）。
   // 所有写入走 state.writeSection / writePet（统一更新 counter）。
-  const state = new PollStateStore();
+  const state = new PollStateStore(stats);
 
   // 第三方右键菜单注册表：进程内存态，不落盘，重启即空。
   // 注册表写进 S 的 sections.menu；点击事件不进 S——它是触发不是状态，走 /menu/events 读取即消费。
@@ -352,6 +358,7 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
     credentials: ports.credentials,
     messages: ports.messages,
     state,
+    stats,
     menuRegistry,
     playback,
     pageVisibility,

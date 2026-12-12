@@ -125,15 +125,68 @@ function packNote() {
   ]);
 }
 
+/** 清空一个挂载点并返回它（九分区共用同一套渲染时机）。 */
+function hostOf(id) {
+  const host = byId(id);
+  if (host) host.textContent = '';
+  return host;
+}
+
+/**
+ * 重画四个「配置类」分区：宠物（实例卡 + 动作手感）、设置（通知/语音/外观/环境/高级）、
+ * 模型（对话上下文与余额）、记忆（长期记忆实现）。四块共读同一份草稿，保存也共享同一份体。
+ */
 function renderPetsPanel() {
-  const host = byId('pet-cards');
+  renderPetSection();
+  renderSettingsSection();
+  renderModelSection();
+  renderMemorySection();
+}
+
+/** 宠物分区：条目切换 + 当前实例卡 + 动作/手感。 */
+function renderPetSection() {
+  const host = hostOf('pet-cards');
   if (!host) return;
-  host.textContent = '';
   const keys = Object.keys(state.pets);
   if (keys.length > 1) host.append(entryTabs(keys));
   host.append(petCard());
   if (state.entry === 'main') {
-    for (const builder of globalCards()) host.append(builder());
+    for (const builder of petAreaCards()) host.append(builder());
+  } else {
+    host.append(packNote());
+  }
+}
+
+/** 设置分区：通知与音效、语音、外观字体、环境定位、高级。 */
+function renderSettingsSection() {
+  const host = hostOf('settings-cards');
+  if (!host) return;
+  if (state.entry === 'main') {
+    for (const builder of settingsAreaCards()) host.append(builder());
+  } else {
+    host.append(packNote());
+  }
+  const save = byId('settings-save');
+  if (save) save.disabled = false;
+}
+
+/** 模型分区：对话上下文与余额（模型连接表单在 chrome 里静态放着）。 */
+function renderModelSection() {
+  const host = hostOf('model-cards');
+  if (!host) return;
+  if (state.entry === 'main') {
+    for (const builder of modelAreaCards()) host.append(builder());
+  } else {
+    host.append(packNote());
+  }
+}
+
+/** 记忆分区：长期记忆实现与地址（会话记忆由 ./memory 渲染在上方）。 */
+function renderMemorySection() {
+  const host = hostOf('memory-config');
+  if (!host) return;
+  if (state.entry === 'main') {
+    for (const builder of memoryAreaCards()) host.append(builder());
   } else {
     host.append(packNote());
   }
@@ -183,14 +236,17 @@ function petsBody() {
   });
 }
 
-async function savePets() {
-  const status = byId('pet-status');
-  const saveBtn = byId('pet-save');
+async function savePets(statusId) {
+  const status = byId(statusId || 'pet-status');
+  // 两个按钮提交的是同一份体（pets + 全局字段）：保存期间都禁掉，免得连点写出两次。
+  const both = [byId('pet-save'), byId('settings-save')];
   if (state.entry === 'main' && currentPets().length === 0) {
     setStatus(status, '默认条目至少要保留一只宠物，否则宿主会拒绝保存。', 'error');
     return;
   }
-  saveBtn.disabled = true;
+  for (const btn of both) {
+    if (btn) btn.disabled = true;
+  }
   setStatus(status, '正在保存…');
   try {
     let merged;
@@ -220,11 +276,14 @@ async function savePets() {
     initDrafts(merged);
     markDirty(false);
     renderPetsPanel();
-    setStatus(status, '已保存桌宠配置。', 'ok');
+    // 两个入口提交的是同一份体：回执按「你点的那个按钮」说清保存了什么。
+    setStatus(status, statusId === 'settings-status' ? '已保存设置。' : '已保存宠物配置。', 'ok');
   } catch (error) {
     setStatus(status, error && error.message ? error.message : String(error), 'error');
   } finally {
-    saveBtn.disabled = false;
+    for (const btn of both) {
+      if (btn) btn.disabled = false;
+    }
   }
 }
 `;

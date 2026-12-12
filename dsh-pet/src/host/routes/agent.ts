@@ -1,5 +1,5 @@
 /**
- * Agent 内核的 HTTP 面（M3-4）：run 状态/取消与人工确认。
+ * Agent 内核的 HTTP 面（M3-4）：run 状态/取消、人工确认与进程内计数。
  *
  * 这是方案 6.5 的 `getRunStatus` / `cancelRun` 与 6.4 的 `ApprovalGate` 在网络上的落位——
  * 浏览器侧与独立模式的设置页都不能直接摸进程内存，只能走这里。
@@ -24,6 +24,13 @@ export async function handleAgentRoutes(deps: PetRouteDeps, input: RouteInput): 
   if (rest === 'agent/runs') {
     if (method !== 'GET') return methodNotAllowed();
     return okResult({ ok: true, runs: deps.runs.list() });
+  }
+
+  // 进程内计数（P1 控制面板）：说了几句 / 播了几次动画 / 各档工作状态各几次。
+  // 纯内存、重启清零，`since` 是计数起点；面板据此判断这份数字的时间范围。
+  if (rest === 'agent/stats') {
+    if (method !== 'GET') return methodNotAllowed();
+    return okResult({ ok: true, ...deps.stats.snapshot() });
   }
 
   // 单轮 run 的状态：6.5 的 getRunStatus。

@@ -97,7 +97,7 @@ tags:
   - name: Voice
     description: 语音合成——参数校验、排队与缓存都在宿主，成功时直接返回 mp3 文件
   - name: Memory
-    description: 长期记忆实现目录——第三方注册进来，配置项 memoryProvider 的取值来源
+    description: 长期记忆——实现目录（第三方注册进来，配置项 memoryProvider 的取值来源）与只读用量概览
   - name: Assistant
     description: |
       助理（远程通道）——把 IM 里的一句话变成一轮真对话：通道适配器 / 会话映射 / 执行核复用 / 审批转发。
@@ -566,6 +566,75 @@ paths:
                       resolved:
                         type: boolean
                   - $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/agent/stats:
+    get:
+      tags: [Action]
+      operationId: getAgentStats
+      summary: 读进程内计数
+      description: |
+        控制面板首页的「说了多少句 / 动了几次 / 各档工作状态几次」。计数在宿主进程内累加，
+        **不含任何消息正文**：
+
+        - `says`：写进气泡的**非空文本**次数（`{ clear: true }` 这类清空不算）；
+        - `anims`：点播动画次数，不区分载荷；
+        - `workStatus`：每次写入按档位各记一次，**不做去抖**（同一档连写按次数累加），
+          只认 `thinking` / `working` / `result` / `waiting` / `success` / `error` 六档；
+        - `since`：计数器创建时刻（毫秒）。纯内存、重启清零，消费端据此标明数字的时间范围；
+        - `perPet`：按宠物拆开的 `says` / `anims`，最多保留 200 只，超出丢最早建立的那只
+          （全局计数不受影响）。
+      responses:
+        "200":
+          description: 进程内计数快照。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, since, says, anims, workStatus, perPet]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+                  since:
+                    type: integer
+                    format: int64
+                    description: 计数器创建时刻（毫秒时间戳）。
+                  says:
+                    type: integer
+                    description: 非空文本气泡次数。
+                  anims:
+                    type: integer
+                    description: 点播动画次数。
+                  workStatus:
+                    type: object
+                    description: 六档工作状态各自写入的次数。
+                    required: [thinking, working, result, waiting, success, error]
+                    properties:
+                      thinking:
+                        type: integer
+                      working:
+                        type: integer
+                      result:
+                        type: integer
+                      waiting:
+                        type: integer
+                      success:
+                        type: integer
+                      error:
+                        type: integer
+                  perPet:
+                    type: object
+                    description: 按宠物拆分的计数；最多 200 只。
+                    additionalProperties:
+                      type: object
+                      required: [says, anims]
+                      properties:
+                        says:
+                          type: integer
+                        anims:
+                          type: integer
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 
@@ -3521,6 +3590,83 @@ paths:
                           description: 展示名，如 `内置记忆`。
         "405":
           description: 方法不是 GET。
+
+  /pet-xiaobai/memory/overview:
+    get:
+      tags: [Memory]
+      operationId: getMemoryOverview
+      summary: 读记忆用量概览
+      description: |
+        每只宠物的对话记忆用量，外加配置里已删宠物留下的残留分桶：
+
+        - `pets`：配置里还在的宠物。`rounds` = 轮数（一轮 = 一问一答，条数折半向上取整），
+          `lastTs` 是该桶最后一条消息的时间戳（空桶为 0）；
+        - `orphans`：宠物已从配置删掉、但分桶还在的记忆（与 `GET /chat/memory` 同源），只给条数与时间；
+        - `fileBytes`：记忆文件大小；文件不存在或读不到时为 0；
+        - 两个列表都按 `petId` 升序；**只回计数与时间，绝不回消息正文**——正文走 `GET /chat`。
+      responses:
+        "200":
+          description: |
+            恒为 200。成功 `{ ok: true, fileBytes, pets, orphans }`；读取失败是
+            `{ ok: false, reason: 'generate-error' }`。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, fileBytes, pets, orphans]
+                    properties:
+                      ok:
+                        type: boolean
+                        const: true
+                      fileBytes:
+                        type: integer
+                        format: int64
+                        description: 记忆文件字节数；读不到时为 0。
+                      pets:
+                        type: array
+                        description: 配置里还在的宠物的记忆用量，按 petId 升序。
+                        items:
+                          type: object
+                          required: [petId, entry, rounds, messages, lastTs]
+                          properties:
+                            petId:
+                              type: string
+                            entry:
+                              type: string
+                              description: 所属条目（素材根）。
+                            rounds:
+                              type: integer
+                              description: 轮数 = 条数折半向上取整（孤零一条也记一轮）。
+                            messages:
+                              type: integer
+                              description: 该分桶的消息条数。
+                            lastTs:
+                              type: integer
+                              format: int64
+                              description: 最后一条消息的时间戳（毫秒）；没有消息时为 0。
+                      orphans:
+                        type: array
+                        description: 已删宠物的残留分桶，按 petId 升序；不进 `pets`，两处不重复计数。
+                        items:
+                          type: object
+                          required: [petId, entry, messages, lastTs]
+                          properties:
+                            petId:
+                              type: string
+                            entry:
+                              type: string
+                              description: 所属条目（素材根）。
+                            messages:
+                              type: integer
+                              description: 该分桶残留的消息条数。
+                            lastTs:
+                              type: integer
+                              format: int64
+                              description: 最后一条消息的时间戳（毫秒）；没有消息时为 0。
+                  - $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
 
   /pet-xiaobai/voice/speak:
     post:

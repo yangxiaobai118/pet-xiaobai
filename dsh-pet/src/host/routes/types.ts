@@ -29,6 +29,7 @@ import type { PlaybackStore } from '../playback.ts';
 import type { PoseStore } from '../pose.ts';
 import type { SleepStore } from '../sleep.ts';
 import type { PollStateStore } from '../state.ts';
+import type { HostStats } from '../stats.ts';
 import type { VoiceTarget } from '../surface.ts';
 import type { TodoStore } from '../todo/store.ts';
 import type { HearService } from '../voice/hear.ts';
@@ -87,6 +88,8 @@ export interface PetRouteDeps {
   readonly menuRegistry: MenuRegistry;
   /** 轮询快照（前端 1s 轮询的唯一数据源）。 */
   readonly state: PollStateStore;
+  /** 进程内计数（P1 控制面板）：状态写入旁路累加，`GET /agent/stats` 只读。 */
+  readonly stats: HostStats;
   /** 页面可见性闸门：由 `POST /page-visible` 写入，周期拍读取；只作用于 `display=web`。 */
   readonly pageVisibility: PageVisibilityStore;
   /** 渲染端帧率现场：由 `POST /fps` 写入，`GET /fps` 读取（验收指标，不进 /state）。 */

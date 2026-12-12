@@ -4,6 +4,7 @@
  * 不负责渲染侧比对：拉取、拍平、按 counter 决定是否渲染在 src/shared/state.ts。
  * 不 import src/shared（DSH 单文件加载约束），状态形状因此与共享层各写一份。
  * 依赖无；进程内内存态，宿主重启即空。
+ * 写入可挂一个旁路观察者（StateWriteObserver，./stats 用它计数）：只听不改，不推进 counter。
  * 始终成立：每次写入都必须推进 counter，且只能经 writeSection / writePet 写。
  * 契约见 API.md 的「state 详解」与 openapi.yaml。
  *
@@ -79,6 +80,19 @@ export function parseStateWaitQuery(sinceRaw: string | null, timeoutRaw: string 
 /** 空叶子：counter=0 表示从未写过——前端首拉把它当基线，之后 counter 变化才渲染。 */
 const emptyLeaf = (): StateLeaf => ({ counter: 0, data: null });
 
+/**
+ * 状态写入的旁路观察者：每次写入定稿后收到一份（名字, 载荷）。
+ *
+ * 只观察，不参与状态本身——不改叶子内容、不推进 counter、不影响唤醒。
+ * 唯一实现是 ./stats 的计数埋点；构造时不传，行为与之前完全一致。
+ */
+export interface StateWriteObserver {
+  /** 一只宠物的叶子被写入。 */
+  observePetWrite(petId: string, leaf: PetLeafName, data: unknown): void;
+  /** 一个全局段被写入。 */
+  observeSectionWrite(name: SectionName, data: unknown): void;
+}
+
 /** 一个挂起的等待者。只等一个条件：`last` 变得不等于 `since`。 */
 interface Waiter {
   /** 调用方手里那份状态的版本号。 */
@@ -99,8 +113,13 @@ export class PollStateStore {
   /** 挂起的等待者。全局集合：任意叶子被写过都唤醒他们——一次写入唤醒所有人是有意的，
    *  换的是实现的简单（桌面一窗一宠，会按窗口数放大）。 */
   declare private readonly waiters: Set<Waiter>;
+  /** 写入观察者（可选）：只旁路记账，缺省不启用。 */
+  declare private readonly observer: StateWriteObserver | undefined;
 
-  constructor() {
+  /**
+   * @param observer - 写入观察者；缺省不启用（既有调用方不传，行为不变）。
+   */
+  constructor(observer?: StateWriteObserver) {
     this.last = 0;
     this.sections = {
       balance: emptyLeaf(),
@@ -119,6 +138,7 @@ export class PollStateStore {
     };
     this.pets = new Map();
     this.waiters = new Set();
+    this.observer = observer;
   }
 
   /** 下一个 counter。 */
@@ -135,6 +155,7 @@ export class PollStateStore {
    */
   writeSection(name: SectionName, data: unknown): void {
     this.sections[name] = { counter: this.next(), data };
+    this.observer?.observeSectionWrite(name, data);
     this.wakeWaiters();
   }
 
@@ -153,6 +174,7 @@ export class PollStateStore {
       this.pets.set(petId, entry);
     }
     entry[leaf] = { counter: this.next(), data };
+    this.observer?.observePetWrite(petId, leaf, data);
     this.wakeWaiters();
   }
 

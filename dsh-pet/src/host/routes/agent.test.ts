@@ -1,5 +1,5 @@
 /**
- * Agent HTTP 面（M3-4）的契约测试：run 状态/取消、待确认队列、回应审批。
+ * Agent HTTP 面（M3-4）的契约测试：run 状态/取消、待确认队列、回应审批、进程内计数。
  *
  * 用真 `RunStore` 与真 `ApprovalGate`（不 mock 内部实现），只伪造「路由依赖表」这一层。
  */
@@ -8,15 +8,17 @@ import assert from 'node:assert/strict';
 
 import { createApprovalGate } from '../agent/approval-gate.ts';
 import { RunStore } from '../agent/run-store.ts';
+import { createHostStats } from '../stats.ts';
 import { handleAgentRoutes, parseOrigin } from './agent.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 
 /** 造一份只满足本领域的依赖。 */
 function harness() {
   const runs = new RunStore();
+  const stats = createHostStats();
   let n = 0;
   const approvals = createApprovalGate({ timeoutMs: 5_000, newId: () => 'req-' + ++n });
-  const deps = { runs, approvals } as unknown as PetRouteDeps;
+  const deps = { runs, approvals, stats } as unknown as PetRouteDeps;
   const call = (rest: string, method = 'GET', body?: string) =>
     handleAgentRoutes(deps, {
       url: new URL('http://127.0.0.1/pet-xiaobai/' + rest),
@@ -24,7 +26,7 @@ function harness() {
       method,
       ...(body === undefined ? {} : { body }),
     } as RouteInput);
-  return { runs, approvals, call };
+  return { runs, approvals, stats, call };
 }
 
 /** 取应答实体。 */
@@ -113,6 +115,43 @@ describe('agent/approvals', () => {
     assert.equal(objOf(await call('agent/approvals/req-1', 'POST', '{oops')).reason, 'bad-request');
     assert.equal(objOf(await call('agent/approvals/', 'POST', '{"verdict":"approved"}')).reason, 'bad-request');
     assert.equal(((await call('agent/approvals/req-1', 'GET')) as { status: number }).status, 405);
+  });
+});
+
+describe('agent/stats —— 进程内计数', () => {
+  test('GET 回计数快照：ok + since + says/anims/workStatus/perPet', async () => {
+    const { call, stats } = harness();
+    const body = objOf(await call('agent/stats'));
+    assert.equal(body.ok, true);
+    assert.equal(body.since, stats.snapshot().since, 'since 应是计数器创建时刻');
+    assert.equal(body.says, 0);
+    assert.equal(body.anims, 0);
+    assert.deepEqual(body.workStatus, {
+      thinking: 0,
+      working: 0,
+      result: 0,
+      waiting: 0,
+      success: 0,
+      error: 0,
+    });
+    assert.deepEqual(body.perPet, {});
+  });
+
+  test('计数照实透出（清空不算、六档之外不算），方法不是 GET → 405', async () => {
+    const { call, stats } = harness();
+    stats.observePetWrite('main', 'say', { text: '在呢' });
+    stats.observePetWrite('main', 'say', { clear: true });
+    stats.observePetWrite('main', 'anim', { name: 'idle' });
+    stats.observeSectionWrite('workStatus', { state: 'working' });
+    stats.observeSectionWrite('workStatus', { state: 'idle' });
+    const body = objOf(await call('agent/stats'));
+    assert.equal(body.says, 1);
+    assert.equal(body.anims, 1);
+    assert.equal((body.workStatus as { working: number }).working, 1);
+    assert.deepEqual(body.perPet, { main: { says: 1, anims: 1 } });
+
+    assert.equal(((await call('agent/stats', 'POST')) as { status: number }).status, 405);
+    assert.equal(await call('agent/statsx'), undefined, '不是本端点 → 交给后面的处理器');
   });
 });
 

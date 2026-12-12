@@ -338,9 +338,9 @@ test('settings shell is accessible, self contained, and never saves browser secr
   assert.match(settingsPage, /lang="zh-CN"/);
   assert.match(settingsPage, /type="password"/);
   assert.match(settingsPage, /aria-live="polite"/);
-  assert.match(settingsPage, /data-tab="config"/);
+  assert.match(settingsPage, /data-tab="pets"/);
   assert.match(settingsPage, /data-tab="chat"/);
-  assert.match(settingsPage, /id="panel-config"/);
+  assert.match(settingsPage, /id="panel-pets"/);
   assert.match(settingsScript, /history\.replaceState/);
   assert.match(settingsScript, /X-Pet-Xiaobai-Token/);
   assert.doesNotMatch(settingsScript, /localStorage|sessionStorage|document\.cookie|innerHTML/);
@@ -350,9 +350,10 @@ test('settings shell is accessible, self contained, and never saves browser secr
 
 test('同一页两套保存：按钮与回执都说清「保存什么」，不让人点错', () => {
   // 宠物配置与模型/密钥是两条独立的写入口，按钮文案不能都叫「保存」。
-  assert.match(settingsPage, /id="pet-save"[^>]*>保存桌宠配置</);
+  assert.match(settingsPage, /id="pet-save"[^>]*>保存宠物配置</);
   assert.match(settingsPage, /id="save"[^>]*>保存模型设置</);
-  assert.match(settingsScript, /'已保存桌宠配置。'/);
+  assert.match(settingsScript, /'已保存宠物配置。'/);
+  assert.match(settingsScript, /'已保存设置。'/);
   assert.match(settingsScript, /'已保存模型设置。'/);
   assert.doesNotMatch(settingsScript, /'已保存到本机。'/, '回执不能再含糊到分不清是哪一套写成功了');
 });
@@ -366,36 +367,71 @@ test('语音识别：独立模式不列「DSH 语音插件」，当前值不可�
   assert.doesNotMatch(settingsScript, /'语音识别', g\.speechProvider,/);
 });
 
-test('四个分区各就各位：仪表盘与集成是只读页，两套保存分别在自己的分区里', () => {
-  // 导航与面板一一对应（脚本按 data-tab 找 panel-<tab>）
-  for (const tab of ['chat', 'dash', 'config', 'integrations']) {
+test('九分区各就各位：导航与面板一一对应，两套保存各在自己的分区里', () => {
+  const TABS = ['dash', 'chat', 'assistant', 'model', 'mcp', 'plugins', 'pets', 'memory', 'settings'];
+  for (const tab of TABS) {
     assert.match(settingsPage, new RegExp('data-tab="' + tab + '"'), tab);
     assert.match(settingsPage, new RegExp('id="panel-' + tab + '"'), tab);
   }
-  assert.match(settingsPage, /id="dash-cards"/);
-  assert.match(settingsPage, /id="integration-status"/);
+  // 只读/半只读分区的挂载点
+  for (const host of [
+    'dash-cards',
+    'assistant-cards',
+    'model-status',
+    'memory-cards',
+    'settings-cards',
+    'model-cards',
+    'memory-config',
+  ]) {
+    assert.match(settingsPage, new RegExp('id="' + host + '"'), host);
+  }
 
-  // 模型设置表单整体挪进「集成」：桌宠分区里不该再有它，否则两个保存按钮又挨在一起。
-  const configPanel = settingsPage.slice(
-    settingsPage.indexOf('id="panel-config"'),
-    settingsPage.indexOf('id="panel-integrations"'),
+  // 模型设置表单在「模型」分区：宠物分区里不该再有它，否则两个保存按钮又挨在一起。
+  const petsPanel = settingsPage.slice(
+    settingsPage.indexOf('id="panel-pets"'),
+    settingsPage.indexOf('id="panel-memory"'),
   );
-  assert.doesNotMatch(configPanel, /id="settings"/, '模型连接表单已移到集成分区');
-  assert.match(configPanel, /id="pet-save"/, '桌宠配置的保存按钮留在桌宠分区');
-  const integrationPanel = settingsPage.slice(settingsPage.indexOf('id="panel-integrations"'));
-  assert.match(integrationPanel, /id="settings"/);
-  assert.match(integrationPanel, /id="save"/, '模型设置的保存按钮跟表单走');
+  assert.doesNotMatch(petsPanel, /id="settings"/, '模型连接表单不在宠物分区');
+  assert.match(petsPanel, /id="pet-save"/, '宠物配置的保存按钮在宠物分区');
+  const modelPanel = settingsPage.slice(
+    settingsPage.indexOf('id="panel-model"'),
+    settingsPage.indexOf('id="panel-mcp"'),
+  );
+  assert.match(modelPanel, /id="settings"/);
+  assert.match(modelPanel, /id="save"/, '模型设置的保存按钮跟表单走');
+
+  // 设置分区自己也有一个保存（与宠物同一份体）；启动项明确标注还没做
+  assert.match(settingsPage, /id="settings-save"/);
+  assert.match(settingsPage, /开机自启没有实现/);
 });
 
-test('仪表盘与集成：数据都从现成端点拉，识别实现按同一份隐藏清单过滤', () => {
-  assert.match(settingsScript, /async function loadOverview/);
+test('MCP 与插件在 P1 只做只读占位，并写明缺什么、属哪一期', () => {
+  const mcpPanel = settingsPage.slice(
+    settingsPage.indexOf('id="panel-mcp"'),
+    settingsPage.indexOf('id="panel-plugins"'),
+  );
+  assert.match(mcpPanel, /GET \/agent\/mcp/);
+  assert.match(mcpPanel, /POST \/agent\/mcp\/reload/);
+  assert.match(mcpPanel, /P2/);
+  const pluginPanel = settingsPage.slice(
+    settingsPage.indexOf('id="panel-plugins"'),
+    settingsPage.indexOf('id="panel-pets"'),
+  );
+  assert.match(pluginPanel, /插件宿主/);
+  assert.match(pluginPanel, /P4/);
+});
+
+test('只读分区：数据都从现成端点拉，识别实现按同一份隐藏清单过滤', () => {
+  assert.match(settingsScript, /function loadOverview/);
   assert.match(settingsScript, /function renderDash/);
-  assert.match(settingsScript, /function renderIntegrations/);
-  // 三个只读端点用到的路径都真存在（写死字符串与宿主路由对齐由接口测试保证，这里只钉接线）
-  for (const path of ['/voice/hear-providers', '/assistant/channels', '/todos']) {
-    assert.equal(settingsScript.includes("'" + path + "'"), true, path);
+  assert.match(settingsScript, /function renderAssistant/);
+  assert.match(settingsScript, /function renderMemory/);
+  assert.match(settingsScript, /function renderModelStatus/);
+  // P1 新增的两个只读端点 + 既有端点都在接线里
+  for (const path of ['/agent/stats', '/memory/overview', '/agent/runs', '/assistant/outbox', '/llm-latency']) {
+    assert.equal(settingsScript.includes("'" + path), true, path);
   }
-  assert.match(settingsScript, /HIDDEN_SPEECH_IDS\.indexOf\(id\) >= 0/, '仪表盘/集成与下拉用同一份清单');
+  assert.match(settingsScript, /HIDDEN_SPEECH_IDS\.indexOf\(id\) >= 0/, '仪表盘/助理/记忆与下拉用同一份清单');
   // 只读分区整块换内容：测试替身没有 replaceChildren，用「先清 textContent 再 append」这一套
   assert.match(settingsScript, /function mount\(host, kids\)/);
 });

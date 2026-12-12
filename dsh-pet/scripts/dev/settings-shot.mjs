@@ -10,6 +10,7 @@
  *   node scripts/dev/settings-shot.mjs                          # 仪表盘分区，1680 宽
  *   node scripts/dev/settings-shot.mjs --tab config --out shot-config.png
  *   node scripts/dev/settings-shot.mjs --tab integrations --width 1440
+ *   node scripts/dev/settings-shot.mjs --tab dash --seed        # 预置两条气泡，首页的计数才有内容
  *
  * 退出码：0 = 拍到图；非 0 = 起不来/拍失败（错误会打印独立模式的日志尾巴）。
  * @module pet-xiaobai/scripts/dev/settings-shot
@@ -24,7 +25,7 @@ const PACKAGE_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..',
 
 /** 解析命令行参数。 */
 function parseArgs(argv) {
-  const options = { tab: 'dash', out: join(PACKAGE_ROOT, 'shots', 'settings.png'), width: 1680 };
+  const options = { tab: 'dash', out: join(PACKAGE_ROOT, 'shots', 'settings.png'), width: 1680, seed: false };
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i];
     const value = argv[i + 1];
@@ -34,6 +35,8 @@ function parseArgs(argv) {
     } else if (key === '--out' && value !== undefined) {
       options.out = resolve(value);
       i += 1;
+    } else if (key === '--seed') {
+      options.seed = true;
     } else if (key === '--width' && value !== undefined) {
       options.width = Number(value);
       i += 1;
@@ -130,6 +133,24 @@ try {
     if (!healthy) await sleep(100);
   }
   if (!healthy) throw new Error('独立模式没有在 /health 上应答');
+
+  if (options.seed) {
+    // 截个图不该是一片 0：用既有的 /broadcast 写两条气泡（它会走 state.writePet，正好让计数 +2）。
+    // 只在临时实例上做，不碰任何真实数据。
+    const configResponse = await fetch(baseUrl + '/pet-xiaobai/config');
+    const config = await configResponse.json();
+    const pets = Object.values(config || {}).flatMap((entry) => (entry && Array.isArray(entry.pets) ? entry.pets : []));
+    const petId = pets[0] && pets[0].id ? String(pets[0].id) : 'main';
+    for (const text of ['截图预置：第一条', '截图预置：第二条']) {
+      // surface=any：气泡不属于某一端（broadcast 的必填参数，见 /broadcast 的契约）。
+      await fetch(baseUrl + '/pet-xiaobai/broadcast?pet=' + encodeURIComponent(petId) + '&surface=any', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-pet-xiaobai-token': runtime.token },
+        body: JSON.stringify({ text }),
+      });
+    }
+    await sleep(300);
+  }
 
   mkdirSync(resolve(options.out, '..'), { recursive: true });
   const url = `${baseUrl}/standalone-ai/#token=${encodeURIComponent(runtime.token)}`;

@@ -27,6 +27,9 @@ import { overlayScript } from './settings-page/script/overlay.ts';
 import { petCardScript } from './settings-page/script/pet-card.ts';
 import { petsScript } from './settings-page/script/pets.ts';
 import { overviewScript } from './settings-page/script/overview.ts';
+import { dashScript } from './settings-page/script/dash.ts';
+import { assistantScript } from './settings-page/script/assistant.ts';
+import { memoryScript } from './settings-page/script/memory.ts';
 import { widgetsScript } from './settings-page/script/widgets.ts';
 import { settingsPage } from './settings-page/chrome.ts';
 import { settingsStyle } from './settings-page/style.ts';
@@ -63,6 +66,9 @@ export const settingsScript = [
   globalsScript(),
   modelPickerScript(),
   overviewScript(),
+  dashScript(),
+  assistantScript(),
+  memoryScript(),
   aiScript(),
   bootScript(),
   'boot();',

@@ -55,6 +55,7 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `GET /pet-xiaobai/chat/memory` | 列出**已删宠物**残留的对话历史 |
 | `DELETE /pet-xiaobai/chat/memory` | 清空这些残留历史 |
 | `GET /pet-xiaobai/memory/providers` | 记忆实现目录（配置项 `main.memoryProvider` 的取值来源） |
+| `GET /pet-xiaobai/memory/overview` | 记忆用量概览（每只宠物与残留分桶的轮数 / 条数 / 最后时间；只回计数，不回正文） |
 | `GET /pet-xiaobai/balance/providers` | 余额服务商目录（配置项 `main.balanceProvider` 的取值来源） |
 | `POST /pet-xiaobai/balance` | 立即刷新一次余额并弹气泡（可带 `?provider=` 临时改用某一家服务商） |
 | `POST /pet-xiaobai/environment` | **查环境**：城市 + 天气 |
@@ -82,6 +83,7 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `POST /pet-xiaobai/agent/run/{id}/cancel` | 取消一轮 run（幂等；已结束回 `cancelled:false`） |
 | `GET /pet-xiaobai/agent/approvals` | 列出待人工确认的操作（参数摘要已脱敏；30s 无响应自动 timeout） |
 | `POST /pet-xiaobai/agent/approvals/{id}` | 回应一条确认（只收 `approved`/`denied`；一次性回执） |
+| `GET /pet-xiaobai/agent/stats` | 进程内计数：说了几句 / 播了几次动画 / 各档工作状态各几次（纯内存，重启清零；`since` 是起点） |
 | `GET /pet-xiaobai/assistant/channels` | 列出助理通道（P0 只有回环通道 `loopback`，`approvals` 表示能不能展示审批卡片） |
 | `GET /pet-xiaobai/assistant/sessions` | 列出「外部会话 → 内部会话 / 宠物」的映射（`sessionId` 重启不变，`turns` 是已完成轮数） |
 | `POST /pet-xiaobai/assistant/inbound` | **投一条 IM 入站消息**：解析会话 → 排队 → 走 `/chat` 那条执行核（不等生成结果） |

@@ -13,8 +13,22 @@ import { DSH_SPEECH_PROVIDER_ID } from '../../../host/voice/builtin-dsh.ts';
 export function globalsScript(): string {
   return `
 const HIDDEN_SPEECH_IDS = ${JSON.stringify([DSH_SPEECH_PROVIDER_ID])};
-function globalCards() {
-  return [globalFlagsCard, voiceCard, balanceCard, fontCard, physicsCard, motionCard, modelCard, memoryCard, environmentCard, advancedCard];
+// 同一份 state.globals，按 docs/audit/PANEL-IA.md 的归属分到四个分区：
+// 动作手感归「宠物」，通知/外观/语音/环境/高级归「设置」，模型与余额归「模型」，长期记忆归「记忆」。
+function petAreaCards() {
+  return [motionCard, physicsCard];
+}
+
+function settingsAreaCards() {
+  return [globalFlagsCard, voiceCard, fontCard, environmentCard, advancedCard];
+}
+
+function modelAreaCards() {
+  return [modelCard, balanceCard];
+}
+
+function memoryAreaCards() {
+  return [memoryCard];
 }
 
 function setGlobal(key, value) {

@@ -49,8 +49,17 @@ function selectTab(name) {
       const title = byId('page-title');
       if (title) title.textContent = cell.dataset.title;
     }
-    // 只读分区每次进来刷新一次：配置改完再回来看，数字不该还是旧的。
-    if (active && (cell.dataset.tab === 'dash' || cell.dataset.tab === 'integrations')) void loadOverview();
+    if (!active) continue;
+    // 数据类分区每次进来刷新一次：别处改完再回来看，数字不该还是旧的。
+    // （宠物/设置是同一份草稿，重进只重画，不重拉——免得把没保存的编辑冲掉。）
+    if (cell.dataset.tab === 'dash' || cell.dataset.tab === 'assistant' || cell.dataset.tab === 'model') {
+      void loadOverview();
+    }
+    if (cell.dataset.tab === 'memory') {
+      void loadOverview();
+      const petId = memoryView.petId || (currentPets()[0] && currentPets()[0].id) || '';
+      if (petId && memoryView.messages === null) void loadMemoryHistory(petId);
+    }
   }
 }
 
@@ -139,13 +148,16 @@ async function loadAi() {
 
 function boot() {
   wireTabs();
-  selectTab('chat');
+  selectTab('dash');
   // 刷新后地址栏里的令牌已被清掉，此时靠首次访问换来的 HttpOnly cookie 继续；
   // cookie 也没了的时候，各面板自己的请求会失败并显示重新打开设置的提示。
   mountServiceSelect();
   mountProtocolSelect();
   wireAiPanel();
   byId('pet-save').addEventListener('click', savePets);
+  // 宠物与设置共读一份草稿（同一个 PUT /config）：两个按钮各自提交、各自的回执。
+  const settingsSave = byId('settings-save');
+  if (settingsSave) settingsSave.addEventListener('click', () => savePets('settings-status'));
   window.addEventListener('beforeunload', (event) => {
     if (!state.dirty) return;
     event.preventDefault();
@@ -156,6 +168,10 @@ function boot() {
   loadVoiceCatalog()
     .then(loadPets)
     .then(loadOverview)
+    .then(() => {
+      const petId = memoryView.petId || (currentPets()[0] && currentPets()[0].id) || '';
+      if (petId) void loadMemoryHistory(petId);
+    })
     .catch(() => {
       /* 各分区自己显示失败原因 */
     });

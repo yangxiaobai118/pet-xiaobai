@@ -50,6 +50,11 @@ app
     trace('ready');
     // 只开一次窗、只加载一次：切分区与滚动都在同一个页面里做（见模块头）。
     const win = new BrowserWindow({ width, height: VIEWPORT_HEIGHT, show: false, webPreferences: { offscreen: true } });
+    // 页面脚本出错时屏幕上一片空白，只有控制台说得出原因——拍图工具必须把它带进日志。
+    win.webContents.on('console-message', (_event, level, message) => {
+      if (level >= 2) trace('console[' + String(level) + '] ' + String(message));
+    });
+    win.webContents.on('render-process-gone', (_event, details) => trace('render-gone ' + JSON.stringify(details)));
     await win.loadURL(url);
     await settle(1500);
 
