@@ -92,9 +92,13 @@ async function say(text: string, conversationId = 'c1'): Promise<Record<string, 
 }
 
 describe('GET /assistant/channels 与 /assistant/sessions', () => {
-  test('通道清单：P0 只有回环通道，且声明支持审批卡片', async () => {
+  test('通道清单：没配 IM 时只有回环通道，且声明支持审批卡片', async () => {
     const body = objOf(await call('assistant/channels'));
-    assert.deepEqual(body.channels, [{ id: 'loopback', label: '回环通道（本机自测）', approvals: true }]);
+    assert.deepEqual(body.channels, [
+      { id: 'loopback', label: '回环通道（本机自测）', approvals: true, webhook: false, status: {} },
+    ]);
+    // 没配任何真 IM 通道时 pending 是空数组（缺项说明只在装配层给了才有）。
+    assert.deepEqual(body.pending, []);
   });
 
   test('会话清单：入站之后能看到映射与轮数', async () => {

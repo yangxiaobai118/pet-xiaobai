@@ -68,6 +68,35 @@ function publicRead(req: IncomingMessage): boolean {
   );
 }
 
+/**
+ * IM webhook 入站路径：`assistant/webhook/<通道 id>`。
+ *
+ * 这条路径的凭证在**通道自己手里**（飞书的 Verification Token、通用 webhook 的 Bearer），
+ * 不在进程令牌里——IM 不可能带着我们的令牌来敲门。所以它对进程令牌豁免，由路由把报文交给
+ * 通道验自己的凭证；通道没配齐时路径直接 404/400，不会有任何东西可探。
+ * 只要进程令牌的其它端点一律不变。
+ */
+const CHANNEL_WEBHOOK_PATH = /^assistant\/webhook\/[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * 这个请求是不是一次 IM webhook 入站。
+ *
+ * 只认 `POST`：同一路径的其它方法没有理由豁免任何一道闸。
+ *
+ * @param req - 原始请求。
+ * @returns 是 IM webhook 入站则为真。
+ */
+function isChannelWebhookRequest(req: IncomingMessage): boolean {
+  if (req.method !== 'POST') return false;
+  try {
+    const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://127.0.0.1').pathname);
+    const rest = restUnderRoute(pathname);
+    return rest !== undefined && CHANNEL_WEBHOOK_PATH.test(rest);
+  } catch {
+    return false;
+  }
+}
+
 /** 设置页凭据 cookie：首次带令牌访问后下发，刷新时替代已从地址栏清掉的令牌。 */
 const TOKEN_COOKIE = 'dsh_pet_token';
 
@@ -107,7 +136,11 @@ export function createRequestSecurity(): RequestSecurity {
     authorize(req, res, allowFileOrigin = false) {
       const host = req.headers.host;
       const port = req.socket.localPort;
-      if (!port || (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`)) {
+      // IM webhook 的 Host 是隧道域名（ngrok/cloudflared 会原样保留公开 Host），过不了本机地址校验；
+      // 这条路径的凭证在通道自己手里（见 CHANNEL_WEBHOOK_PATH），所以只对它放行 Host 校验。
+      // 其余端点（含所有读与所有写）保持原样——DNS rebinding 那类攻击打不到任何需要进程令牌的地方。
+      const channelWebhook = isChannelWebhookRequest(req);
+      if (!channelWebhook && (!port || (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`))) {
         return rejectRequest(res, 403, '仅允许当前本机地址');
       }
       // 文件页渲染器也要带令牌：沙箱网页同样会发来 null 来源。
@@ -129,6 +162,8 @@ export function createRequestSecurity(): RequestSecurity {
       } catch {
         return rejectRequest(res, 400, '请求地址无效');
       }
+      // IM webhook 自带凭证：放行到路由，由通道验它自己的 token（见 CHANNEL_WEBHOOK_PATH）。
+      if (channelWebhook) return true;
       // 页内请求走请求头；刷新后地址栏令牌已被清掉，改用首次访问换来的 HttpOnly cookie。
       const header = req.headers['x-pet-xiaobai-token'];
       const fromHeader = typeof header === 'string' && TOKEN_SHAPE.test(header);

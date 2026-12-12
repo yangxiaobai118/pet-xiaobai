@@ -1,0 +1,311 @@
+/**
+ * 飞书通道的单元测试：事件鉴权 / 解密 / 解析 / 去重 / 白名单 / 出站与短码审批。
+ *
+ * 用假的 `fetch`（记录请求、按脚本回执）证明的是**报文口径**：飞书发什么形状、我们回什么形状。
+ * 真实租户联调不在这里（见 ASSISTANT-P1.md 的验证边界）。
+ *
+ * 跑法：node --experimental-strip-types --test src/host/assistant/channels/feishu.test.ts
+ */
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createCipheriv, createHash } from 'node:crypto';
+
+import { approvalCode, parseApprovalCommand } from './approval-commands.ts';
+import { createFeishuChannel, decryptFeishu, feishuSign } from './feishu.ts';
+import type { ApprovalCard } from '../channel.ts';
+
+const TOKEN = 'verification-token-1';
+const WEBHOOK = 'https://open.feishu.test/open-apis/bot/v2/hook/abc';
+const NOW = Date.UTC(2024, 0, 2, 3, 4, 5);
+
+/** 一次被假 fetch 记下来的请求。 */
+interface Recorded {
+  readonly url: string;
+  readonly body: Record<string, unknown>;
+}
+
+/** 假 fetch：记录请求，按队列回执（用完回 `{code:0}`）。 */
+function fakeFetch(receipts: { status?: number; body?: unknown }[] = []): {
+  fetchImpl: typeof fetch;
+  calls: Recorded[];
+} {
+  const calls: Recorded[] = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+    calls.push({ url: String(input), body });
+    const next = receipts.shift() ?? { body: { code: 0, msg: 'success' } };
+    return {
+      ok: (next.status ?? 200) < 400,
+      status: next.status ?? 200,
+      json: async () => next.body ?? { code: 0 },
+    } as unknown as Response;
+  }) as typeof fetch;
+  return { fetchImpl, calls };
+}
+
+/** 飞书口径的加密（与 decryptFeishu 对称，用来造加密事件）。 */
+function encryptFeishu(plain: string, encryptKey: string): string {
+  const key = createHash('sha256').update(encryptKey, 'utf8').digest();
+  const iv = Buffer.from('1234567890abcdef', 'utf8');
+  const cipher = createCipheriv('aes-256-cbc', key, iv);
+  return Buffer.concat([iv, cipher.update(plain, 'utf8'), cipher.final()]).toString('base64');
+}
+
+/** 从记下来的请求里取 `content.text`（飞书文本消息体）。 */
+function sentText(record: Recorded | undefined): string {
+  const content = record?.body.content;
+  return content !== null && typeof content === 'object' ? String((content as { text?: unknown }).text ?? '') : '';
+}
+
+/** 一条飞书 2.0 文本消息事件。 */
+function messageEvent(options: {
+  token?: string;
+  eventId?: string;
+  chatId?: string;
+  senderId?: string;
+  text?: string;
+  messageType?: string;
+  senderType?: string;
+}): Record<string, unknown> {
+  return {
+    schema: '2.0',
+    header: {
+      event_id: options.eventId ?? 'ev-1',
+      event_type: 'im.message.receive_v1',
+      create_time: String(NOW),
+      token: options.token ?? TOKEN,
+      app_id: 'cli_x',
+    },
+    event: {
+      sender: {
+        sender_id: { open_id: options.senderId ?? 'ou_owner', union_id: 'on_x' },
+        sender_type: options.senderType ?? 'user',
+      },
+      message: {
+        message_id: 'om_1',
+        chat_id: options.chatId ?? 'oc_chat',
+        chat_type: 'p2p',
+        message_type: options.messageType ?? 'text',
+        content: JSON.stringify({ text: options.text ?? '你好' }),
+      },
+    },
+  };
+}
+
+/** 造一个已配好的通道（默认白名单里有 ou_owner）。 */
+function channelOf(overrides: Partial<Parameters<typeof createFeishuChannel>[0]> = {}) {
+  const { fetchImpl, calls } = fakeFetch();
+  const created = createFeishuChannel({
+    verificationToken: TOKEN,
+    botWebhook: WEBHOOK,
+    allowedSenders: ['ou_owner'],
+    allowedChats: [],
+    allowAll: false,
+    now: () => NOW,
+    fetchImpl,
+    ...overrides,
+  });
+  return { channel: created.channel, pending: created.pending, calls };
+}
+
+describe('飞书入站：鉴权与解密', () => {
+  test('订阅地址校验：token 对就原样回挑战', async () => {
+    const { channel } = channelOf();
+    const outcome = await channel.handleWebhook({ type: 'url_verification', challenge: 'abc123', token: TOKEN }, {});
+    assert.deepEqual(outcome, { kind: 'challenge', body: { challenge: 'abc123' } });
+  });
+
+  test('token 不对回 403、缺 token 回 401，且都不带内容', async () => {
+    const { channel } = channelOf();
+    assert.deepEqual(await channel.handleWebhook({ type: 'url_verification', challenge: 'x', token: 'nope' }, {}), {
+      kind: 'rejected',
+      status: 403,
+      message: 'verification token 不匹配',
+    });
+    assert.equal(((await channel.handleWebhook({ challenge: 'x' }, {})) as { status: number }).status, 401);
+  });
+
+  test('配了 Encrypt Key：加密事件能解开，解不开回 400', async () => {
+    const encryptKey = 'k-1';
+    const { channel } = channelOf({ encryptKey });
+    const plain = JSON.stringify(messageEvent({ text: '加密来的' }));
+    const outcome = await channel.handleWebhook({ encrypt: encryptFeishu(plain, encryptKey) }, {});
+    assert.equal(outcome.kind, 'accepted');
+    assert.equal(outcome.kind === 'accepted' ? outcome.messages[0]?.text : '', '加密来的');
+
+    const tampered = await channel.handleWebhook({ encrypt: encryptFeishu(plain, 'wrong-key') }, {});
+    assert.equal(tampered.kind, 'rejected');
+    assert.equal(decryptFeishu(encryptFeishu(plain, encryptKey), encryptKey), plain);
+  });
+
+  test('事件是加密的但没配 Encrypt Key：明确拒绝（不猜）', async () => {
+    const { channel } = channelOf();
+    const outcome = await channel.handleWebhook({ encrypt: encryptFeishu('{}', 'k') }, {});
+    assert.equal(outcome.kind, 'rejected');
+    assert.match(outcome.kind === 'rejected' ? outcome.message : '', /没配 Encrypt Key/);
+  });
+});
+
+describe('飞书入站：解析与白名单', () => {
+  test('文本消息折成入站消息：会话取 chat_id、发送者取 open_id、@ 占位符去掉', async () => {
+    const { channel } = channelOf();
+    const outcome = await channel.handleWebhook(
+      messageEvent({ text: '@_user_1 帮我看下磁盘', chatId: 'oc_group', senderId: 'ou_owner' }),
+      {},
+    );
+    assert.equal(outcome.kind, 'accepted');
+    const message = outcome.kind === 'accepted' ? outcome.messages[0] : undefined;
+    assert.equal(message?.channelId, 'feishu');
+    assert.equal(message?.conversationId, 'oc_group');
+    assert.equal(message?.senderId, 'ou_owner');
+    assert.equal(message?.text, '帮我看下磁盘');
+  });
+
+  test('不在白名单的发送者 / 会话回 403', async () => {
+    const { channel } = channelOf({ allowedChats: ['oc_allowed'] });
+    const stranger = await channel.handleWebhook(messageEvent({ eventId: 'ev-a', senderId: 'ou_stranger' }), {});
+    assert.equal(stranger.kind === 'rejected' ? stranger.status : 0, 403);
+
+    const otherChat = await channel.handleWebhook(messageEvent({ eventId: 'ev-b', chatId: 'oc_other' }), {});
+    assert.equal(otherChat.kind === 'rejected' ? otherChat.status : 0, 403);
+
+    const ok = await channel.handleWebhook(messageEvent({ eventId: 'ev-c', chatId: 'oc_allowed' }), {});
+    assert.equal(ok.kind, 'accepted');
+  });
+
+  test('空白名单不等于全放：默认谁都进不来', async () => {
+    const { channel } = channelOf({ allowedSenders: [] });
+    const outcome = await channel.handleWebhook(messageEvent({ senderId: 'ou_owner' }), {});
+    assert.equal(outcome.kind, 'rejected');
+    assert.equal(channel.describe?.().allowAll, false);
+  });
+
+  test('allowAll 显式放开才全放', async () => {
+    const { channel } = channelOf({ allowedSenders: [], allowAll: true });
+    const outcome = await channel.handleWebhook(messageEvent({ senderId: 'ou_anyone' }), {});
+    assert.equal(outcome.kind, 'accepted');
+  });
+
+  test('重复投递（同一 event_id）第二条被忽略', async () => {
+    const { channel } = channelOf();
+    const payload = messageEvent({ eventId: 'ev-dup' });
+    assert.equal((await channel.handleWebhook(payload, {})).kind, 'accepted');
+    const again = await channel.handleWebhook(payload, {});
+    assert.deepEqual(again, { kind: 'ignored', reason: '重复投递' });
+  });
+
+  test('非文本消息、机器人自己发的、非消息事件都不进执行核', async () => {
+    const { channel } = channelOf();
+    const image = await channel.handleWebhook(messageEvent({ messageType: 'image' }), {});
+    assert.equal(image.kind, 'ignored');
+    const bot = await channel.handleWebhook(messageEvent({ senderType: 'app' }), {});
+    assert.equal(bot.kind, 'ignored');
+    const other = await channel.handleWebhook(
+      { schema: '2.0', header: { event_type: 'im.chat.updated_v1', token: TOKEN }, event: {} },
+      {},
+    );
+    assert.equal(other.kind, 'ignored');
+  });
+});
+
+describe('飞书出站', () => {
+  test('发文本到自定义机器人；配了签名就带 timestamp + sign', async () => {
+    const { channel, calls } = channelOf({ signSecret: 'shh' });
+    const sent = await channel.send({ conversationId: 'oc_chat', kind: 'reply', text: '好的' });
+    assert.equal(sent.seq, 1);
+    assert.equal(sent.at, NOW);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.url, WEBHOOK);
+    assert.deepEqual(calls[0]?.body.content, { text: '好的' });
+    assert.equal(calls[0]?.body.msg_type, 'text');
+    const timestamp = String(calls[0]?.body.timestamp ?? '');
+    assert.equal(calls[0]?.body.sign, feishuSign(timestamp, 'shh'));
+  });
+
+  test('HTTP 200 但 code 非 0 也算失败（飞书这么回频率/关键词错误）', async () => {
+    const { fetchImpl } = fakeFetch([{ body: { code: 19021, msg: 'sign match fail' } }]);
+    const { channel } = channelOf({ fetchImpl, signSecret: 'shh' });
+    await assert.rejects(
+      () => channel.send({ conversationId: 'oc_chat', kind: 'reply', text: 'x' }),
+      /飞书机器人拒收：sign match fail/,
+    );
+    assert.match(String(channel.describe?.().lastError), /sign match fail/);
+  });
+});
+
+describe('飞书短码审批', () => {
+  /** 一张最小卡片。 */
+  const card: ApprovalCard = {
+    id: '3f2a1b4c-0000-4000-8000-000000000000',
+    riskLevel: 2,
+    riskLabel: 'L2 写文件',
+    tool: 'builtin:file.write',
+    argsSummary: 'a.txt',
+    reason: '写文件需要确认',
+    expiresAt: NOW + 30_000,
+    verdict: 'pending',
+  };
+
+  test('短码取 id 前 8 位；命令解析认中英文', () => {
+    assert.equal(approvalCode(card.id), '3f2a1b4c');
+    assert.deepEqual(parseApprovalCommand('批准 3f2a1b4c'), { verdict: 'approved', code: '3f2a1b4c' });
+    assert.deepEqual(parseApprovalCommand('/deny 3F2A1B4C'), { verdict: 'denied', code: '3f2a1b4c' });
+    assert.equal(parseApprovalCommand('批准'), undefined);
+    assert.equal(parseApprovalCommand('今天天气不错'), undefined);
+  });
+
+  test('发卡片文本 → 回「批准 <码>」解开等待 → 回执也发出去', async () => {
+    const { channel, calls, pending } = channelOf();
+    const waiting = channel.awaitApproval({ card, conversationId: 'oc_chat' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const prompt = sentText(calls[0]);
+    assert.match(prompt, /需要你确认（L2 写文件）/);
+    assert.match(prompt, new RegExp('批准 ' + approvalCode(card.id)));
+    assert.deepEqual(pending(), [approvalCode(card.id)]);
+
+    const outcome = await channel.handleWebhook(
+      messageEvent({ eventId: 'ev-approve', text: '批准 ' + approvalCode(card.id) }),
+      {},
+    );
+    assert.deepEqual(outcome, { kind: 'ignored', reason: '审批命令已处理' });
+    assert.equal(await waiting, 'approved');
+    assert.match(sentText(calls[1]), /已批准 3f2a1b4c/);
+    assert.deepEqual(pending(), []);
+  });
+
+  test('拒绝也是裁决；码对不上就按普通消息交给执行核', async () => {
+    const { channel } = channelOf();
+    const waiting = channel.awaitApproval({ card, conversationId: 'oc_chat' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const stranger = await channel.handleWebhook(messageEvent({ eventId: 'ev-2', text: '批准 deadbeef' }), {});
+    assert.equal(stranger.kind, 'accepted');
+
+    await channel.handleWebhook(messageEvent({ eventId: 'ev-3', text: '拒绝 ' + approvalCode(card.id) }), {});
+    assert.equal(await waiting, 'denied');
+  });
+
+  test('网关先出结果（settle）→ 等待按 aborted 收尾，并回一句「不用回了」', async () => {
+    const { channel, calls } = channelOf();
+    const waiting = channel.awaitApproval({ card, conversationId: 'oc_chat' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    channel.settleApproval?.(card.id, 'approved');
+    assert.equal(await waiting, 'aborted');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.match(sentText(calls[1]), /已由本机界面处理/);
+  });
+
+  test('等卡片期间被取消（signal abort）→ aborted', async () => {
+    const { channel } = channelOf();
+    const controller = new AbortController();
+    const waiting = channel.awaitApproval({ card, conversationId: 'oc_chat', signal: controller.signal });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    controller.abort();
+    assert.equal(await waiting, 'aborted');
+  });
+
+  test('卡片发不出去就直接收尾（不让人干等 30 秒）', async () => {
+    const { fetchImpl } = fakeFetch([{ status: 500 }]);
+    const { channel } = channelOf({ fetchImpl });
+    assert.equal(await channel.awaitApproval({ card, conversationId: 'oc_chat' }), 'aborted');
+  });
+});

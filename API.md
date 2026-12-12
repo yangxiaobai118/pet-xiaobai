@@ -87,7 +87,8 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `GET /pet-xiaobai/agent/history?after=&limit=` | 工具执行与审批记录（只回摘要；进程内最近 200 条，`after` 用上次的 `next`） |
 | `GET /pet-xiaobai/agent/mcp` | MCP 状态：每台 server 的连通状态 + 已挂工具与风险等级 |
 | `POST /pet-xiaobai/agent/mcp/reload` | 重读 `mcp.json` 重挂（先关旧子进程、摘旧工具，再按当前配置重连；回同一份快照） |
-| `GET /pet-xiaobai/assistant/channels` | 列出助理通道（P0 只有回环通道 `loopback`，`approvals` 表示能不能展示审批卡片） |
+| `GET /pet-xiaobai/assistant/channels` | 列出助理通道与服务能力（`loopback` / `feishu` / `webhook`），`pending` 里是配了一半的真 IM 通道（缺凭证/缺白名单，附缺什么） |
+| `POST /pet-xiaobai/assistant/webhook/{channelId}` | **IM 的 webhook 入站**：飞书事件订阅（挑战/事件体，可选加密）或通用 webhook（Bearer 密钥）；凭证在通道手里，不认进程令牌 |
 | `GET /pet-xiaobai/assistant/sessions` | 列出「外部会话 → 内部会话 / 宠物」的映射（`sessionId` 重启不变，`turns` 是已完成轮数） |
 | `POST /pet-xiaobai/assistant/inbound` | **投一条 IM 入站消息**：解析会话 → 排队 → 走 `/chat` 那条执行核（不等生成结果） |
 | `GET /pet-xiaobai/assistant/outbox?after=` | 增量读回环通道的出站：回复 / 过程提示 / 错误 / **审批卡片**（`after` 用上次的 `next`） |

@@ -98,6 +98,20 @@ export function payloadTooLarge(message = 'request body too large'): RouteResult
   return rejected(413, 'payload-too-large', message);
 }
 
+/**
+ * 按给定的真实状态码回协议失败。
+ *
+ * 给 IM webhook 这类「状态码本身是语义」的端点用：401/403 要让对端立刻知道是凭证问题，
+ * 回 200 会让对端以为投递成功、连重试都不做。
+ *
+ * @param status - 真实状态码（4xx）。
+ * @param reason - 失败原因。
+ * @param message - 给人看的说明。
+ */
+export function statusResult(status: number, reason: ResultReason, message: string): RouteResult {
+  return rejected(status, reason, message);
+}
+
 /** 未预期异常：500。文案固定，真实原因只进日志，不外泄路径与内部细节。 */
 export function internalError(): RouteResult {
   return rejected(500, 'internal-error', 'dsh-pet: internal error');

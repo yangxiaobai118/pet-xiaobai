@@ -72,13 +72,33 @@ function startFakeModel() {
       // 工具结果里说「成功」才算写成：被拒的那条要能看出「没写成」。
       const written = toolResult && transcript.includes('[工具结果:builtin:file.write] 成功');
       const wantWrite = !toolResult && transcript.includes('帮我写个');
+      // 写哪个文件由正文里的 `noteN.txt` 决定：回环与飞书两条链路各自 assert 自己的文件，
+      // 免得前一条已经写过的文件把后一条的断言顶成「假通过」。
+      // 从整段 transcript 里找文件名而不是只看最后一条 user：工具续跑那一轮的最后一条是「继续」。
+      // 取**最后**一次提到的文件名：历史是按宠物存的（助理会话共用同一只宠物的记忆），
+      // 只取第一处会命中上一条会话里的 note.txt。
+      const target = [...transcript.matchAll(/note[0-9]*[.]txt/g)].pop()?.[0] ?? 'note.txt';
       const reply = toolResult
         ? written
-          ? '写好了，note.txt 已经落盘。'
+          ? '写好了，' + target + ' 已经落盘。'
           : '没写成（确认被拒或工具失败）。'
         : wantWrite
-          ? '[工具:builtin:file.write {"path":"note.txt","content":"来自 e2e 的一行字"}]'
+          ? '[工具:builtin:file.write ' + JSON.stringify({ path: target, content: '来自 e2e 的一行字' }) + ']'
           : '我在听，你说。';
+      if (process.env.E2E_DEBUG_MODEL === '1') {
+        console.error(
+          '[model] target=' +
+            target +
+            ' wantWrite=' +
+            String(wantWrite) +
+            ' hasNote3=' +
+            String(transcript.includes('note3')) +
+            ' userTail=' +
+            JSON.stringify(text.slice(-40)) +
+            ' msgs=' +
+            String(messages.length),
+        );
+      }
       res.writeHead(200, {
         'content-type': 'text/event-stream; charset=utf-8',
         'cache-control': 'no-store',
@@ -114,10 +134,10 @@ function startFakeModel() {
  * @param home - 子进程的 `DSH_HOME`（隔离掉「从 DSH 目录搬旧数据」那条迁移）。
  * @param port - 监听端口。
  */
-function startStandalone(appData, home, port) {
+function startStandalone(appData, home, port, extraEnv = {}) {
   const child = spawn(process.execPath, [join(PACKAGE_ROOT, 'lib', 'standalone.js'), '--port', String(port)], {
     cwd: PACKAGE_ROOT,
-    env: { ...process.env, APPDATA: appData, DSH_HOME: home, DSH_PET_LOG_DEBUG: '0' },
+    env: { ...process.env, APPDATA: appData, DSH_HOME: home, DSH_PET_LOG_DEBUG: '0', ...extraEnv },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const log = [];
@@ -146,6 +166,77 @@ async function call(base, token, path, init = {}) {
   return { status: response.status, body };
 }
 
+/**
+ * 假飞书自定义机器人：把收到的出站文本记下来（`/hook`），供断言与取短码用。
+ *
+ * 只认 `msg_type: text`：这正是 P1 的口径（自定义机器人只能发文本，卡片留 P2）。
+ */
+function startFakeFeishuBot() {
+  const received = [];
+  const server = createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+    req.on('end', () => {
+      let body = {};
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      } catch {
+        body = {};
+      }
+      if (req.url === '/hook') {
+        const text = body && body.content && typeof body.content.text === 'string' ? body.content.text : '';
+        received.push({ text, at: Date.now() });
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ code: 0, msg: 'success' }));
+    });
+  });
+  return new Promise((ready) => {
+    server.listen(0, '127.0.0.1', () => ready({ server, port: server.address().port, received }));
+  });
+}
+
+/** 直接 POST 一个飞书事件到我们的 webhook（不带进程令牌：模拟 IM 打过来）。 */
+async function postFeishuEvent(baseUrl, payload) {
+  const response = await fetch(baseUrl + '/pet-xiaobai/assistant/webhook/feishu', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const text = await response.text();
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = text;
+  }
+  return { status: response.status, body };
+}
+
+/** 造一条飞书 2.0 文本消息事件。 */
+function feishuEvent({ token, eventId, senderId, chatId, text }) {
+  return {
+    schema: '2.0',
+    header: { event_id: eventId, event_type: 'im.message.receive_v1', token, app_id: 'cli_e2e' },
+    event: {
+      sender: { sender_id: { open_id: senderId }, sender_type: 'user' },
+      message: {
+        message_id: 'om_' + eventId,
+        chat_id: chatId,
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text }),
+      },
+    },
+  };
+}
+
+/** 等假机器人收到满足条件的文本。 */
+async function untilFeishu(bot, label, predicate, timeoutMs = 30_000) {
+  await until(label, () => bot.received.some(predicate), timeoutMs);
+  return bot.received.find(predicate);
+}
+
 /** 从出站队列里取审批卡片（有就返回第一张 pending 的）。 */
 async function pendingCard(base, token, after) {
   const { body } = await call(base, token, `/pet-xiaobai/assistant/outbox?after=${String(after)}`);
@@ -168,9 +259,16 @@ async function main() {
   // 宠物只在网页端显示：自测要的是 HTTP，不该为它弹一个桌面小窗（也就不会去拉 Electron）。
   writeFileSync(join(dataDir, 'main-config.jsonc'), JSON.stringify({ pets: [{ id: 'main', display: 'web' }] }), 'utf8');
   const model = await startFakeModel();
+  // 假飞书机器人：出站文本全记下来（P1 的飞书通道不需要任何真实凭证）。
+  const feishu = await startFakeFeishuBot();
+  const feishuToken = 'e2e-verification-token';
   // 随机端口：避免与本机已在跑的桌宠撞车（它会在占用时顺延，但我们等的是自己那份 runtime 文件）。
   const port = 3200 + Math.floor(Math.random() * 400);
-  const { child, log } = startStandalone(appData, home, port);
+  const { child, log } = startStandalone(appData, home, port, {
+    DSH_PET_FEISHU_VERIFICATION_TOKEN: feishuToken,
+    DSH_PET_FEISHU_BOT_WEBHOOK: 'http://127.0.0.1:' + String(feishu.port) + '/hook',
+    DSH_PET_FEISHU_ALLOWED_SENDERS: 'ou_e2e',
+  });
   const base = `http://127.0.0.1:${String(port)}`;
   const runtimeFile = join(dataDir, 'standalone-runtime.json');
   try {
@@ -211,7 +309,7 @@ async function main() {
     // —— 批准这条路 ——
     const inbound = await call(baseUrl, token, '/pet-xiaobai/assistant/inbound', {
       method: 'POST',
-      body: JSON.stringify({ text: '帮我写个 note.txt', conversationId: 'c1', senderId: 'u1' }),
+      body: JSON.stringify({ text: '帮我写个 note.txt', conversationId: 'c1', senderId: 'u1', channelId: 'loopback' }),
     });
     check(inbound.body?.ok === true && inbound.body?.state === 'queued', '入站被接受', JSON.stringify(inbound.body));
     check(
@@ -278,7 +376,7 @@ async function main() {
     // —— 拒绝这条路 ——
     const deniedInbound = await call(baseUrl, token, '/pet-xiaobai/assistant/inbound', {
       method: 'POST',
-      body: JSON.stringify({ text: '帮我写个 note2.txt', conversationId: 'c2', senderId: 'u1' }),
+      body: JSON.stringify({ text: '帮我写个 note2.txt', conversationId: 'c2', senderId: 'u1', channelId: 'loopback' }),
     });
     check(deniedInbound.body?.ok === true, '第二条会话的入站被接受');
     let card2;
@@ -309,10 +407,127 @@ async function main() {
     const card2After = (deniedOutbox?.body?.approvals ?? []).find((one) => one.id === card2?.id);
     check(card2After?.verdict === 'denied', '卡片变成终态 denied', String(card2After?.verdict));
 
+    // —— 飞书通道（P1）：IM 事件进来、文本出去，整条链路不碰任何真实凭证 ——
+    const channelList = (await call(baseUrl, token, '/pet-xiaobai/assistant/channels')).body?.channels ?? [];
+    const feishuRow = channelList.find((one) => one.id === 'feishu');
+    check(feishuRow !== undefined && feishuRow.webhook === true, '飞书通道已注册且声明 webhook 入站');
+    check(feishuRow?.approvals === true, '飞书通道声明能回传审批');
+
+    // 挑战请求**不带**进程令牌：这条路径的凭证在通道手里（飞书不可能带我们的令牌）。
+    const challenge = await postFeishuEvent(baseUrl, {
+      type: 'url_verification',
+      challenge: 'e2e-challenge',
+      token: feishuToken,
+    });
+    check(
+      challenge.body?.challenge === 'e2e-challenge',
+      '订阅地址校验原样回挑战（不吃进程令牌）',
+      JSON.stringify(challenge.body),
+    );
+
+    const badToken = await postFeishuEvent(
+      baseUrl,
+      feishuEvent({
+        token: 'wrong-token',
+        eventId: 'ev-bad',
+        senderId: 'ou_e2e',
+        chatId: 'oc_e2e',
+        text: '帮我写个 note3.txt',
+      }),
+    );
+    check(badToken.status === 403, 'Verification Token 不对回真实 403', String(badToken.status));
+
+    const stranger = await postFeishuEvent(
+      baseUrl,
+      feishuEvent({
+        token: feishuToken,
+        eventId: 'ev-stranger',
+        senderId: 'ou_stranger',
+        chatId: 'oc_e2e',
+        text: '帮我写个 note3.txt',
+      }),
+    );
+    check(stranger.status === 403, '不在白名单的发送者被拒', String(stranger.status));
+    check(!feishu.received.some((one) => one.text.includes('需要你确认')), '被拒的消息没有触发任何出站');
+
+    const inboundFeishu = await postFeishuEvent(
+      baseUrl,
+      feishuEvent({
+        token: feishuToken,
+        eventId: 'ev-1',
+        senderId: 'ou_e2e',
+        chatId: 'oc_e2e',
+        text: '帮我写个 note3.txt',
+      }),
+    );
+    check(
+      inboundFeishu.status === 200 && inboundFeishu.body?.accepted === 1,
+      '飞书事件被接收',
+      JSON.stringify(inboundFeishu.body),
+    );
+    const approval1 = await untilFeishu(feishu, '飞书收到审批卡片', (one) => one.text.includes('需要你确认'));
+    const code1 = /批准 ([0-9a-f]{8})/.exec(approval1.text)?.[1];
+    check(code1 !== undefined, '卡片文本里有可回的短码', approval1.text.split(String.fromCharCode(10)).pop());
+
+    await postFeishuEvent(
+      baseUrl,
+      feishuEvent({
+        token: feishuToken,
+        eventId: 'ev-2',
+        senderId: 'ou_e2e',
+        chatId: 'oc_e2e',
+        text: '批准 ' + String(code1),
+      }),
+    );
+    const reply1 = await untilFeishu(feishu, '飞书收到最终答复', (one) => one.text.includes('写好了'));
+    if (!String(reply1.text).includes('note3.txt')) {
+      console.error('排查：飞书收到的全部文本 = ' + JSON.stringify(feishu.received.map((one) => one.text)));
+      console.error('排查：假模型最后看到的正文 = ' + JSON.stringify(model.seen.slice(-4)));
+    }
+    check(String(reply1.text).includes('note3.txt'), '最终答复回到了飞书会话', reply1.text);
+    check(existsSync(join(dataDir, 'note3.txt')), '在 IM 里批准之后文件真的落盘');
+
+    // 拒绝这条路：同一条会话，换一个文件名。
+    const beforeDeny = feishu.received.filter((one) => one.text.includes('需要你确认')).length;
+    await postFeishuEvent(
+      baseUrl,
+      feishuEvent({
+        token: feishuToken,
+        eventId: 'ev-3',
+        senderId: 'ou_e2e',
+        chatId: 'oc_e2e',
+        text: '帮我写个 note4.txt',
+      }),
+    );
+    await until(
+      '飞书收到第二张审批卡片',
+      () => feishu.received.filter((one) => one.text.includes('需要你确认')).length > beforeDeny,
+    );
+    const approval2 = feishu.received.filter((one) => one.text.includes('需要你确认'))[beforeDeny];
+    const code2 = /批准 ([0-9a-f]{8})/.exec(approval2.text)?.[1];
+    await postFeishuEvent(
+      baseUrl,
+      feishuEvent({
+        token: feishuToken,
+        eventId: 'ev-4',
+        senderId: 'ou_e2e',
+        chatId: 'oc_e2e',
+        text: '拒绝 ' + String(code2),
+      }),
+    );
+    const reply2 = await untilFeishu(feishu, '飞书收到拒绝后的答复', (one) => one.text.includes('没写成'));
+    check(String(reply2.text).includes('没写成'), '拒绝之后模型看到的是「没写成」', reply2.text);
+    check(!existsSync(join(dataDir, 'note4.txt')), '在 IM 里拒绝之后文件没有落盘');
+
     // —— 映射与审计 ——
     const sessions = await call(baseUrl, token, '/pet-xiaobai/assistant/sessions');
     const listed = Array.isArray(sessions.body?.sessions) ? sessions.body.sessions : [];
-    check(listed.length === 2, '两条外部会话各映射一个内部会话', `count=${String(listed.length)}`);
+    check(listed.length === 3, '两条回环会话 + 一条飞书会话各映射一个内部会话', `count=${String(listed.length)}`);
+    check(
+      listed.some((one) => String(one.sessionId).startsWith('assistant:feishu:')),
+      '飞书会话的 sessionId 带通道前缀',
+      listed.map((one) => one.sessionId).join(' / '),
+    );
     const runs = await call(baseUrl, token, '/pet-xiaobai/agent/runs');
     const runList = Array.isArray(runs.body?.runs) ? runs.body.runs : [];
     check(runList.length >= 2, '每条 IM 消息都真的是一轮 run（run 账本有记录）', `runs=${String(runList.length)}`);
@@ -342,6 +557,7 @@ async function main() {
   } finally {
     child.kill();
     model.server.close();
+    feishu.server.close();
     const tail = log.join('').split('\n').slice(-25).join('\n');
     const broken = thrown !== null || failures.length > 0;
     if (broken) {

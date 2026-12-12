@@ -13,7 +13,16 @@ import {
   type AssistantChatWithPet,
   type AssistantBridgeDeps,
 } from './bridge.ts';
-import { createChannelRegistry, type ChannelRegistry, type InboundMessage, type InboundResult } from './channel.ts';
+import {
+  createChannelRegistry,
+  isWebhookChannel,
+  type AssistantChannel,
+  type ChannelRegistry,
+  type InboundMessage,
+  type InboundResult,
+  type WebhookOutcome,
+} from './channel.ts';
+import type { PendingChannel } from './channels/plan.ts';
 import { createLoopbackChannel, LOOPBACK_CHANNEL_ID, type LoopbackChannel } from './loopback.ts';
 import { createAssistantSessions, type AssistantSessionStore } from './sessions.ts';
 import type { ApprovalListener } from '../agent/approval-gate.ts';
@@ -38,12 +47,39 @@ export interface AssistantSurfaceDeps {
   readonly log: { info(message: string): void; warn(message: string): void };
   /** 覆盖桥接层的排队与长度上限（测试用）。 */
   readonly limits?: Pick<AssistantBridgeDeps, 'maxQueue' | 'maxTextLength'>;
+  /**
+   * P1 的真 IM 通道（飞书 / 通用 webhook）：装配层按环境变量造好再交进来。
+   *
+   * 由这里注册（而不是让调用方自己 `channels.register`）：入站处理要挂在注册之后，
+   * 且注销要跟着表面一起做，否则热重载会留下「上一个实例还在收消息」的幽灵通道。
+   */
+  readonly extraChannels?: readonly AssistantChannel[];
+  /** 没起起来的通道（缺凭证/缺白名单）：面板据此说明原因，不假装可用。 */
+  readonly pendingChannels?: readonly PendingChannel[];
 }
 
 /** 助理的对外门面（路由层只认这个形状）。 */
 export interface AssistantSurface {
   /** 已注册通道。 */
   readonly channels: ChannelRegistry;
+  /** 没起起来的通道（缺项说明）。 */
+  pending(): readonly PendingChannel[];
+  /**
+   * 处理一条来自 IM 的 webhook 请求。
+   *
+   * 鉴权与解析在通道内部完成；这里只把解析出来的消息送进与本机入站**同一个入口**
+   * （会话映射、排队、串行、审批转发都在上层）。
+   *
+   * @param channelId - 路径里的通道 id。
+   * @param payload - 已解析的 JSON 请求体。
+   * @param headers - 请求头（小写键）。
+   * @returns 通道给的处理结论（路由据此决定状态码与响应体）。
+   */
+  webhook(
+    channelId: string,
+    payload: unknown,
+    headers: Readonly<Record<string, string | undefined>>,
+  ): Promise<WebhookOutcome>;
   /** 回环通道（P0 的本机传输：出站读取与「用户点了按钮」）。 */
   readonly loopback: LoopbackChannel;
   /** 会话映射。 */
@@ -90,10 +126,33 @@ export function createAssistantSurface(deps: AssistantSurfaceDeps): AssistantSur
     log: deps.log,
     ...(deps.limits ?? {}),
   });
+  // 真 IM 通道先注册再 start：`start` 只给「主动拉」的通道挂钩子（webhook 由路由推进来）。
+  const extraUnregisters = (deps.extraChannels ?? []).map((channel) => channels.register(channel));
   const stopInbound = bridge.start();
 
   return {
     channels,
+    pending(): readonly PendingChannel[] {
+      return deps.pendingChannels ?? [];
+    },
+    async webhook(
+      channelId: string,
+      payload: unknown,
+      headers: Readonly<Record<string, string | undefined>>,
+    ): Promise<WebhookOutcome> {
+      const channel = channels.get(channelId);
+      if (channel === undefined) {
+        return { kind: 'rejected', status: 404, message: '没有这个通道：' + channelId };
+      }
+      if (!isWebhookChannel(channel)) {
+        return { kind: 'rejected', status: 400, message: '这个通道没有 webhook 入站：' + channelId };
+      }
+      const outcome = await channel.handleWebhook(payload, headers);
+      if (outcome.kind !== 'accepted') return outcome;
+      // 入站与 `/assistant/inbound` 走同一个入口：不在这里另跑一套排队。
+      for (const message of outcome.messages) await this.inject(message);
+      return outcome;
+    },
     loopback,
     sessions,
     forwarder,
@@ -109,6 +168,7 @@ export function createAssistantSurface(deps: AssistantSurfaceDeps): AssistantSur
     dispose(): void {
       stopInbound();
       forwarder.dispose();
+      for (const off of extraUnregisters) off();
       unregister();
       loopback.clear();
     },

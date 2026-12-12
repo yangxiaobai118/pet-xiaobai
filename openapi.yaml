@@ -740,17 +740,21 @@ paths:
     get:
       tags: [Assistant]
       operationId: listAssistantChannels
-      summary: 列出助理通道
+      summary: 列出助理通道（含没起起来的）
       description: |
-        当前注册的通道与能力声明。P0 只有回环通道；`approvals` 表示这个通道能不能展示审批卡片。
+        当前注册的通道与能力声明，外加 `pending`——**配了一半**的真 IM 通道（缺凭证 / 缺白名单）。
+
+        P1 起真 IM 通道的凭证只从环境变量读（不落盘、不进任何响应）：配齐才注册，缺什么就写进
+        `pending[].reason`，让面板如实说明「为什么没有飞书」，而不是让它凭空消失。
+        `status` 只回不含密钥的字段（白名单条数、最近事件时刻、最近一次错误）。
       responses:
         "200":
-          description: 通道清单（注册顺序）。
+          description: 通道清单（注册顺序）与没起起来的通道。
           content:
             application/json:
               schema:
                 type: object
-                required: [ok, channels]
+                required: [ok, channels, pending]
                 properties:
                   ok:
                     const: true
@@ -758,16 +762,109 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, label, approvals]
+                      required: [id, label, approvals, webhook, status]
                       properties:
                         id:
                           type: string
-                          description: 通道 id（`loopback` / P1 起是 `feishu` 等）。
+                          description: 通道 id（`loopback` / `feishu` / `webhook`）。
                         label:
                           type: string
                         approvals:
                           type: boolean
-                          description: 能否展示审批卡片并把裁决送回来。
+                          description: 能否把审批卡片送出去并把裁决送回来。
+                        webhook:
+                          type: boolean
+                          description: 是否有 IM webhook 入站（有则 `/assistant/webhook/{id}` 可用）。
+                        status:
+                          type: object
+                          additionalProperties:
+                            type: [string, number, boolean]
+                          description: 通道自己的状态（白名单条数、最近事件时刻、最近错误等；不含密钥）。
+                  pending:
+                    type: array
+                    description: 没起起来的通道（缺项说明）。
+                    items:
+                      type: object
+                      required: [id, label, reason]
+                      properties:
+                        id:
+                          type: string
+                        label:
+                          type: string
+                        reason:
+                          type: string
+                          description: 给人看的缺项说明（环境变量名，不含密钥内容）。
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/assistant/webhook/{channelId}:
+    post:
+      tags: [Assistant]
+      operationId: assistantWebhook
+      summary: IM 的 webhook 入站（飞书事件订阅 / 通用 webhook）
+      description: |
+        **这条路径的凭证在通道自己手里**：飞书用事件订阅的 Verification Token（可再配 Encrypt Key
+        让事件体加密），通用 webhook 用 `Authorization: Bearer <共享密钥>`。因此它不认进程能力令牌
+        （IM 不可能带着我们的令牌来敲门），`request-security` 对它单独放行——**只对它**。
+
+        三种响应：
+
+        - **订阅校验**：飞书首次配置地址时会发一次 `url_verification`，这里把 `challenge` 原样回给它；
+        - **已接收**：回 `{ ok: true, accepted: <条数> }`（解析出的消息进与本机入站同一个入口）；
+        - **忽略**：回 `{ ok: true, ignored: "<原因>" }`（重复投递、非文本、机器人自己发的、审批命令已就地消化）。
+
+        鉴权/白名单失败回**真实状态码**（401 / 403），让 IM 侧能记日志并重试；未知通道 404。
+
+        审批在 IM 侧是「文本卡片 + 短码命令」：卡片里给出 `批准 <短码>` / `拒绝 <短码>`，
+        用户在会话里回这句话即完成裁决（交互卡片需要应用凭证与卡片回调，留 P2）。
+      parameters:
+        - name: channelId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 通道 id（`feishu` / `webhook`）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: |
+                通道自己的报文：飞书的挑战/事件体，或通用 webhook 的
+                `{ conversationId, senderId, text }`。
+      responses:
+        "200":
+          description: 挑战应答、已接收或已忽略。
+          content:
+            application/json:
+              schema:
+                type: object
+                description: 挑战回 `{ challenge }`；其余回 `{ ok, accepted | ignored }`。
+        "400":
+          description: 请求体不是 JSON，或通道报文解不开（缺 Encrypt Key、字段不全）。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
+        "401":
+          description: 通道凭证不对（飞书 token 不匹配 / 通用 webhook 密钥不对）。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
+        "403":
+          description: 发送者或会话不在白名单里。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
+        "404":
+          description: 没有这个通道（或这条通道没有 webhook 入站）。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 

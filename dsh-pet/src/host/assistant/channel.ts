@@ -173,6 +173,53 @@ export interface AssistantChannel {
    * @returns 是否命中了一张仍在等待的卡片。
    */
   respondApproval?(id: string, verdict: 'approved' | 'denied'): boolean;
+  /**
+   * 通道自己的状态（面板展示用；可选）。
+   *
+   * 只回**不含密钥**的字段：白名单条数、最近一次事件时刻、最近错误。
+   */
+  describe?(): Record<string, string | number | boolean>;
+}
+
+/**
+ * 一次 webhook 入站的处理结论（真实 IM 的入站是「IM 打过来」，不是长连接）。
+ *
+ * - `challenge`：飞书订阅地址校验，把挑战原样回给 IM；
+ * - `accepted`：已解析出消息，交给上层走 `inject`（会话映射、排队都在桥接层）；
+ * - `ignored`：不是对话消息（非文本、重复投递、审批命令已就地消化）——**不是错误**；
+ * - `rejected`：鉴权/白名单没过，带真实状态码回给 IM。
+ */
+export type WebhookOutcome =
+  | { readonly kind: 'challenge'; readonly body: unknown }
+  | { readonly kind: 'accepted'; readonly messages: readonly InboundMessage[] }
+  | { readonly kind: 'ignored'; readonly reason: string }
+  | { readonly kind: 'rejected'; readonly status: number; readonly message: string };
+
+/**
+ * 支持 webhook 入站的通道。
+ *
+ * 与 `start` 的区别：`start` 是「通道主动去拉/长连接」，这里是「IM 把事件推给我们」——
+ * 路由收到请求后交给它，鉴权与解析都在通道内部完成（上层不认识任何 IM 的报文）。
+ */
+export interface WebhookChannel extends AssistantChannel {
+  /**
+   * 处理一条来自 IM 的 webhook 请求。
+   *
+   * @param payload - 已解析的 JSON 请求体（不是 JSON 时由路由提前拒绝）。
+   * @param headers - 请求头（小写键）；通道按自己的规矩取签名/鉴权字段。
+   * @returns 处理结论。
+   */
+  handleWebhook(payload: unknown, headers: Readonly<Record<string, string | undefined>>): Promise<WebhookOutcome>;
+}
+
+/**
+ * 判断一个通道是不是 webhook 入站。
+ *
+ * @param channel - 通道实现。
+ * @returns 是则返回真，并把类型收窄成 {@link WebhookChannel}。
+ */
+export function isWebhookChannel(channel: AssistantChannel): channel is WebhookChannel {
+  return typeof (channel as Partial<WebhookChannel>).handleWebhook === 'function';
 }
 
 /** 通道注册表。 */

@@ -50,7 +50,13 @@ async function sendAssistantPing() {
   }
   setStatus(status, '已投递，等助理回帖…');
   try {
-    const result = await callApi('POST', '/assistant/inbound', { text: text, conversationId: 'panel-test', senderId: 'settings-panel' });
+    // 显式指定回环通道：装了真 IM 通道之后「注册了多个通道」就不再自动选了。
+    const result = await callApi('POST', '/assistant/inbound', {
+      text: text,
+      conversationId: 'panel-test',
+      senderId: 'settings-panel',
+      channelId: 'loopback',
+    });
     if (result && result.ok === true) {
       setStatus(status, '已入队（会话 ' + String(result.sessionId || '—') + '），回帖会出现在下面的出站队列里。', 'ok');
     } else {
@@ -76,16 +82,35 @@ function renderAssistant() {
   const cards = Array.isArray(outbox.approvals) ? outbox.approvals : [];
   const pending = cards.filter((card) => card && card.verdict === 'pending');
 
-  // 通道：P0 只有回环通道；每个通道一行，说清能不能回传审批。
+  const pendingChannels = overview.channels && Array.isArray(overview.channels.pending) ? overview.channels.pending : [];
+
+  // 通道：每个通道一行，说清能不能回传审批、是不是 webhook 入站（真 IM 要把地址填进它后台）。
   const channelRows = channels.length === 0
     ? [make('p', { class: 'empty', text: '还没有注册任何通道。' })]
-    : channels.map((channel) =>
-        rowItem(
+    : channels.map((channel) => {
+        const status = channel.status && typeof channel.status === 'object' ? channel.status : {};
+        const facts = [];
+        facts.push(channel.approvals ? '审批可回传' : '只播报');
+        if (channel.webhook) facts.push('入站 ' + API + '/assistant/webhook/' + String(channel.id));
+        if (status.allowAll) facts.push('白名单已放开（任何人可指挥）');
+        else if (typeof status.allowedSenders === 'number') facts.push('白名单 ' + String(status.allowedSenders) + ' 个发送者');
+        if (typeof status.pendingApprovals === 'number' && status.pendingApprovals > 0) {
+          facts.push('等确认 ' + String(status.pendingApprovals) + ' 张');
+        }
+        if (status.lastEventAt) facts.push('最近事件 ' + sinceText(status.lastEventAt));
+        return rowItem(
           '⇄',
           String(channel.label || channel.id),
-          (channel.approvals ? '审批卡片可回传' : '只播报，不回传审批') + ' · 已映射 ' + String(sessions.length) + ' 条会话',
-          badge('ok', '已就绪'),
-        ),
+          facts.join(' · ') + (status.lastError ? ' · 最近错误：' + String(status.lastError) : ''),
+          badge(status.lastError ? 'warn' : 'ok', String(channel.id)),
+        );
+      });
+
+  // 没起起来的通道：凭证缺项一律说清（面板不猜、不假装可用）。
+  const pendingRows = pendingChannels.length === 0
+    ? []
+    : pendingChannels.map((item) =>
+        rowItem('⊘', String(item.label || item.id) + '（未启用）', String(item.reason || ''), badge('warn', '缺配置')),
       );
 
   // 会话映射：外部会话 → 内部会话 id / 宠物 / 轮数。
@@ -134,10 +159,24 @@ function renderAssistant() {
       );
 
   const pingId = 'assistant-ping-text';
+  const channelCards = [
+    cardWith(
+      '通道',
+      '回环通道只在本机（不出网）。真 IM 通道的凭证只从环境变量读、不落盘：配齐才出现在这里，缺什么见下面的「未启用」。',
+      [make('div', { class: 'rowList' }, channelRows)],
+    ),
+  ];
+  if (pendingRows.length > 0) {
+    channelCards.push(
+      cardWith(
+        '未启用',
+        '这些通道已经认到了配置，但还差东西——按说明补环境变量后重启独立模式即可生效。',
+        [make('div', { class: 'rowList' }, pendingRows)],
+      ),
+    );
+  }
   mount(host, [
-    cardWith('通道', 'P0 只有回环通道（不出网）；真 IM 适配器接上后这里会多一行。', [
-      make('div', { class: 'rowList' }, channelRows),
-    ]),
+    ...channelCards,
     cardWith('会话映射', '外部会话 → 内部会话 id；重启也从 assistant-sessions.json 接着用。', [
       make('div', { class: 'rowList' }, sessionRows),
     ]),

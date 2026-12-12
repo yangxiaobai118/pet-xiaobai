@@ -19,6 +19,8 @@ export type HttpRouteHandler = (
   method: string,
   body?: string,
   signal?: AbortSignal,
+  /** 请求头：只有 IM webhook 入站用得到（见 routes/types 的 `headers`）。 */
+  headers?: Readonly<Record<string, string | string[] | undefined>>,
 ) => Promise<RouteResult>;
 
 /**
@@ -53,11 +55,12 @@ export function createHttpRoute(deps: PetRouteDeps): { handlePetRoute: HttpRoute
     method: string,
     body?: string,
     signal?: AbortSignal,
+    headers?: Readonly<Record<string, string | string[] | undefined>>,
   ): Promise<RouteResult> => {
     const url = new URL(rawUrl, 'http://localhost');
     // 生效的路由段有两段（新段 + 改名前的兼容段）：按实际命中的那一段切，不能按固定长度切片。
     const rest = decodeURIComponent(url.pathname.slice(routeSegmentOf(url.pathname).length + 1));
-    const run = (): Promise<RouteResult> => dispatchPetRoute(url, rest, method, body, signal);
+    const run = (): Promise<RouteResult> => dispatchPetRoute(url, rest, method, body, signal, headers);
     // 写配置的三条路径（PUT/POST /config、POST /pet-display、POST /pet-config）都是「读当前配置
     // → 白名单重建整段 pets → 写盘」，并发交错会互相覆盖，必须共用一条串行队列；
     // GET /config 同样排队，避免写入尚未完成时读到空文件而回退内置默认。
@@ -100,7 +103,7 @@ export function registerHttpRoute(ctx: HostContext, handlePetRoute: HttpRouteHan
       // PATCH 也带体（待办的部分更新）；GET / DELETE 不读，避免无谓地等一个不会来的结束事件。
       const readsBody = req.method === 'PUT' || req.method === 'POST' || req.method === 'PATCH';
       const body = readsBody ? await readBody(req) : undefined;
-      const result = await handlePetRoute(req.url ?? '/', req.method ?? 'GET', body, abort.signal);
+      const result = await handlePetRoute(req.url ?? '/', req.method ?? 'GET', body, abort.signal, req.headers);
       res.off('close', onClose);
       if (result.kind === 'json') sendJson(res, result.status, result.obj, result.headers);
       else if (result.kind === 'text') sendText(res, result.status, result.body);

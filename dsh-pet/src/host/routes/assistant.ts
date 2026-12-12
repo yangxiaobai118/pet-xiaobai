@@ -8,7 +8,7 @@
 import { LOOPBACK_CHANNEL_ID } from '../assistant/loopback.ts';
 import { type RouteResult } from '../http.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
-import { failResult, methodNotAllowed, okResult } from './result.ts';
+import { failResult, invalidJson, methodNotAllowed, okResult, statusResult } from './result.ts';
 
 /** 会话 id / 发送者 id 的长度上限（它们是映射键，也是落盘字段）。 */
 const EXTERNAL_ID_MAX = 200;
@@ -47,12 +47,30 @@ function objectBody(body: string | undefined): { ok: true; value: Record<string,
   return { ok: true, value: parsed as Record<string, unknown> };
 }
 
+/**
+ * 把请求头压成小写键的普通对象（通道按自己的规矩取值，不认 Node 的大小写习惯）。
+ *
+ * @param headers - 路由输入里的请求头（可能缺省）。
+ * @returns 小写键的字典。
+ */
+function lowerHeaders(
+  headers: Readonly<Record<string, string | string[] | undefined>> | undefined,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers ?? {})) {
+    if (value === undefined) continue;
+    out[name.toLowerCase()] = Array.isArray(value) ? value.join(',') : value;
+  }
+  return out;
+}
+
 /** 助理领域：未命中返回 undefined，命中返回应答。 */
 export async function handleAssistantRoutes(deps: PetRouteDeps, input: RouteInput): Promise<RouteResult | undefined> {
   const { body, method, rest, url } = input;
   const assistant = deps.assistant;
 
-  // 通道清单：本机想知道「有哪些通道、支不支持审批卡片」。
+  // 通道清单：本机想知道「有哪些通道、支不支持审批卡片、有没有起来」。
+  // `pending` 是配了一半的真 IM 通道（缺凭证/缺白名单）：列出来说明缺什么，比让它凭空消失强。
   if (rest === 'assistant/channels') {
     if (method !== 'GET') return methodNotAllowed();
     return okResult({
@@ -61,7 +79,11 @@ export async function handleAssistantRoutes(deps: PetRouteDeps, input: RouteInpu
         id: channel.id,
         label: channel.label,
         approvals: channel.capabilities.approvals,
+        // 真 IM 通道的 webhook 入站路径：面板把它当「去 IM 后台填这个地址」的原文。
+        webhook: channel.describe?.().webhook === true,
+        status: channel.describe?.() ?? {},
       })),
+      pending: assistant.pending(),
     });
   }
 
@@ -91,6 +113,29 @@ export async function handleAssistantRoutes(deps: PetRouteDeps, input: RouteInpu
       approvals: out.approvals,
       next: out.next,
     });
+  }
+
+  // IM 的 webhook 入站：`assistant/webhook/<通道 id>`。
+  // 鉴权在通道内部（飞书 Verification Token / 通用 webhook 的 Bearer），所以这条路径
+  // 在 request-security 里对进程令牌豁免——只有它豁免，其余端点一律照旧。
+  if (rest.startsWith('assistant/webhook/')) {
+    if (method !== 'POST') return methodNotAllowed();
+    const channelId = rest.slice('assistant/webhook/'.length);
+    if (channelId === '' || channelId.includes('/')) return failResult('bad-request', '通道 id 不合法');
+    // 先解析成 JSON：IM 的报文一律是 JSON（飞书的挑战与事件都是）。
+    let payload: unknown;
+    try {
+      payload = JSON.parse(body ?? 'null');
+    } catch {
+      return invalidJson('IM webhook 的请求体必须是 JSON');
+    }
+    // 头一律小写键：Node 的 IncomingHttpHeaders 就是这么给的，这里只做一次而已。
+    const outcome = await assistant.webhook(channelId, payload, lowerHeaders(input.headers));
+    if (outcome.kind === 'challenge') return okResult(outcome.body);
+    // 鉴权/白名单失败回真实状态码：IM 侧据此记日志并（按策略）重试；回 200 等于骗它。
+    if (outcome.kind === 'rejected') return statusResult(outcome.status, 'bad-request', outcome.message);
+    if (outcome.kind === 'ignored') return okResult({ ok: true, ignored: outcome.reason });
+    return okResult({ ok: true, accepted: outcome.messages.length });
   }
 
   // 入站：把「用户在 IM 里说的一句话」投给助理。

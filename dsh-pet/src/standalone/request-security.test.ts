@@ -242,3 +242,40 @@ test('cookie 必须是本进程令牌：别的进程的值、错形状与空值�
     assert.equal(res.status, 403);
   }
 });
+
+test('IM webhook 入站单独放行：凭证在通道手里，且只放行 POST 的那一条路径', () => {
+  const security = createRequestSecurity();
+  const webhookPath = '/pet-xiaobai/assistant/webhook/feishu';
+
+  // 不带进程令牌、Host 是隧道域名（IM 就这样敲门）：放行到路由，由通道验自己的 token。
+  const ok = response();
+  assert.equal(
+    security.authorize(request({ host: 'pet.example.com' }, webhookPath, 'POST'), ok as unknown as ServerResponse),
+    true,
+  );
+  assert.equal(ok.status, 0);
+
+  // 同一路径的其它方法不豁免。
+  const get = response();
+  assert.equal(security.authorize(request({}, webhookPath, 'GET'), get as unknown as ServerResponse), false);
+  assert.equal(get.status, 403);
+
+  // 别的入站路径照旧要令牌（不能借这条豁免绕到 /assistant/inbound）。
+  const inbound = response();
+  assert.equal(
+    security.authorize(request({}, '/pet-xiaobai/assistant/inbound', 'POST'), inbound as unknown as ServerResponse),
+    false,
+  );
+  assert.equal(inbound.status, 403);
+
+  // 路径形状不合规（层级过深/非法字符）也不豁免。
+  const odd = response();
+  assert.equal(
+    security.authorize(
+      request({}, '/pet-xiaobai/assistant/webhook/feishu/extra', 'POST'),
+      odd as unknown as ServerResponse,
+    ),
+    false,
+  );
+  assert.equal(odd.status, 403);
+});

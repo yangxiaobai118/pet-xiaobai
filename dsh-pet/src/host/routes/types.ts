@@ -50,6 +50,13 @@ export interface RouteInput {
   readonly body?: string;
   /** 调用方断开信号：挂起等待的路由据此提前收尾。 */
   readonly signal?: AbortSignal;
+  /**
+   * 请求头（小写键；值可能是数组）。
+   *
+   * 只有 IM 的 webhook 入站会用到（飞书把凭证放在请求体里、通用 webhook 放在 `authorization`）：
+   * 别的领域按 `rest` 判定，不需要头。桌面 Helper 管道没有头，因此缺省。
+   */
+  readonly headers?: Readonly<Record<string, string | string[] | undefined>>;
 }
 
 /** 碎碎念与对话共用的生成结果。 */
