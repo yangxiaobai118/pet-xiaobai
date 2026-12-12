@@ -41,6 +41,14 @@ export interface ActionPorts {
    * （不能把新草稿清掉、不能把新消息撤掉），否则一次插话会把用户刚发的那句吞掉。
    */
   readonly generation: { current: number };
+  /**
+   * 当前这一轮的客户端中止句柄。
+   *
+   * 停止键**不能只靠** `POST /agent/run/:id/cancel`：runId 要等 `start` 帧才到，带图那条路
+   * 根本没有流，两种情况下服务端取消都无从谈起。所以同时 abort 本地 fetch——
+   * 界面立刻停，服务端那条继续尽力而为。
+   */
+  readonly activeAbort: { current: AbortController | undefined };
 }
 
 /** 记忆动作：按轮删除与清空整只。 */
@@ -102,6 +110,9 @@ export function createSendActions(ports: ActionPorts): {
     }
     const myGen = (ports.generation.current += 1);
     const origin = ports.takeOrigin();
+    // 本轮的中止句柄：停止键要能**立刻**让界面停下，不能等服务端那一拍
+    const controller = new AbortController();
+    ports.activeAbort.current = controller;
     // 点发送就先清空输入框、把这一句显示出去，再等模型——不让用户盯着一个没变化的输入框
     // 猜「到底发出去没有」。失败时会把草稿放回去（见下面的 catch 分支）。
     ports.patch({
@@ -193,13 +204,16 @@ export function createSendActions(ports: ActionPorts): {
       startSend(data.draft.trim(), data.attachment, data.busy);
     },
     stop: (): void => {
-      const runId = ports.read().runningRunId;
-      // 没有 run 身份就没什么可停的（请求还没到宿主那一拍）
-      if (runId === undefined) return;
-      // 不清 runningRunId：等流自己收尾再清，否则按钮会瞬间变回「发送」而流还在收
-      void cancelRun(runId).catch(() => {
-        // 取消失败不打扰用户：流仍会在宿主超时后自己结束
-      });
+      const data = ports.read();
+      // 两条腿一起走：本地 abort 让界面当场停下；服务端取消尽力而为（runId 可能还没到）。
+      // 只靠服务端那条的话，runId 未到 / 带图那条没有流时，按钮就是一个死键。
+      ports.activeAbort.current?.abort();
+      const runId = data.runningRunId;
+      if (runId !== undefined) {
+        void cancelRun(runId).catch(() => {
+          // 取消失败不打扰用户：本地已经停了，服务端最迟在超时后自己结束
+        });
+      }
     },
     queue: (): void => {
       const data = ports.read();

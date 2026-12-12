@@ -94,6 +94,7 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
     useChatEffects({ data, patch, fail, reload, listRef, draftRef, newestTs });
 
     const generation = useRef({ current: 0 });
+    const activeAbort = useRef<AbortController | undefined>(undefined);
     const ports = {
       read: () => data,
       patch,
@@ -101,6 +102,7 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
       reload,
       takeOrigin: () => pasteRef.current.takeOrigin(),
       generation: generation.current,
+      activeAbort: activeAbort,
     };
     const history = createHistoryActions(ports);
     const shell = createShellActions({ ports, history, listRef, pageRounds: PAGE_ROUNDS });

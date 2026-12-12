@@ -192,3 +192,29 @@ describe('streamChat —— 请求与结论', () => {
     }
   });
 });
+
+describe('streamChat —— 客户端主动停止', () => {
+  test('调用方 abort → 结论是 aborted（不是成功，也不报错）', async () => {
+    const original = globalThis.fetch;
+    // 造一个永远不结束的事件流：只有 abort 能让它停下
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(frame({ type: 'start', runId: 'r', model: 'm' })));
+          // 故意不 close：等 abort
+          init?.signal?.addEventListener('abort', () => controller.close());
+        },
+      });
+      return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    }) as typeof fetch;
+    try {
+      const controller = new AbortController();
+      const pending = streamChat('http://x/chat/stream', '在吗', undefined, { signal: controller.signal });
+      setTimeout(() => controller.abort(), 10);
+      const state = await pending;
+      assert.deepEqual(state, { ok: false, reason: 'aborted' });
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});

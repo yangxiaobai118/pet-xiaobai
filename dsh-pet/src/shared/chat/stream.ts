@@ -189,6 +189,9 @@ export async function streamChat(
     },
     options.signal,
   );
+  // 调用方自己掐断（停止键）：连接会被 abort 掉，流就此结束 —— 这不是「成功」，
+  // 也不能当成失败去报错，交给调用方按「已停止」收场。
+  if (options.signal?.aborted === true) return { ok: false, reason: 'aborted' };
   if (failed !== undefined) {
     const aborted = failed.code === 'ABORTED';
     return {

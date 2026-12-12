@@ -326,6 +326,12 @@
     改成：没有平台原语时**自绘遮罩**（`.pet-chat-lightbox`：点图 / 点遮罩 / 右上 × 都关，Esc 也能关，
     Esc 的处理顺序排在「收人设卷帘」之前）。桌面端仍用宿主的 `ImageLightbox`。用例 +2。
 
+37. **真机反馈：停止键点了没反应**。根因是「只有一条腿」：`stop()` 依赖 `runningRunId` 去调
+    `POST /agent/run/:id/cancel`，而 runId 要等 `start` 帧才到、带图那条路根本没有流——两种情况下
+    这个按钮就是个死键。改成**两条腿一起走**：先 `AbortController.abort()` 本地掐断 fetch（界面立刻停），
+    再尽力把服务端那一轮取消掉。`streamChat` 也补了一条：调用方 abort 时结论是 `aborted`
+    （不是「成功」，也不当作失败报错）。用例 +1：`stream.test.ts` 的「调用方 abort → aborted」。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -395,7 +401,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3618 条单测
+pnpm test                           # 3619 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```
