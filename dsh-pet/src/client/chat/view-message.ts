@@ -167,12 +167,13 @@ export interface MessageNodeInput {
  */
 export function messageNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'], input: MessageNodeInput): unknown {
   const { message, isMe, assetRoot, avatarVersion, onOpenImage } = input;
-  const image =
-    message.image !== undefined
-      ? attachmentUrl(message.image)
+  // 用户上传的图可能是多张；AI 的配图仍只有一张（meme）
+  const images =
+    message.images !== undefined && message.images.length > 0
+      ? message.images.map((one) => attachmentUrl(one))
       : message.meme !== undefined
-        ? memeUrl(message.meme, assetRoot)
-        : undefined;
+        ? [memeUrl(message.meme, assetRoot)]
+        : [];
   return h('div', {
     className: 'pet-chat-msg ' + (isMe ? 'is-me' : 'is-pet'),
     children: [
@@ -181,15 +182,21 @@ export function messageNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'], 
         className: 'pet-chat-bubble',
         children: [
           h('div', { className: 'pet-chat-text', children: message.text }),
-          image === undefined
+          images.length === 0
             ? null
-            : h('button', {
-                type: 'button',
-                className: 'pet-chat-img-btn',
-                'aria-label': t('imageOpen'),
-                ...tipAttrs(t('imageOpen')),
-                onClick: () => onOpenImage(image),
-                children: h('img', { className: 'pet-chat-img', src: image, alt: t('imageAlt'), loading: 'lazy' }),
+            : h('div', {
+                className: 'pet-chat-imgs' + (images.length > 1 ? ' is-multi' : ''),
+                children: images.map((src, index) =>
+                  h('button', {
+                    key: 'img' + String(index),
+                    type: 'button',
+                    className: 'pet-chat-img-btn',
+                    'aria-label': t('imageOpen'),
+                    ...tipAttrs(t('imageOpen')),
+                    onClick: () => onOpenImage(src),
+                    children: h('img', { className: 'pet-chat-img', src, alt: t('imageAlt'), loading: 'lazy' }),
+                  }),
+                ),
               }),
         ],
       }),

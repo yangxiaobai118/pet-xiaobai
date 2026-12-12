@@ -534,6 +534,17 @@ export const PANEL_CSS = `
   opacity: 0.75;
 }
 
+/* 历史里的多图：一张时原样，多张时两列网格（避免一条气泡撑满整屏） */
+.pet-chat-imgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: ${px(SIZE.gap)};
+}
+
+.pet-chat-imgs.is-multi .pet-chat-img-btn {
+  flex: 0 0 auto;
+}
+
 /* 正在流式到达的回复（M4）：与历史气泡同宽，工具状态行在正文之上。 */
 .pet-chat-bubble-stream {
   opacity: 0.92;

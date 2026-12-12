@@ -25,8 +25,8 @@ export interface ChatMessageView {
   readonly role: 'user' | 'assistant';
   readonly text: string;
   readonly ts: number;
-  /** 该轮用户上传的图（`/attachment` 取回）；缺省 = 纯文字。 */
-  readonly image?: ChatImageRef;
+  /** 该轮用户上传的图（`/attachment` 取回）；缺省 = 纯文字。多图时是全部（≥1）。 */
+  readonly images?: readonly ChatImageRef[];
   /** 该轮 AI 配的表情包名（`/pic/memes` 取回）；缺省 = 没配图。 */
   readonly meme?: string;
   /** 该轮 AI 表演的动作名（重播按钮的入参）；缺省 = 没演动作。 */
@@ -73,14 +73,19 @@ export function toChatMessages(body: unknown): ChatMessageView[] {
     const m = item as Record<string, unknown>;
     const role = m.role === 'assistant' ? 'assistant' : m.role === 'user' ? 'user' : undefined;
     if (role === undefined || typeof m.content !== 'string') continue;
-    const image = imageRefOf(m.image);
+    // 多图：优先读 images 数组；老记录只有 image，同样收成一个元素
+    const listed = Array.isArray(m.images)
+      ? m.images.map(imageRefOf).filter((ref): ref is ChatImageRef => ref !== undefined)
+      : [];
+    const single = imageRefOf(m.image);
+    const images = listed.length > 0 ? listed : single === undefined ? [] : [single];
     const meme = typeof m.meme === 'string' && m.meme !== '' ? m.meme : undefined;
     const action = typeof m.action === 'string' && m.action !== '' ? m.action : undefined;
     out.push({
       role,
       text: m.content,
       ts: typeof m.ts === 'number' ? m.ts : 0,
-      ...(image === undefined ? {} : { image }),
+      ...(images.length === 0 ? {} : { images }),
       ...(meme === undefined ? {} : { meme }),
       ...(action === undefined ? {} : { action }),
     });

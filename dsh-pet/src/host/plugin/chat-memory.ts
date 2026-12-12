@@ -444,6 +444,8 @@ export function createChatMemory(deps: ChatMemoryInput) {
     text: string;
     reply: GeneratedTurn;
     image?: PetImageRef;
+    /** 本轮全部图片（多图）；缺省时按 `image` 单张处理。 */
+    images?: readonly PetImageRef[];
     ts: number;
     epochAtStart: number;
   }): Promise<boolean> =>
@@ -462,11 +464,14 @@ export function createChatMemory(deps: ChatMemoryInput) {
       const entry = existing && Array.isArray(existing.messages) ? existing : (bucket[args.petId] = { messages: [] });
       // 用户上传的图只存不送：记忆要能还原「这一轮带过图」（聊天记录存档），但不把图本体重发给模型；
       // AI 配的图只回填名称标记（见 chat.ts 的 historyMarkersOf），同样不带图本体。
+      // 多图：存 images 数组；`image` 仍写第一张，旧读端（以及老版本回放）不至于变成没图
+      const allImages = args.images ?? (args.image === undefined ? [] : [args.image]);
       entry.messages.push({
         role: 'user',
         content: args.text,
         ts: args.ts,
-        ...(args.image ? { image: args.image } : {}),
+        ...(allImages[0] === undefined ? {} : { image: allImages[0] }),
+        ...(allImages.length > 1 ? { images: allImages } : {}),
       });
       entry.messages.push({
         role: 'assistant',
@@ -743,6 +748,8 @@ export function createChatMemory(deps: ChatMemoryInput) {
       hooks,
     );
     if (!generated.ok) return generated;
+    // 本轮图片：多图优先，单图（旧入口）包成一元数组
+    const imagesInput: readonly PetImageRef[] = images ?? (image === undefined ? [] : [image]);
     const now = Date.now();
     // 写回再读一次拿最新内容，占一次短锁；生成期间历史被删过（代数变了）就整轮丢弃。
     const persisted = await writeTurn({
@@ -755,6 +762,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
         ...(generated.action !== undefined ? { action: generated.action } : {}),
       },
       ...(image === undefined ? {} : { image }),
+      ...(imagesInput === undefined || imagesInput.length === 0 ? {} : { images: imagesInput }),
       ts: now,
       epochAtStart,
     });

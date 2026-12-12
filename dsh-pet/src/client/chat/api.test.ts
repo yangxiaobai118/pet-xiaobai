@@ -104,19 +104,20 @@ describe('toChatMessages —— 图信息', () => {
 
   test('user 带图 → 收下附件引用，渲染层据此拼 /attachment', () => {
     const list = toChatMessages({ messages: [{ role: 'user', content: '看图', ts: 1, image: REF }] });
-    assert.deepEqual(list[0]?.image, REF);
+    // 老字段 image 现在统一收成 images 数组（单元素），渲染层据此拼 /attachment
+    assert.deepEqual(list[0]?.images, [REF]);
   });
 
   test('assistant 带配图名 → 记下 meme，不当作附件引用', () => {
     const list = toChatMessages({ messages: [{ role: 'assistant', content: '好耶', ts: 1, meme: '可爱' }] });
     assert.equal(list[0]?.meme, '可爱');
-    assert.equal(list[0]?.image, undefined);
+    assert.equal(list[0]?.images, undefined, '没有图时不该有 images 字段');
   });
 
   test('引用形状不对（旧记录 / 坏数据）→ 当作没带图，不影响正文', () => {
     for (const bad of [null, 'x', {}, { attachmentId: '' }, { attachmentId: 42 }]) {
       const list = toChatMessages({ messages: [{ role: 'user', content: '嗨', ts: 1, image: bad }] });
-      assert.equal(list[0]?.image, undefined);
+      assert.equal(list[0]?.images, undefined);
       assert.equal(list[0]?.text, '嗨');
     }
   });
@@ -362,5 +363,28 @@ describe('sendMessage —— 来源上报（硬规则 1 的入口）', () => {
   test('键盘输入 → 请求体不带 origin（与加字段前逐字一致）', async () => {
     const { bodies } = await withFetch({ ok: true }, () => sendMessage('main', '在吗', undefined, 'user-typed'));
     assert.deepEqual(JSON.parse(bodies[0] ?? '{}'), { text: '在吗' });
+  });
+});
+
+describe('toChatMessages —— 多图', () => {
+  const ref = (id: string) => ({
+    attachmentId: 'sha256:' + id.repeat(64).slice(0, 64),
+    mediaType: 'image/png',
+    bytes: 1,
+    width: 8,
+    height: 8,
+  });
+
+  test('images 数组原样收下（按顺序）', () => {
+    const list = toChatMessages({
+      ok: true,
+      messages: [{ role: 'user', content: '两张', ts: 1, images: [ref('a'), ref('b')] }],
+    });
+    assert.equal(list[0]?.images?.length, 2);
+  });
+
+  test('老记录只有 image → 收成一个元素（兼容）', () => {
+    const list = toChatMessages({ ok: true, messages: [{ role: 'user', content: '一张', ts: 1, image: ref('c') }] });
+    assert.equal(list[0]?.images?.length, 1);
   });
 });
