@@ -36,6 +36,7 @@ const INITIAL: PanelData = {
   busy: false,
   loading: true,
   error: '',
+  pendingUser: undefined,
   streamText: '',
   streamTool: undefined,
   approvals: [],

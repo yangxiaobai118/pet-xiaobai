@@ -20,6 +20,13 @@ export interface PanelData {
   readonly busy: boolean;
   readonly loading: boolean;
   readonly error: string;
+  /**
+   * 刚发出、还没写进历史的这一句（点发送即出现）。
+   *
+   * 存在的理由：历史要等这一轮生成完才落盘，不让它先显示的话，用户点完发送会盯着一个
+   * 原封不动的输入框等几秒——「我到底发出去了没有」。
+   */
+  readonly pendingUser: string | undefined;
   /** 本轮正在流式到达的回复正文（空 = 没有在流）；生成结束时清空并交给历史。 */
   readonly streamText: string;
   /** 本轮正在用的工具（`builtin:file.write` 这类）；undefined = 当前没有工具在跑。 */

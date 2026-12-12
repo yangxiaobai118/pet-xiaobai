@@ -79,22 +79,33 @@ export function createSendActions(ports: ActionPorts): {
       const text = data.draft.trim();
       if (text === '' || data.busy || data.petId === '') return;
       const origin = ports.takeOrigin();
-      ports.patch({ busy: true, error: '', streamText: '', streamTool: undefined });
+      // 点发送就先清空输入框、把这一句显示出去，再等模型——不让用户盯着一个没变化的输入框
+      // 猜「到底发出去没有」。失败时会把草稿放回去（见下面的 catch 分支）。
+      const attachment = data.attachment;
+      ports.patch({
+        busy: true,
+        error: '',
+        draft: '',
+        attachment: undefined,
+        pendingUser: text,
+        streamText: '',
+        streamTool: undefined,
+      });
       void (async () => {
         try {
           // 带图仍走整段的 POST /chat：流式端点不支持附件（图片要先落盘再进上下文）
-          if (data.attachment !== undefined) {
+          if (attachment !== undefined) {
             const result = await sendMessage(
               data.petId,
               text,
-              { mediaType: data.attachment.mediaType, data: data.attachment.base64 },
+              { mediaType: attachment.mediaType, data: attachment.base64 },
               origin,
             );
             if (!result.ok) {
+              ports.patch({ draft: text, pendingUser: undefined });
               ports.fail(result.message);
               return;
             }
-            ports.patch({ draft: '', attachment: undefined });
             await ports.reload(data.petId);
             return;
           }
@@ -113,11 +124,12 @@ export function createSendActions(ports: ActionPorts): {
             },
           });
           if (!state.ok) {
-            // 失败时保留已经流出来的半句正文让人看到「它刚才说到哪」，但把错误显式报出来
+            // 失败：把这句话放回输入框（重试就是再点一次），已流出的半句留着让人看到「说到哪」
+            ports.patch({ draft: text, pendingUser: undefined });
             ports.fail(state.message ?? state.reason);
             return;
           }
-          ports.patch({ draft: '', attachment: undefined, streamText: '', streamTool: undefined });
+          ports.patch({ streamText: '', streamTool: undefined, pendingUser: undefined });
           await ports.reload(data.petId);
         } catch (error) {
           ports.fail(error);

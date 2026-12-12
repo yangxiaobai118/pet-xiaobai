@@ -72,6 +72,28 @@ function memoryLineNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'], roun
 }
 
 /**
+ * 刚发出、还没进历史的那一句（用户气泡）。
+ *
+ * 与历史里的用户气泡同一套 class（`pet-chat-msg is-me`），只是没有头像/时间——它还不在记忆里，
+ * 显示成「已发送」的样子就够；生成结束会被历史里的那条替换掉。
+ *
+ * @param h - 建节点函数。
+ * @param state - 面板状态（读 `pendingUser`）。
+ * @returns 用户气泡节点。
+ */
+function pendingUserNode(h: ChatPanelRuntime['h'], state: ChatPanelState): unknown {
+  return h('div', {
+    className: 'pet-chat-msg is-me pet-chat-msg-pending',
+    children: [
+      h('div', {
+        className: 'pet-chat-bubble',
+        children: [h('div', { className: 'pet-chat-text', children: state.pendingUser })],
+      }),
+    ],
+  });
+}
+
+/**
  * 正在流式到达的这一句（M4：面板消费 `/chat/stream`）。
  *
  * 工具在跑时先显示「正在使用某工具」，正文到了再逐字追加——两者可以同时存在
@@ -106,6 +128,10 @@ function listNode(rt: ChatPanelRuntime, state: ChatPanelState): unknown {
   const cut = memoryBoundaryIndex(state.rounds.length, state.memoryRounds);
   if (cut !== null && state.memoryRounds !== undefined) {
     body.splice(cut, 0, memoryLineNode(rt.h, rt.t, state.memoryRounds));
+  }
+  // 刚发出的一句先占位：历史要等生成完才落盘，不先显示的话用户点完发送只能盯着输入框等
+  if (state.pendingUser !== undefined) {
+    body.push(pendingUserNode(rt.h, state));
   }
   // 正在流式到达的这一句排在末尾：它还没进历史（done 之后才重读），不显示就只剩「生成中」四个字
   if (state.streamText !== '' || state.streamTool !== undefined) {

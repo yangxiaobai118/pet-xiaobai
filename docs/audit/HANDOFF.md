@@ -250,6 +250,12 @@
       修法：每帧之间让出一拍（宏任务）再处理下一帧（`nextFrame()`，用 `setTimeout(0)` 而不是
       `Promise.resolve()`——微任务不给浏览器绘制机会）。用例仍 12 条全绿。
 
+26. **真机反馈：点发送后要干等**（用户第二条实机反馈）。原实现要等这一轮生成完才清输入框、
+    才让消息出现在界面上——用户点完发送只能盯着一个没变化的输入框，猜「到底发出去没有」。
+    改法：**点发送先落 UI**——立刻清空草稿与附图、把这一句作为「待发送气泡」显示出去
+    （`pendingUser`，视觉略淡表示还没落盘），再等模型；失败时把文字放回输入框（重试就是再点一次）
+    并撤掉待发气泡。用例 +1：`view-node.test.ts` 的「刚发出的一句」。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -319,7 +325,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3597 条单测
+pnpm test                           # 3598 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

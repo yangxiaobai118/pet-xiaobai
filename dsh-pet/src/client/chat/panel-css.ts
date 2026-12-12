@@ -458,6 +458,11 @@ export const PANEL_CSS = `
   border-color: var(--dsw-alias-state-business-primary);
 }
 
+/* 刚发出、还没进历史的那一句：视觉上略淡，暗示「已发送但还没落盘」 */
+.pet-chat-msg-pending {
+  opacity: 0.75;
+}
+
 /* 正在流式到达的回复（M4）：与历史气泡同宽，工具状态行在正文之上。 */
 .pet-chat-bubble-stream {
   opacity: 0.92;

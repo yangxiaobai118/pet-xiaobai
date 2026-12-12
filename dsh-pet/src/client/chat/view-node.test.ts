@@ -71,6 +71,7 @@ function stateOf(overrides: Partial<ChatPanelState> = {}): ChatPanelState {
     busy: false,
     loading: false,
     error: '',
+    pendingUser: undefined,
     streamText: '',
     streamTool: undefined,
     approvals: [],
@@ -255,5 +256,24 @@ describe('列表里的流式气泡（M4：面板消费 /chat/stream）', () => {
       if (one.props.className === 'pet-chat-bubble pet-chat-bubble-stream') bubble = one;
     });
     assert.ok(bubble !== undefined, '应当渲染流式气泡');
+  });
+});
+
+describe('刚发出的一句（M4：点发送即显示，不等生成）', () => {
+  test('pendingUser 有值时列表末尾出现用户气泡；没有时不渲染', async () => {
+    const { buildPanel } = await import('./view.ts');
+    const rt = { h, t, ui: undefined } as unknown as ChatPanelRuntime;
+    const withPending = buildPanel(rt, stateOf({ pendingUser: '你好' }));
+    let pending: Node | undefined;
+    walk(withPending, (one) => {
+      if (one.props.className === 'pet-chat-msg is-me pet-chat-msg-pending') pending = one;
+    });
+    assert.ok(pending !== undefined, '应当先显示这一句');
+    const without = buildPanel(rt, stateOf());
+    let none: Node | undefined;
+    walk(without, (one) => {
+      if (one.props.className === 'pet-chat-msg is-me pet-chat-msg-pending') none = one;
+    });
+    assert.equal(none, undefined);
   });
 });
