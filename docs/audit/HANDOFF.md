@@ -419,3 +419,81 @@ pnpm test                           # 3626 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```
+
+---
+
+# 六、M4 收尾轮交接（新开对话从这里读）
+
+> 最新 HEAD：`1e4d05f`（分支 `independent-main`，工作树干净，9 门禁全绿）。
+> 本段是给"新对话"看的：先读这一段，再回上面第五节看常用命令。
+
+## 6.1 本轮做完的（都有实测或单测，已推送）
+
+**MCP 全链路（通用、不绑定任何服务，按用户要求）**
+| 提交 | 内容 |
+| --- | --- |
+| `67747ca` | 通用 MCP 客户端：`initialize` / `tools/list` / `tools/call`，失败分类 timeout/closed/server/protocol |
+| `1fadd61` | 两种传输层：stdio（spawn + 按行 JSON-RPC）与 http（JSON / SSE 两种响应） |
+| `1d86220` | `<数据根>/mcp.json` 清单解析（name 只允许 `[a-z0-9_-]`、stdio/http、重复与类型错误都报出来） |
+| `7529e60` | 挂载：注册成 `mcp:<server>:<tool>`（外部来源风险 ≥ L2、一律按写处理）、失败按 server 隔离 |
+| `b3a61e1` | 启动时读 `mcp.json` 自动挂载（fire-and-forget，不阻塞启动） |
+
+用法：在 `<数据根>/mcp.json` 写 `{"servers":[{name,type:'stdio',command,args,env} | {name,type:'http',url,headers}]}`
+→ 重启 → 日志出现 `MCP server 已连接 name=…，工具 N 个` → 对话里模型按注入清单调用 → **弹审批卡片**。
+
+**原生 `tool_calls`（做了一半）**
+| 提交 | 内容 |
+| --- | --- |
+| `eac0835` | 定义层：引用 ↔ 函数名（`builtin:file.read` → `tool_builtin_file_read`）、内置工具 JSON Schema、撞名检测 |
+| `fec7f29` | 解析层：流式分片折叠 `foldToolCalls` + 参数校验 `parseToolArgs` |
+
+**多图（做了服务端与契约，UI 未做）**
+| 提交 | 内容 |
+| --- | --- |
+| `01a523b` | 口径对齐 DSH：20 张 / 单张 50 MiB / 合计 200 MiB + `parseImageAttachments` |
+| `0e6ad37` | `POST /chat` 收 `attachments[]`（旧的 `attachment` 兼容）、提示词按序塞多个 image 块 |
+| `cb2baca` | 客户端传输契约：`sendChat` / `sendMessage` 接受 `attachments` |
+| `1e4d05f` | openapi 补 `attachments` 字段 |
+
+**真机反馈修的一批（都验证过接口级）**
+`b9f412e` 停止键（先服务端取消、runId 未到则 start 帧补发、3s 兜底本地 abort）、
+`012acdf` 真正的流式（去掉 runWithTools 里的缓冲）、`b93efbe` 打字机逐字、
+`c23282e` 图+文字重复显示、`311af44` 点开看大图（独立模式自绘遮罩）、
+`52fe0dd` 独立模式能发图（本地附件服务 + CSP data: + 只发图合法）、
+`47e487c` 粘贴截图（items 回退）、`f4e06b2` 附图解码兼容两种 CSP、
+`bf08238` 跨端同步（面板每 2 秒拍一次历史）、`1ae8a2c` 审批轮询自适应、
+`cfdd419` 401/403 给能照做的提示 + 启动横幅打印带令牌的设置页地址。
+
+## 6.2 没做的（按建议顺序）
+
+1. **多图面板**（服务端已就绪，只差 UI）
+   - `PanelData.attachment` → `attachments: EncodedImage[]`；选文件/粘贴/拖拽**追加**
+   - 缩略图横向列表 + 逐张移除；满 20 张提示并忽略多余（i18n：`removeImage` / `imageLimit` × 8 语言）
+   - `sendMessage(..., attachments)` 透传；记忆写 `images` 数组、`GET /chat` 回包带 `images`、历史渲染多图
+   - 文件：`src/client/chat/{types,state,actions,view,panel-css}.ts`、`src/host/plugin/chat-memory.ts`、`src/client/chat/api.ts`
+2. **原生 `tool_calls` 传输层**（定义层与解析层已就绪）
+   - `src/standalone/ai-transport.ts` 的 `sdkTextStream`：请求带 `tools`（用 `nativeToolDef`），
+     把 `delta.tool_calls` 作为 chunk 透出；`src/standalone/ai-provider/stream.ts` 转发
+   - `src/host/chat.ts` 的 `generateWith` 用 `foldToolCalls` + `parseToolArgs` 收集 → 结果带 `toolCalls`
+   - `chat-memory.runWithTools` 优先用原生调用，标记协议保留兜底
+3. **助理（远程通道）功能**：方案已在对话里给出四层结构（通道适配器 / 会话映射 / 执行核复用 / 审批转发），
+   分 P0 回环通道 → P1 飞书（长连接 + 卡片审批）→ P2 企微·QQ·钉钉 → P3 微信。
+   用户需先拍板"先做哪家"与"接受常驻 + 填应用凭证"。
+
+## 6.3 环境与验证提醒（踩过的坑）
+
+- **设置页令牌每次重启都会变**：重启后必须用启动横幅打印的 `设置页 http://…/#token=…` 重新打开；
+  否则面板一片空白 + `chat HTTP 403`（`cfdd419` 已把提示改成能照做的文案）。
+- 改客户端代码后：`pnpm run bundle` → 重启 `pnpm run standalone` → 浏览器 **`Ctrl+F5`**。
+- `scripts/tests/autostart.test.mjs` 在 Windows 上偶发 `EPERM`（临时目录清理），
+  单跑 `pnpm run test:scripts` 必过，与本仓库改动无关；撞上就重跑一次门禁。
+- 沙箱：本工作区 bash 需要 `danger-full-access`；`ELECTRON_RUN_AS_NODE` 会从 DSH 继承，
+  探针脚本要用 `env -u ELECTRON_RUN_AS_NODE`。
+- DSH 的真实实现可在 `…/resources/app.asar` 里查到（用 Node 读 asar header 再按 offset 取文件），
+  本轮就是从里面抄出了 MCP 客户端形态与附件服务参数（20 张 / 50 MiB / 200 MiB）。
+
+## 6.4 仍未真机验证的
+
+- DSH 宿主侧（插件装在 DSH 里）的一切行为；
+- 独立模式设置页的**视觉呈现**（本轮全部 UI 改动只验到节点形状与真实 HTTP 链路，没有浏览器）；
+- 真实 MCP server（飞书 / TG）的连接与调用——需要用户填自己的 `mcp.json` 后实测。
