@@ -38,6 +38,19 @@ export interface StreamChatOptions {
   readonly signal?: AbortSignal;
 }
 
+/**
+ * 让出一拍（宏任务）。
+ *
+ * 用它而不是 `Promise.resolve()`：微任务不会给浏览器绘制的机会，一批同步更新照样合并成一次渲染。
+ *
+ * @returns 下一个宏任务开始时 resolve。
+ */
+function nextFrame(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
 /** 收窄一条事件：不认识的类型返回 undefined（宿主将来加事件时不会把客户端弄挂）。 */
 export function toChatStreamEvent(raw: unknown): ChatStreamEvent | undefined {
   if (raw === null || typeof raw !== 'object') return undefined;
@@ -109,7 +122,12 @@ export async function readEventStream(
         if (payload !== '') {
           try {
             const event = toChatStreamEvent(JSON.parse(payload));
-            if (event !== undefined) onEvent(event);
+            if (event !== undefined) {
+              onEvent(event);
+              // 让出一拍再处理下一帧：一次 read() 里可能装着好几帧（对端把它们连在一起发），
+              // 同步连发会让同一批更新落进同一次渲染——用户看到的就是「整段一下出现」。
+              await nextFrame();
+            }
           } catch {
             // 单帧坏掉不该让整条流停下：丢掉它，后面的帧照常处理
           }
