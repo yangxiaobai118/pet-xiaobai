@@ -17,16 +17,20 @@ import {
   registerChatMemoryProvider,
   resolveChatMemoryProvider,
 } from '../chat-memory-provider.ts';
-import { migrateUserConfig, type ConfigPaths } from '../config.ts';
+import { migrateUserConfig, readAllConfig, type ConfigPaths } from '../config.ts';
 import { createFileLogger, isFileLogger, setDefaultLogger, type FileLogger, type LoggerLike } from '../log-file.ts';
 import { FpsStore } from '../fps.ts';
 import { LlmLatencyStore } from '../llm-latency.ts';
 import { createApprovalGate } from '../agent/approval-gate.ts';
+import { createToolPermissions } from '../agent/tool-permissions.ts';
+import { createAutostart, type AutostartService } from '../autostart.ts';
+import { createPluginStore, type PluginStore } from '../plugin-host/store.ts';
+import { createAgentHistory, type AgentHistory } from '../agent/history.ts';
+import { createMcpManager, type McpManager } from '../agent/mcp-manager.ts';
 import { RunStore } from '../agent/run-store.ts';
 import { createPetToolRuntime, type PetToolRuntime } from '../agent/tool-calls.ts';
 import { createLocalAttachmentStore } from './attachments-local.ts';
-import { attachMcpConfigFile } from '../agent/mcp-runtime.ts';
-import { createFileAuditSink } from '../agent/audit.ts';
+import { createFileAuditSink, type AuditSink } from '../agent/audit.ts';
 import { MenuRegistry } from '../menu.ts';
 import { PageVisibilityStore } from '../page-visibility.ts';
 import { PACKAGE_MEMES_DIR, PACKAGE_ROOT } from '../paths.ts';
@@ -47,6 +51,17 @@ export interface HostSetupContext {
   /** 对外提供 Cordis 服务。 */
   provide(name: string, value: unknown): void;
 }
+
+/** 允许 MCP 拉起的命令名（配置缺省时用这一份；与 assets/config.jsonc 的 mcp.allowedRunners 一致）。 */
+const DEFAULT_ALLOWED_RUNNERS: readonly string[] = Object.freeze([
+  'node',
+  'npx',
+  'python',
+  'py',
+  'uvx',
+  'dotnet',
+  'java',
+]);
 
 /** 独立模式余额查询要用的服务商与密钥（由 standalone 的 standaloneAi 服务提供）。 */
 export interface StandaloneBalanceAuth {
@@ -106,6 +121,14 @@ export interface HostSetup {
   readonly runs: RunStore;
   /** 人工确认网关（M3-2）：`GET /agent/approvals` 与回应都走它。 */
   readonly approvals: ReturnType<typeof createApprovalGate>;
+  /** 工具执行与审批历史（P2 控制面板）：`GET /agent/history` 只读。 */
+  readonly history: AgentHistory;
+  /** 独立模式的开机自启（P3）：`GET|POST /app/autostart`，默认关闭。 */
+  readonly autostart: AutostartService;
+  /** 插件包存储（P4）：`/plugins*` 四个端点与 MCP 管理器共用这一份。 */
+  readonly plugins: PluginStore;
+  /** MCP 管理器（P2 控制面板）：`GET /agent/mcp` 读快照，`POST /agent/mcp/reload` 重挂。 */
+  readonly mcp: McpManager;
   /**
    * 工具运行时（M4）：内置文件工具的注册表 + 执行器，沙箱根是用户数据根。
    * 对话链路拿它执行模型请求的工具调用；没有它就等于「本轮不提供任何工具」。
@@ -310,21 +333,69 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
     // 订阅者（M5 的审批转发）抛错只记日志：审批本身不能被转发层带崩。
     onError: (message) => log.warn('[pet-xiaobai] ' + message),
   });
+  // 执行历史（P2 控制面板）：工具事实由审计出口顺手记一笔，审批靠订阅网关——
+  // 请求入队记一条，裁决**就地更新**同一条（面板看到的是这条审批的最终状态，不是两条记录）。
+  const history = createAgentHistory();
+  approvals.subscribe({
+    onRequest: (request) => history.recordApproval(request),
+    onSettle: (id, verdict) => history.settleApproval(id, verdict),
+  });
   // 工具运行时（M4）：文件工具只在用户数据根里动（8.5 硬规则 3），L2 写操作走上面的审批网关。
   // 审计落点（8.5 硬规则 6）：每次工具执行写一条（参数只写摘要，正文与密钥永不入审计）。
   // 写失败只打日志、绝不影响执行——审计不能成为让工具挂掉的理由。
-  const agentAudit = createFileAuditSink({
+  const fileAudit = createFileAuditSink({
     dir: userRoot,
     onError: (message) => log.warn('[pet-xiaobai] 审计写入失败：' + message),
   });
-  const tools = createPetToolRuntime({ root: userRoot, approval: approvals.gate, audit: agentAudit });
-  // MCP：读 <用户数据根>/mcp.json 并把工具挂上。**不阻塞启动**——server 起得慢、连不上，
-  // 都不该让桌宠起不来；失败只记日志（attach 内部已逐个隔离）。
-  void attachMcpConfigFile(tools, join(userRoot, 'mcp.json'), {
+  // 同一份审计事实再喂给执行历史：面板要的是「最近做了什么」，长期回溯仍靠 audit-*.jsonl。
+  // 两边互相独立——文件写失败不影响历史，历史记不下也不影响审计文件。
+  const agentAudit: AuditSink = {
+    write(entry) {
+      fileAudit.write(entry);
+      history.recordTool(entry);
+    },
+    prune(nowMs) {
+      return fileAudit.prune?.(nowMs) ?? 0;
+    },
+  };
+  // 工具权限覆盖（P3）：每次执行现读配置里的 main.mcp.permissions——改完下一条工具调用就生效。
+  // 免审只对 L0/L1 生效（见 tool-permissions 的 resolvePermission），写操作照旧人工确认。
+  /** 读配置里的 `main.mcp` 段（每次现读；缺段或形状不对回空对象）。 */
+  const mcpBlock = (): Record<string, unknown> => {
+    const block = readAllConfig(configPaths).main?.mcp;
+    return block !== null && typeof block === 'object' && !Array.isArray(block)
+      ? (block as Record<string, unknown>)
+      : {};
+  };
+  const permissions = createToolPermissions({
+    read: () => mcpBlock().permissions,
+    warn: (message) => log.warn(message),
+  });
+  const tools = createPetToolRuntime({ root: userRoot, approval: approvals.gate, audit: agentAudit, permissions });
+  // MCP：管理器接管挂载（P2）。**不阻塞启动**——server 起得慢、连不上，都不该让桌宠起不来；
+  // 面板的「重连」走同一个 reload 入口：先收旧传输（结束子进程）与旧工具，再按当前 mcp.json 连。
+  // 插件包（P4）：配置式工具包——启用后它声明的 MCP server 参与挂载（代码在外部进程里跑）。
+  // 命令白名单来自配置 main.mcp.allowedRunners；缺省那份写在 assets/config.jsonc 里。
+  const plugins = createPluginStore({
+    root: userRoot,
+    allowedRunners: () => {
+      const configured = mcpBlock().allowedRunners;
+      return Array.isArray(configured) && configured.length > 0
+        ? configured.map((one) => String(one))
+        : DEFAULT_ALLOWED_RUNNERS;
+    },
+    log,
+  });
+  const mcp = createMcpManager({
+    runtime: tools,
+    file: join(userRoot, 'mcp.json'),
+    extraServers: () => plugins.enabledServers(),
     log: (level, message) => log[level](message),
-  }).catch((error: unknown) => {
+  });
+  void mcp.reload().catch((error: unknown) => {
     log.warn('[pet-xiaobai] MCP 挂载异常：' + (error instanceof Error ? error.message : String(error)));
   });
+  ctx.effect(() => () => mcp.dispose(), 'dsh-pet: mcp');
 
   // 工作状态联动快照（/work-status 端点响应，浏览器 1s 轮询）：state = 当前活动状态（null = 空闲），
   // task = 当前任务详情。state 与 task 都按会话存——全局单值会让一次任务详情跟着此后所有会话活动
@@ -366,6 +437,10 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
     llmLatency,
     runs,
     approvals,
+    history,
+    autostart: createAutostart(),
+    plugins,
+    mcp,
     workStatus,
     EXTERNAL_WORK_SESSION,
     nextExternalWorkSeq,

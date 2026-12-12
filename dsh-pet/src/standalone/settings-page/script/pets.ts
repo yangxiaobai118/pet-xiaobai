@@ -66,6 +66,8 @@ function pickGlobals(main) {
     balanceProvider: typeof source.balanceProvider === 'string' ? source.balanceProvider : '',
     // 长期记忆：整段读，缺段或空实现都表示「还没配」
     memory: pickMemory(source.memory),
+    // MCP：权限覆盖（工具引用 → {risk?, allow?}）与允许拉起的 runner 名单。整段读，缺段给空。
+    mcp: pickMcp(source.mcp),
     // 天气城市覆盖：空串是有效值（= 跟随 IP 自动定位），与上面 speechProvider 的空值语义不同，照常提交
     environmentCity: typeof source.environmentCity === 'string' ? source.environmentCity : '',
     voiceVolume: typeof source.voiceVolume === 'number' ? source.voiceVolume : 1,
@@ -192,6 +194,29 @@ function renderMemorySection() {
   }
 }
 
+/** 读 MCP 段：permissions 只留形状合法的条目，allowedRunners 只留非空字符串。 */
+function pickMcp(source) {
+  const block = source && typeof source === 'object' && !Array.isArray(source) ? source : {};
+  const permissions = {};
+  const raw = block.permissions && typeof block.permissions === 'object' && !Array.isArray(block.permissions) ? block.permissions : {};
+  for (const ref of Object.keys(raw)) {
+    const entry = raw[ref];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const risk = typeof entry.risk === 'number' ? entry.risk : undefined;
+    const allow = typeof entry.allow === 'boolean' ? entry.allow : undefined;
+    if (risk === undefined && allow === undefined) continue;
+    permissions[ref] = Object.assign({}, risk === undefined ? {} : { risk: risk }, allow === undefined ? {} : { allow: allow });
+  }
+  const runners = Array.isArray(block.allowedRunners)
+    ? block.allowedRunners.filter((one) => typeof one === 'string' && one.trim() !== '')
+    : null;
+  return {
+    permissions: permissions,
+    // 空数组 = 用户显式清空（什么都不许拉起）；缺省 = 不提交这份清单，沿用宿主默认
+    allowedRunners: runners,
+  };
+}
+
 /** 提交用的 physics 段：原配置没写过的可选键不带出去，避免保存时凭空补键。 */
 function physicsBody() {
   const out = Object.assign({}, state.globals.physics);
@@ -223,6 +248,15 @@ function petsBody() {
     ...(state.globals.speechProvider ? { speechProvider: state.globals.speechProvider } : {}),
     // 余额服务商与语音识别不同：空串是有效值（= 跟随当前对话服务商），必须照常提交
     balanceProvider: state.globals.balanceProvider || '',
+    // MCP 段：权限覆盖与 runner 名单。runner 为 null（没读到成品值）时不提交，免得用本地猜的名单覆盖配置。
+    ...(state.globals.mcp && Array.isArray(state.globals.mcp.allowedRunners)
+      ? {
+          mcp: {
+            permissions: state.globals.mcp.permissions || {},
+            allowedRunners: state.globals.mcp.allowedRunners,
+          },
+        }
+      : { mcp: { permissions: (state.globals.mcp && state.globals.mcp.permissions) || {} } }),
     // 记忆段整段提交；provider 或地址为空 = 还没读到成品值，不提交，免得覆盖配置
     ...(state.globals.memory.provider && state.globals.memory.powercontext.endpoint ? { memory: state.globals.memory } : {}),
     // 城市覆盖与上面不同：空串是有效值（= 恢复自动定位），必须照常提交

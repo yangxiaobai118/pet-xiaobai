@@ -24,6 +24,7 @@ import {
 } from './contracts.ts';
 import { classifyModelFailure } from '../llm-failure.ts';
 import { summarizeArgs } from './approval-gate.ts';
+import { resolvePermission, type ToolPermissions } from './tool-permissions.ts';
 import type { RegisteredTool, ToolRegistry } from './tool-registry.ts';
 import type { AuditSink } from './audit.ts';
 
@@ -71,6 +72,12 @@ export interface ToolExecutorDeps {
    * 参数只写摘要（脱敏），正文与密钥永不入审计。
    */
   readonly audit?: AuditSink;
+  /**
+   * 按引用覆盖风险等级 / 免审白名单（P3，配置项 `main.mcp.permissions`）。
+   *
+   * 缺省 = 完全按注册表裁定的风险，行为与加这个口子之前一致。
+   */
+  readonly permissions?: ToolPermissions;
 }
 
 /** 并发闸门：只读与写各一条队列。 */
@@ -191,8 +198,11 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
       return done({ ok: false, content: '', errorCode: 'TOOL_FAILED' as AgentErrorCode });
     }
 
+    // 风险等级与免审白名单：配置覆盖优先，其余照注册表裁定（P3）。
+    // 免审只对 L0/L1 生效——写操作哪怕配了 allow 也照旧走人工确认（见 resolvePermission）。
+    const effective = resolvePermission(deps.permissions?.(input.ref), info.riskLevel);
     // 8.5 硬规则 2：L2/L3 且输入不可信 → 必须人工确认；无人可确认时按拒绝处理（fail closed）。
-    if (!mayRunWithoutApproval(info.riskLevel, input.inputOrigin)) {
+    if (!effective.allowed && !mayRunWithoutApproval(effective.riskLevel, input.inputOrigin)) {
       const gate = input.approval;
       if (gate === undefined) {
         // 无人可确认 = 拒绝（fail closed）：审计里也要能看出是「没有审批通道」而不是「用户拒绝」。
@@ -200,10 +210,10 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
         return done({ ok: false, content: '', errorCode: 'APPROVAL_REJECTED' as AgentErrorCode });
       }
       const verdict = await gate.request({
-        riskLevel: info.riskLevel,
+        riskLevel: effective.riskLevel,
         tool: input.ref,
         args: input.args,
-        reason: '该操作风险等级为 L' + String(info.riskLevel) + '，且不是用户直接输入发起的',
+        reason: '该操作风险等级为 L' + String(effective.riskLevel) + '，且不是用户直接输入发起的',
         signal: input.signal,
         // run / 会话身份要进请求：远程通道（助理）靠它认领「这一条是不是我这一轮的」，
         // 本机对话与助理对话可能同时在等审批。
@@ -242,7 +252,7 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
       runId: input.runId,
       callId: input.callId,
       agentId: 'default',
-      riskLevel: info.riskLevel,
+      riskLevel: effective.riskLevel,
       signal: controller.signal,
       deadline: startedAt + timeoutMs,
       approval: input.approval ?? { request: async () => 'denied' },

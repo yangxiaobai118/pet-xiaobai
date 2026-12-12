@@ -52,9 +52,16 @@ function selectTab(name) {
     if (!active) continue;
     // 数据类分区每次进来刷新一次：别处改完再回来看，数字不该还是旧的。
     // （宠物/设置是同一份草稿，重进只重画，不重拉——免得把没保存的编辑冲掉。）
-    if (cell.dataset.tab === 'dash' || cell.dataset.tab === 'assistant' || cell.dataset.tab === 'model') {
+    if (
+      cell.dataset.tab === 'dash' ||
+      cell.dataset.tab === 'assistant' ||
+      cell.dataset.tab === 'model' ||
+      cell.dataset.tab === 'mcp'
+    ) {
       void loadOverview();
     }
+    if (cell.dataset.tab === 'plugins') void loadPlugins();
+    if (cell.dataset.tab === 'settings') void loadAutostart();
     if (cell.dataset.tab === 'memory') {
       void loadOverview();
       const petId = memoryView.petId || (currentPets()[0] && currentPets()[0].id) || '';
@@ -158,6 +165,11 @@ function boot() {
   // 宠物与设置共读一份草稿（同一个 PUT /config）：两个按钮各自提交、各自的回执。
   const settingsSave = byId('settings-save');
   if (settingsSave) settingsSave.addEventListener('click', () => savePets('settings-status'));
+  // 聊天分区的两个视图（对话 / 执行记录）：只切显隐，对话面板保留自己的状态。
+  const dialogView = byId('chat-view-dialog');
+  if (dialogView) dialogView.addEventListener('click', () => selectChatView('dialog'));
+  const historyView = byId('chat-view-history');
+  if (historyView) historyView.addEventListener('click', () => selectChatView('history'));
   window.addEventListener('beforeunload', (event) => {
     if (!state.dirty) return;
     event.preventDefault();
@@ -176,6 +188,9 @@ function boot() {
       /* 各分区自己显示失败原因 */
     });
   loadAi();
+  // 插件清单与自启状态都是独立端点：与主数据并行拉，切过去就不必再等。
+  void loadPlugins();
+  void loadAutostart();
 }
 `;
 }

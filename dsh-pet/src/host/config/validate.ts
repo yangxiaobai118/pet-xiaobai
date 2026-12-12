@@ -172,6 +172,57 @@ export function memoryValid(value: unknown): boolean {
   return typeof pc.token === 'string' && typeof pc.optimizeQuery === 'boolean';
 }
 
+/** 免审白名单 / 风险覆盖的条目上限：再多的手工配置已经该用脚本生成，不该塞进人手改的文件。 */
+const MCP_PERMISSION_MAX_ENTRIES = 200;
+
+/** MCP 允许拉起的命令名上限（字面命令名或包内相对路径；绝对路径由运行时再判）。 */
+const MCP_RUNNER_MAX_ENTRIES = 50;
+
+/** MCP 段校验：permissions 是「工具引用 → { risk?, allow? }」的字典，allowedRunners 是命令名数组。
+ *
+ *  两个子键都可缺省（缺省 = 不覆盖 / 用内置名单）；给了就必须整形合法——
+ *  与 memory 同口径：整段校验，坏一处整段回默认并告警，不逐子键补默认。 */
+export function mcpValid(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const block = value as Record<string, unknown>;
+  const permissions = block.permissions;
+  if (permissions !== undefined) {
+    if (!permissions || typeof permissions !== 'object' || Array.isArray(permissions)) return false;
+    const entries = Object.entries(permissions as Record<string, unknown>);
+    if (entries.length > MCP_PERMISSION_MAX_ENTRIES) return false;
+    for (const [ref, entry] of entries) {
+      if (!isValidToolRefString(ref)) return false;
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+      const record = entry as Record<string, unknown>;
+      if (record.risk !== undefined) {
+        const risk = Number(record.risk);
+        if (!Number.isInteger(risk) || risk < 0 || risk > 3) return false;
+      }
+      if (record.allow !== undefined && typeof record.allow !== 'boolean') return false;
+      if (record.risk === undefined && record.allow === undefined) return false;
+    }
+  }
+  // 不认识的子键直接判非法：整段回默认 + 告警，比「悄悄忽略」更早暴露手误。
+  for (const key of Object.keys(block)) {
+    if (key !== 'permissions' && key !== 'allowedRunners') return false;
+  }
+  const runners = block.allowedRunners;
+  if (runners !== undefined) {
+    if (!Array.isArray(runners) || runners.length > MCP_RUNNER_MAX_ENTRIES) return false;
+    for (const runner of runners) {
+      if (typeof runner !== 'string') return false;
+      const text = runner.trim();
+      if (text === '' || text.length > 200) return false;
+    }
+  }
+  return true;
+}
+
+/** 工具引用的形状判定（与 agent/contracts 的规则同一份口径；配置层不 import agent 模块，故就地收窄）。 */
+function isValidToolRefString(ref: string): boolean {
+  return /^(?:builtin:[a-z0-9_-]+\.[a-z0-9_-]+|mcp:[a-z0-9_-]+:[a-z0-9_-]+|plugin:[a-z0-9_-]+\.[a-z0-9_-]+)$/.test(ref);
+}
+
 /** whisperModel / chatModel 段校验：{ provider, model } 两个字符串，
  *  要么都留空（= 跟随当前对话的模型）要么都非空——只填一半会拼出「用 A 家的模型名去问 B 家」
  *  这种必然失败的组合，按非法处理（告警 + 取默认）。 */
@@ -260,6 +311,9 @@ export function topFieldValid(key: string, value: unknown): boolean {
     case 'memory':
       // 长期记忆段：整段校验，形状不对就整段回默认（不逐子键补）
       return memoryValid(value);
+    case 'mcp':
+      // MCP 段（权限覆盖 / 免审白名单 / runner 白名单）：整段校验，坏一处整段回默认
+      return mcpValid(value);
     case 'environmentCity':
       // 天气城市覆盖：空串合法（= 跟随 IP 自动定位），所以不判非空；
       // 只限长度——再长不可能是个地名，而地名能不能查到是上游的事，不该在这里预判

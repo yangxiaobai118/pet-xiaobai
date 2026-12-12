@@ -402,23 +402,36 @@ test('九分区各就各位：导航与面板一一对应，两套保存各在�
 
   // 设置分区自己也有一个保存（与宠物同一份体）；启动项明确标注还没做
   assert.match(settingsPage, /id="settings-save"/);
-  assert.match(settingsPage, /开机自启没有实现/);
+  assert.match(settingsPage, /id="autostart-card"/, '启动项有独立的挂载点');
 });
 
-test('MCP 与插件在 P1 只做只读占位，并写明缺什么、属哪一期', () => {
+test('MCP 权限与插件安装：界面接的是 P3/P4 的真端点', () => {
   const mcpPanel = settingsPage.slice(
     settingsPage.indexOf('id="panel-mcp"'),
     settingsPage.indexOf('id="panel-plugins"'),
   );
-  assert.match(mcpPanel, /GET \/agent\/mcp/);
-  assert.match(mcpPanel, /POST \/agent\/mcp\/reload/);
-  assert.match(mcpPanel, /P2/);
+  assert.match(mcpPanel, /id="mcp-cards"/);
+  assert.match(settingsScript, /权限配置（P3）/, '权限编辑器在脚本里渲染（数据来自 /agent/mcp）');
+  assert.match(settingsScript, /function mcpPermissionCard/, 'MCP 权限有编辑器');
+  assert.match(settingsScript, /savePets\('mcp-status'\)/, '权限保存走同一份配置体');
+
   const pluginPanel = settingsPage.slice(
     settingsPage.indexOf('id="panel-plugins"'),
     settingsPage.indexOf('id="panel-pets"'),
   );
-  assert.match(pluginPanel, /插件宿主/);
-  assert.match(pluginPanel, /P4/);
+  assert.match(pluginPanel, /id="plugin-cards"/);
+  assert.match(pluginPanel, /plugin\.json/, '插件包是什么写清楚');
+  assert.match(settingsScript, /function loadPlugins/);
+  assert.match(settingsScript, /'\/plugins\/install'/);
+  assert.match(settingsScript, /'\/plugins\/' \+ encodeURIComponent\(id\)/, '启停卸载走 POST /plugins/{id}/{action}');
+  assert.match(settingsScript, /allowedRunners/, '命令白名单在界面上说清楚');
+});
+
+test('启动卡：读 /app/autostart 并给开关（写系统启动项前先亮出命令）', () => {
+  assert.match(settingsPage, /id="autostart-card"/);
+  assert.match(settingsScript, /function renderAutostart/);
+  assert.match(settingsScript, /'\/app\/autostart'/);
+  assert.match(settingsScript, /只写本用户/, '把「不需要管理员权限」说出来');
 });
 
 test('只读分区：数据都从现成端点拉，识别实现按同一份隐藏清单过滤', () => {
@@ -434,6 +447,24 @@ test('只读分区：数据都从现成端点拉，识别实现按同一份隐�
   assert.match(settingsScript, /HIDDEN_SPEECH_IDS\.indexOf\(id\) >= 0/, '仪表盘/助理/记忆与下拉用同一份清单');
   // 只读分区整块换内容：测试替身没有 replaceChildren，用「先清 textContent 再 append」这一套
   assert.match(settingsScript, /function mount\(host, kids\)/);
+});
+
+test('聊天分区两个视图 + MCP 分区挂载点（P2）', () => {
+  // 对话面板与执行记录二选一显示，只切显隐（对话面板自己保留状态）
+  assert.match(settingsPage, /id="chat-view-dialog"/);
+  assert.match(settingsPage, /id="chat-view-history"/);
+  assert.match(settingsPage, /id="pet-chat-root"/);
+  assert.match(settingsPage, /id="chat-history"[^>]*hidden/);
+  assert.match(settingsScript, /function selectChatView/);
+  assert.match(settingsScript, /function loadHistory/);
+  assert.match(settingsScript, /'\/agent\/history\?limit=50'/);
+
+  // MCP 分区换成真挂载点，占位文案不再出现
+  assert.match(settingsPage, /id="mcp-cards"/);
+  assert.doesNotMatch(settingsPage, /本分区还没做完/);
+  assert.match(settingsScript, /function renderMcp/);
+  assert.match(settingsScript, /'\/agent\/mcp\/reload'/);
+  assert.equal(settingsScript.includes("'/agent/mcp'"), true, '快照端点已接线');
 });
 
 test('启动：地址片段被清掉，密钥框清空并显示已保存', async () => {

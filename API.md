@@ -84,11 +84,24 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `GET /pet-xiaobai/agent/approvals` | 列出待人工确认的操作（参数摘要已脱敏；30s 无响应自动 timeout） |
 | `POST /pet-xiaobai/agent/approvals/{id}` | 回应一条确认（只收 `approved`/`denied`；一次性回执） |
 | `GET /pet-xiaobai/agent/stats` | 进程内计数：说了几句 / 播了几次动画 / 各档工作状态各几次（纯内存，重启清零；`since` 是起点） |
+| `GET /pet-xiaobai/agent/history?after=&limit=` | 工具执行与审批记录（只回摘要；进程内最近 200 条，`after` 用上次的 `next`） |
+| `GET /pet-xiaobai/agent/mcp` | MCP 状态：每台 server 的连通状态 + 已挂工具与风险等级 |
+| `POST /pet-xiaobai/agent/mcp/reload` | 重读 `mcp.json` 重挂（先关旧子进程、摘旧工具，再按当前配置重连；回同一份快照） |
 | `GET /pet-xiaobai/assistant/channels` | 列出助理通道（P0 只有回环通道 `loopback`，`approvals` 表示能不能展示审批卡片） |
 | `GET /pet-xiaobai/assistant/sessions` | 列出「外部会话 → 内部会话 / 宠物」的映射（`sessionId` 重启不变，`turns` 是已完成轮数） |
 | `POST /pet-xiaobai/assistant/inbound` | **投一条 IM 入站消息**：解析会话 → 排队 → 走 `/chat` 那条执行核（不等生成结果） |
 | `GET /pet-xiaobai/assistant/outbox?after=` | 增量读回环通道的出站：回复 / 过程提示 / 错误 / **审批卡片**（`after` 用上次的 `next`） |
 | `POST /pet-xiaobai/assistant/approvals/{id}` | 通道侧回应一张审批卡片（与 `/agent/approvals/{id}` 的区别：裁决经通道送回，两条路先到者生效） |
+| `GET /pet-xiaobai/agent/history?after=&limit=` | 工具执行与审批历史（与审计同源、参数脱敏、进程内最近 200 条） |
+| `GET /pet-xiaobai/agent/mcp` | MCP 服务状态与已挂工具（`connected` / `failed` / `configured`） |
+| `POST /pet-xiaobai/agent/mcp/reload` | 重读 `mcp.json` 并重挂（先关旧传输、摘旧工具，不留孤儿进程） |
+| `GET /pet-xiaobai/agent/stats` | 进程内计数：说过的话、播过的动画、workStatus 六档分布（重启清零） |
+| `GET /pet-xiaobai/memory/overview` | 每宠物记忆概览（轮数/条数/最后时间 + 残留桶 + 文件字节；不含正文） |
+| `GET /pet-xiaobai/app/autostart` | 读独立模式开机自启状态（会先把要执行的命令原文亮出来） |
+| `POST /pet-xiaobai/app/autostart` | 打开/关闭开机自启（写本用户启动项，幂等） |
+| `GET /pet-xiaobai/plugins` | 列出已装插件包（配置式工具包：清单 + 启用状态 + 建议权限） |
+| `POST /pet-xiaobai/plugins/install` | 安装插件包（复制目录、默认禁用、装完重挂 MCP） |
+| `POST /pet-xiaobai/plugins/{id}/{action}` | 启用 / 禁用 / 卸载插件（`enable` / `disable` / `uninstall`，卸载进回收目录） |
 
 ## 五、改配置与重载
 

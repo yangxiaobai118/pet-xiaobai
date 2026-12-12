@@ -132,6 +132,9 @@ export function saveUserConfig(
   // 没传则走下面的透传保留。provider 与 powercontext 三个子键都 trim 后落盘，请求体多带的键不写进用户层。
   const mem = o.memory;
   if (mem !== undefined && !topFieldValid('memory', mem)) return null;
+  // MCP 段（权限覆盖 / 免审白名单 / runner 白名单）：与 memory 同口径——传了必须整段合法，没传则透传保留。
+  const mcpBlock = o.mcp;
+  if (mcpBlock !== undefined && !topFieldValid('mcp', mcpBlock)) return null;
   // 天气城市覆盖（全局，只读 main）：空串是有效值（= 跟随 IP 自动定位），
   // 因此这里与其它可选字段不同——判的是 undefined 而不是真值，清空输入框必须能写回空串。
   const ec = o.environmentCity;
@@ -262,6 +265,7 @@ export function saveUserConfig(
   if (sp !== undefined) bodyOwned.add('speechProvider');
   if (bp !== undefined) bodyOwned.add('balanceProvider');
   if (mem !== undefined) bodyOwned.add('memory');
+  if (mcpBlock !== undefined) bodyOwned.add('mcp');
   if (ec !== undefined) bodyOwned.add('environmentCity');
   if (te !== undefined) bodyOwned.add('trayEnabled');
   if (ph !== undefined) bodyOwned.add('physics');

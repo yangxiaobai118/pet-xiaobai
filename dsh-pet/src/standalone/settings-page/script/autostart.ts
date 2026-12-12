@@ -1,0 +1,87 @@
+/**
+ * 「设置 → 启动」卡（P3）：独立模式的开机自启开关。
+ *
+ * 这是**会写系统启动项**的操作（Windows 注册表 Run / Linux XDG desktop / macOS LaunchAgent），
+ * 所以卡片先把「启用后会执行什么命令」原文亮出来，再让人点开；读状态走 `GET /app/autostart`。
+ * 桌面 helper 那份自启不归这里管（在 Electron 侧）。
+ * @module pet-xiaobai/src/standalone/settings-page/script/autostart
+ */
+
+/** 生成启动卡片段。 */
+export function autostartScript(): string {
+  return `
+/** 自启状态：来自 GET /app/autostart；busy 时按钮禁用。 */
+const autostartView = { state: null, busy: false, error: '' };
+
+/** 拉一次自启状态并重画。 */
+async function loadAutostart() {
+  try {
+    autostartView.state = await callApi('GET', '/app/autostart');
+    autostartView.error = '';
+  } catch (error) {
+    autostartView.error = error && error.message ? error.message : String(error);
+  }
+  renderAutostart();
+}
+
+/** 打开 / 关掉自启。 */
+async function toggleAutostart(enabled) {
+  if (autostartView.busy) return;
+  autostartView.busy = true;
+  autostartView.error = '';
+  renderAutostart();
+  try {
+    autostartView.state = await callApi('POST', '/app/autostart', { enabled: enabled });
+  } catch (error) {
+    autostartView.error = error && error.message ? error.message : String(error);
+  } finally {
+    autostartView.busy = false;
+    renderAutostart();
+  }
+}
+
+/** 画启动卡（宿主不支持时如实说不支持）。 */
+function renderAutostart() {
+  const host = byId('autostart-card');
+  if (!host) return;
+  const state = autostartView.state || {};
+  const supported = state.supported !== false;
+  const enabled = state.enabled === true;
+  mount(host, [
+    cardWith('启动', '开机自启：登录系统时自动把独立模式拉起来。', [
+      make('div', { class: 'rowList' }, [
+        rowItem(
+          '⏻',
+          '开机自启',
+          supported
+            ? enabled
+              ? '已开启 · ' + String(state.command || '')
+              : '关闭（默认）' + (state.command ? ' · 开启后会执行 ' + String(state.command) : '')
+            : String(state.message || '本平台暂不支持'),
+          supported ? (enabled ? badge('ok', '已开启') : badge('off', '关闭')) : badge('warn', '不支持'),
+        ),
+        rowItem(
+          '⌘',
+          '启动项位置',
+          String(state.target || '（还没写任何启动项）'),
+          badge('off', '本机'),
+        ),
+      ]),
+      make('div', { class: 'testRow' }, [
+        make('button', {
+          class: supported ? (enabled ? 'btn ghost' : 'btn') : 'btn ghost',
+          type: 'button',
+          text: autostartView.busy ? '正在写入…' : enabled ? '关掉自启' : '开启自启',
+          disabled: !supported || autostartView.busy,
+          onclick: () => void toggleAutostart(!enabled),
+        }),
+        make('span', {
+          class: autostartView.error === '' ? 'status' : 'status error',
+          text: autostartView.error === '' ? '只写本用户（HKCU / 用户目录），不需要管理员权限' : autostartView.error,
+        }),
+      ]),
+    ]),
+  ]);
+}
+`;
+}

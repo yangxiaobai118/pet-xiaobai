@@ -41,7 +41,12 @@ export const settingsPage = `<!doctype html>
 </div>
 </section>
 <section class="panel" id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" hidden>
+<div class="chatTabs" role="group" aria-label="聊天视图">
+<button type="button" class="chip" id="chat-view-dialog" aria-pressed="true">对话</button>
+<button type="button" class="chip" id="chat-view-history" aria-pressed="false">执行记录</button>
+</div>
 <div class="pet-chat-host" id="pet-chat-root"></div>
+<div class="scroll" id="chat-history" hidden><div id="history-cards"><p class="empty">正在读取执行记录…</p></div></div>
 </section>
 <section class="panel" id="panel-assistant" role="tabpanel" aria-labelledby="tab-assistant" hidden>
 <div class="scroll">
@@ -73,21 +78,15 @@ export const settingsPage = `<!doctype html>
 </section>
 <section class="panel" id="panel-mcp" role="tabpanel" aria-labelledby="tab-mcp" hidden>
 <div class="scroll">
-<div class="card"><div class="cardHead"><h2 class="cardTitle">MCP 服务</h2></div>
-<p class="cardHint">本机按 <code>&lt;数据根&gt;/mcp.json</code> 挂载 MCP 服务；连接结果目前只写日志。</p>
-<p class="note warn">本分区还没做完：<b>P2</b> 补 <code>GET /agent/mcp</code>（服务清单、连接状态、工具与风险等级）与 <code>POST /agent/mcp/reload</code>（重读 mcp.json 并重挂），之后这里才有真数据。</p>
-</div>
-<div class="card"><div class="cardHead"><h2 class="cardTitle">权限配置</h2></div>
-<p class="cardHint">按工具引用（<code>mcp:&lt;server&gt;:&lt;tool&gt;</code>）覆盖风险等级、给只读工具开免审白名单。</p>
-<p class="note warn">属 <b>P3</b>：需要新增配置字段 <code>main.mcp.permissions</code> 并接入审批网关；与「审批自动批准白名单」是同一件事，会一次做完。</p>
-</div>
+<div id="mcp-cards"><p class="empty">正在读取 MCP 状态…</p></div>
 </div>
 </section>
 <section class="panel" id="panel-plugins" role="tabpanel" aria-labelledby="tab-plugins" hidden>
 <div class="scroll">
-<div class="card"><div class="cardHead"><h2 class="cardTitle">插件</h2></div>
-<p class="cardHint">安装、启用、禁用、卸载第三方扩展。</p>
-<p class="note warn">还没有插件宿主（本产品自身是 DSH 插件，没有加载第三方代码的能力）。属 <b>P4</b>：先定形态——「配置式工具包」（只声明、由 MCP 提供工具，不执行第三方 JS）还是「代码插件」（需要独立进程 + 能力白名单）。定了再动手，这里才有内容。</p>
+<div id="plugin-cards"><p class="empty">正在读取已装插件…</p></div>
+<div class="card"><div class="cardHead"><h2 class="cardTitle">插件是什么</h2></div>
+<p class="cardHint">插件 = 一份 <code>plugin.json</code> 声明 + 一个外部进程（MCP stdio / http）。宿主不执行包里的 JS，代码在它自己的进程里跑。</p>
+<p class="note">装进来先禁用；启用后它声明的 MCP server 才会挂进工具清单。命令必须在 <code>main.mcp.allowedRunners</code> 里，或指向包目录内的可执行文件。</p>
 </div>
 </div>
 </section>
@@ -106,16 +105,13 @@ export const settingsPage = `<!doctype html>
 <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
 <div class="scroll">
 <div id="settings-cards"><p class="empty">正在读取本机配置…</p></div>
-<div class="card"><div class="cardHead"><h2 class="cardTitle">启动</h2></div>
-<p class="cardHint">开机自启、单实例。</p>
-<p class="note warn">独立模式的<b>开机自启没有实现</b>（桌面 helper 那份有，见 <code>runtime/electron-helper/main/autostart.js</code>）。属 <b>P3</b>：会新增 <code>GET|POST /app/autostart</code>（Windows 启动项 / macOS LaunchAgent / Linux XDG）。</p>
-</div>
+<div id="autostart-card"></div>
 <div class="card"><div class="cardHead"><h2 class="cardTitle">安全</h2></div>
 <p class="cardHint">密钥存放、本机令牌、审批策略。</p>
 <div class="rowList">
 <div class="rowItem"><span class="rowIcon">⚿</span><div class="rowMain"><span class="rowTitle">密钥存放</span><span class="rowDesc">全部配置与密钥只保存在当前机器；桌面版由 Electron safeStorage 加密，独立 CLI 是 0600 文件权限。</span></div><span class="badge ok"><span class="badgeDot"></span><span>仅本机</span></span></div>
 <div class="rowItem"><span class="rowIcon">⛨</span><div class="rowMain"><span class="rowTitle">本机访问令牌</span><span class="rowDesc">页面与接口都靠这次运行的能力令牌（清掉地址里的片段后靠 HttpOnly cookie 续期）；重启会换新令牌。</span></div><span class="badge ok"><span class="badgeDot"></span><span>已启用</span></span></div>
-<div class="rowItem"><span class="rowIcon">!</span><div class="rowMain"><span class="rowTitle">审批策略</span><span class="rowDesc">L2/L3 工具一律人工确认（30 秒超时即拒绝）；免审白名单属 P3，见「MCP → 权限配置」。</span></div><span class="badge off"><span class="badgeDot"></span><span>默认</span></span></div>
+<div class="rowItem"><span class="rowIcon">!</span><div class="rowMain"><span class="rowTitle">审批策略</span><span class="rowDesc">L2/L3 工具一律人工确认（30 秒超时即拒绝）；免审白名单在「MCP → 权限配置」里按工具开，只对 L0/L1 生效。</span></div><span class="badge off"><span class="badgeDot"></span><span>默认</span></span></div>
 </div>
 </div>
 <div class="footer"><p class="status" id="settings-status" role="status" aria-live="polite"></p><button class="btn primary" id="settings-save" type="button" disabled>保存设置</button></div>

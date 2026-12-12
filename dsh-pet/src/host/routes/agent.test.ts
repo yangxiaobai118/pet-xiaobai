@@ -1,32 +1,54 @@
 /**
- * Agent HTTP 面（M3-4）的契约测试：run 状态/取消、待确认队列、回应审批、进程内计数。
+ * Agent HTTP 面（M3-4 / P2）的契约测试：run 状态/取消、待确认队列、回应审批、进程内计数、
+ * 执行历史与 MCP 状态。
  *
- * 用真 `RunStore` 与真 `ApprovalGate`（不 mock 内部实现），只伪造「路由依赖表」这一层。
+ * 用真 `RunStore`/`ApprovalGate`/`AgentHistory`（不 mock 内部实现），只伪造「路由依赖表」这一层；
+ * MCP 用假管理器（只验路由透传，管理逻辑另有 mcp-manager.test.ts）。
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createApprovalGate } from '../agent/approval-gate.ts';
+import type { AuditEntry } from '../agent/audit.ts';
+import { createAgentHistory } from '../agent/history.ts';
+import type { McpSnapshot } from '../agent/mcp-manager.ts';
 import { RunStore } from '../agent/run-store.ts';
 import { createHostStats } from '../stats.ts';
 import { handleAgentRoutes, parseOrigin } from './agent.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 
+/** 假 MCP 管理器：路由只读快照与 reload，管理逻辑不在这里验。 */
+const MCP_SNAPSHOT: McpSnapshot = {
+  file: '/tmp/mcp.json',
+  servers: [{ name: 'fs', type: 'stdio', state: 'connected', tools: 2, at: 1_730_000_000_000 }],
+  tools: [{ ref: 'mcp:fs:read_file', server: 'fs', riskLevel: 2, readOnly: false, description: '' }],
+};
+
 /** 造一份只满足本领域的依赖。 */
 function harness() {
   const runs = new RunStore();
   const stats = createHostStats();
+  const history = createAgentHistory();
+  let reloads = 0;
   let n = 0;
   const approvals = createApprovalGate({ timeoutMs: 5_000, newId: () => 'req-' + ++n });
-  const deps = { runs, approvals, stats } as unknown as PetRouteDeps;
-  const call = (rest: string, method = 'GET', body?: string) =>
+  const mcp = {
+    snapshot: (): McpSnapshot => MCP_SNAPSHOT,
+    reload: async (): Promise<McpSnapshot> => {
+      reloads += 1;
+      return MCP_SNAPSHOT;
+    },
+    dispose: (): void => undefined,
+  };
+  const deps = { runs, approvals, stats, history, mcp } as unknown as PetRouteDeps;
+  const call = (rest: string, method = 'GET', body?: string, query = '') =>
     handleAgentRoutes(deps, {
-      url: new URL('http://127.0.0.1/pet-xiaobai/' + rest),
+      url: new URL('http://127.0.0.1/pet-xiaobai/' + rest + query),
       rest,
       method,
       ...(body === undefined ? {} : { body }),
     } as RouteInput);
-  return { runs, approvals, stats, call };
+  return { runs, approvals, stats, history, mcp, reloads: () => reloads, call };
 }
 
 /** 取应答实体。 */
@@ -152,6 +174,97 @@ describe('agent/stats —— 进程内计数', () => {
 
     assert.equal(((await call('agent/stats', 'POST')) as { status: number }).status, 405);
     assert.equal(await call('agent/statsx'), undefined, '不是本端点 → 交给后面的处理器');
+  });
+});
+
+describe('agent/history —— 执行历史', () => {
+  /** 一条工具审计事实（执行器写出的形状）。 */
+  const toolFact: AuditEntry = {
+    ts: 1_730_000_000_000,
+    sessionId: 's1',
+    runId: 'r1',
+    action: 'tool',
+    tool: 'builtin:file.write',
+    argsSummary: '{"path":"a.txt"}',
+    inputOrigin: 'user-typed',
+    approval: 'approved',
+    ok: true,
+    durationMs: 12,
+  };
+
+  test('GET：工具与审批摘要按 seq 升序，审批给就地更新后的终态', async () => {
+    const { call, history } = harness();
+    history.recordTool(toolFact);
+    history.recordApproval({
+      id: 'req-1',
+      riskLevel: 2,
+      riskLabel: 'L2 需确认',
+      tool: 'builtin:file.write',
+      argsSummary: '{"path":"a.txt"}',
+      reason: '该操作风险等级为 L2',
+      expiresAt: 1_730_000_030_000,
+      requestedAt: 1_730_000_000_000,
+    });
+    history.settleApproval('req-1', 'denied');
+    const body = objOf(await call('agent/history'));
+    assert.equal(body.ok, true);
+    assert.equal(body.next, 2);
+    const entries = body.entries as Array<Record<string, unknown>>;
+    assert.deepEqual(
+      entries.map((entry) => entry.kind),
+      ['tool', 'approval'],
+    );
+    assert.equal(entries[0]?.tool, 'builtin:file.write');
+    assert.equal(entries[0]?.ok, true);
+    assert.equal(entries[1]?.verdict, 'denied', '裁决后仍是同一条，不是 pending');
+    assert.equal(JSON.stringify(body).includes('正文'), false);
+  });
+
+  test('after/limit 透传：默认 50 条，limit=0 只回游标', async () => {
+    const { call, history } = harness();
+    for (let i = 0; i < 60; i++) history.recordTool(toolFact);
+    const first = objOf(await call('agent/history'));
+    assert.equal((first.entries as unknown[]).length, 50);
+    assert.equal(first.next, 50);
+    const page = objOf(await call('agent/history', 'GET', undefined, '?after=55&limit=2'));
+    assert.deepEqual(
+      (page.entries as Array<{ seq: number }>).map((entry) => entry.seq),
+      [56, 57],
+    );
+    assert.equal(page.next, 57);
+    const cursorOnly = objOf(await call('agent/history', 'GET', undefined, '?after=60&limit=0'));
+    assert.deepEqual(cursorOnly, { ok: true, next: 60, entries: [] });
+  });
+
+  test('after/limit 非法 → 200 + bad-request；方法不是 GET → 405', async () => {
+    const { call } = harness();
+    for (const query of ['?after=-1', '?after=abc', '?limit=1.5', '?limit=201']) {
+      const res = (await call('agent/history', 'GET', undefined, query)) as {
+        status: number;
+        obj: { reason?: string };
+      };
+      assert.equal(res.status, 200, query);
+      assert.equal(res.obj.reason, 'bad-request', query);
+    }
+    assert.equal(((await call('agent/history', 'POST')) as { status: number }).status, 405);
+  });
+});
+
+describe('agent/mcp —— 只读状态与重挂', () => {
+  test('GET 回快照（file / servers / tools）；方法不是 GET → 405', async () => {
+    const { call } = harness();
+    const body = objOf(await call('agent/mcp'));
+    assert.deepEqual(body, { ok: true, ...MCP_SNAPSHOT });
+    assert.equal(((await call('agent/mcp', 'POST')) as { status: number }).status, 405);
+    assert.equal(await call('agent/mcp/other'), undefined, '不是本端点 → 交给后面的处理器');
+  });
+
+  test('POST /agent/mcp/reload 真的重挂并回同一份快照；GET → 405', async () => {
+    const { call, reloads } = harness();
+    const body = objOf(await call('agent/mcp/reload', 'POST'));
+    assert.equal(reloads(), 1);
+    assert.deepEqual(body, { ok: true, ...MCP_SNAPSHOT });
+    assert.equal(((await call('agent/mcp/reload', 'GET')) as { status: number }).status, 405);
   });
 });
 

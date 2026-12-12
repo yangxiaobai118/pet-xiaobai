@@ -13,7 +13,10 @@ import { createToolExecutor, type ToolHandler } from './tool-executor.ts';
 /** 造一份执行器：注册若干工具（ref → handler）并返回 execute。 */
 function harness(
   tools: Record<string, { handler: ToolHandler; readOnly?: boolean; suggestedRisk?: 0 | 1 | 2 | 3 }>,
-  options: { budgets?: Parameters<typeof withBudgets>[0]; approval?: Parameters<typeof createToolExecutor>[0] } = {},
+  options: {
+    budgets?: Parameters<typeof withBudgets>[0];
+    permissions?: Parameters<typeof createToolExecutor>[0]['permissions'];
+  } = {},
 ) {
   const registry = new ToolRegistry();
   const implementations = new Map<string, { run: ToolHandler }>();
@@ -30,6 +33,7 @@ function harness(
     registry,
     implementations,
     ...(options.budgets === undefined ? {} : { budgets: withBudgets(options.budgets) }),
+    ...(options.permissions === undefined ? {} : { permissions: options.permissions }),
   });
   const call = (ref: string, extra: Record<string, unknown> = {}) =>
     executor.execute({
@@ -241,6 +245,97 @@ describe('ToolExecutor —— 8.5 硬规则 2（审批）', () => {
     const { call } = harness({ 'builtin:read.state': { handler: () => 'state', suggestedRisk: 1 } });
     const result = await call('builtin:read.state', { inputOrigin: 'plugin' });
     assert.equal(result.ok, true);
+  });
+});
+
+describe('ToolExecutor —— 风险覆盖与免审白名单（P3）', () => {
+  test('L0 覆盖 + allow：不可信输入也不弹审批，直接执行', async () => {
+    let asked = 0;
+    const { call } = harness(
+      { 'mcp:fs:read_file': { handler: () => 'content', readOnly: true, suggestedRisk: 2 } },
+      { permissions: (ref) => (ref === 'mcp:fs:read_file' ? { risk: 0, allow: true } : undefined) },
+    );
+    const result = await call('mcp:fs:read_file', {
+      inputOrigin: 'tool',
+      approval: {
+        request: async () => {
+          asked += 1;
+          return 'denied';
+        },
+      },
+    });
+    assert.equal(result.ok, true);
+    assert.equal(asked, 0, '白名单内的只读工具不该再弹审批');
+  });
+
+  test('allow 但没降风险（L2）：仍然要审批，拒绝就不执行', async () => {
+    let asked = 0;
+    let ran = false;
+    const { call } = harness(
+      {
+        'builtin:file.write': {
+          handler: () => {
+            ran = true;
+            return 'written';
+          },
+          suggestedRisk: 2,
+        },
+      },
+      { permissions: () => ({ allow: true }) },
+    );
+    const result = await call('builtin:file.write', {
+      inputOrigin: 'tool',
+      approval: {
+        request: async () => {
+          asked += 1;
+          return 'denied';
+        },
+      },
+    });
+    assert.equal(asked, 1, '写操作不能被白名单绕过');
+    assert.equal(result.errorCode, 'APPROVAL_REJECTED');
+    assert.equal(ran, false);
+  });
+
+  test('覆盖抬高风险：审批请求里带的是覆盖后的等级', async () => {
+    let seen: Record<string, unknown> = {};
+    const { call } = harness(
+      { 'mcp:db:query': { handler: () => 'rows', suggestedRisk: 2 } },
+      { permissions: () => ({ risk: 3 }) },
+    );
+    await call('mcp:db:query', {
+      inputOrigin: 'tool',
+      approval: {
+        request: async (request: Record<string, unknown>) => {
+          seen = request;
+          return 'approved';
+        },
+      },
+    });
+    assert.equal(seen['riskLevel'], 3);
+  });
+
+  test('没有覆盖时与加这个口子之前一模一样（L2 照旧审批）', async () => {
+    let asked = 0;
+    const { call } = harness(
+      {
+        'builtin:file.write': {
+          handler: () => 'written',
+          suggestedRisk: 2,
+        },
+      },
+      { permissions: () => undefined },
+    );
+    await call('builtin:file.write', {
+      inputOrigin: 'tool',
+      approval: {
+        request: async () => {
+          asked += 1;
+          return 'approved';
+        },
+      },
+    });
+    assert.equal(asked, 1);
   });
 });
 

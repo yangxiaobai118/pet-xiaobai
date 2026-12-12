@@ -151,6 +151,16 @@ export class ToolRegistry {
     return [...this.tools.values()];
   }
 
+  /**
+   * 摘掉一个工具（MCP 重挂前清场用）。
+   *
+   * @param ref - 工具引用。
+   * @returns 真的摘掉了时为 true；不认识该引用返回 false（调用方不必先判存在）。
+   */
+  remove(ref: ToolRef): boolean {
+    return this.tools.delete(ref);
+  }
+
   /** 清空注册表（测试与卸载用）。 */
   clear(): void {
     this.tools.clear();

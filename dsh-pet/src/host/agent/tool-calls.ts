@@ -17,9 +17,10 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolveWorkspacePath, resolveWorkspaceTarget, FsGuardError } from './fs-guard.ts';
-import type { AgentBudgets, ApprovalGate, Origin } from './contracts.ts';
+import type { AgentBudgets, ApprovalGate, Origin, ToolRef } from './contracts.ts';
 import type { AuditSink } from './audit.ts';
 import { createToolExecutor, type ToolHandler, type ToolImplementation } from './tool-executor.ts';
+import type { ToolPermissions } from './tool-permissions.ts';
 import { ToolRegistry, type ToolRegistration } from './tool-registry.ts';
 
 /** 一条从回复里解析出来的调用。 */
@@ -93,6 +94,13 @@ export interface PetToolRuntime {
    * 已在清单里的引用会抛 `ToolRegistryError`（重名不许覆盖）。
    */
   readonly register: (registration: ToolRegistration, run: ToolHandler) => void;
+  /**
+   * 运行期摘掉一个工具（MCP 重挂前清场：先摘旧工具，再连新的）。
+   *
+   * @param ref - 工具引用。
+   * @returns 真的摘掉了时为 true。
+   */
+  readonly remove: (ref: ToolRef) => boolean;
 }
 
 /** 内置工具的沙箱根：文件读写的唯一允许范围（8.5 硬规则 3）。 */
@@ -105,6 +113,8 @@ export interface PetToolRuntimeOptions {
   readonly audit?: AuditSink;
   /** 预算表；缺省 6.6 默认值。 */
   readonly budgets?: AgentBudgets;
+  /** 按引用覆盖风险 / 免审白名单（P3）。缺省 = 完全按注册表裁定的风险。 */
+  readonly permissions?: ToolPermissions;
 }
 
 /** 文件类工具的参数。 */
@@ -204,6 +214,7 @@ export function createPetToolRuntime(options: PetToolRuntimeOptions): PetToolRun
     registry,
     implementations,
     ...(options.budgets === undefined ? {} : { budgets: options.budgets }),
+    ...(options.permissions === undefined ? {} : { permissions: options.permissions }),
     ...(audit === undefined ? {} : { audit }),
   });
   const catalog = [
@@ -218,6 +229,11 @@ export function createPetToolRuntime(options: PetToolRuntimeOptions): PetToolRun
       // 先注册再挂实现：注册失败（重名 / 引用非法）时不会留下一半状态
       registry.register(registration);
       implementations.set(registration.ref, { run });
+    },
+    remove(ref: ToolRef): boolean {
+      // 先摘实现再摘清单：清单摘掉后执行器会按 unknown-tool 拒绝，实现表留着只是泄漏
+      implementations.delete(ref);
+      return registry.remove(ref);
     },
   };
 }

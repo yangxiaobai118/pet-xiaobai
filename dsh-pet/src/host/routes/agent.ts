@@ -1,5 +1,5 @@
 /**
- * Agent 内核的 HTTP 面（M3-4）：run 状态/取消、人工确认与进程内计数。
+ * Agent 内核的 HTTP 面（M3-4 / P2）：run 状态/取消、人工确认、执行历史、MCP 状态与进程内计数。
  *
  * 这是方案 6.5 的 `getRunStatus` / `cancelRun` 与 6.4 的 `ApprovalGate` 在网络上的落位——
  * 浏览器侧与独立模式的设置页都不能直接摸进程内存，只能走这里。
@@ -13,12 +13,13 @@
  * @module pet-xiaobai/src/host/routes/agent
  */
 import { type RouteResult } from '../http.ts';
+import { parseHistoryQuery } from '../agent/history.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 import { failResult, methodNotAllowed, okResult } from './result.ts';
 
 /** Agent 领域：未命中返回 undefined，命中返回应答。 */
 export async function handleAgentRoutes(deps: PetRouteDeps, input: RouteInput): Promise<RouteResult | undefined> {
-  const { body, method, rest } = input;
+  const { body, method, rest, url } = input;
 
   // 全部 run 的快照（排障与审计用；不含事件内容）。
   if (rest === 'agent/runs') {
@@ -31,6 +32,31 @@ export async function handleAgentRoutes(deps: PetRouteDeps, input: RouteInput): 
   if (rest === 'agent/stats') {
     if (method !== 'GET') return methodNotAllowed();
     return okResult({ ok: true, ...deps.stats.snapshot() });
+  }
+
+  // 执行历史（P2 控制面板）：工具与审批的摘要，按 `after` 游标增量读；不含参数正文。
+  if (rest === 'agent/history') {
+    if (method !== 'GET') return methodNotAllowed();
+    const parsed = parseHistoryQuery(url.searchParams.get('after'), url.searchParams.get('limit'));
+    if (parsed.kind === 'error') return failResult('bad-request', parsed.error);
+    return okResult({ ok: true, ...deps.history.snapshot({ after: parsed.after, limit: parsed.limit }) });
+  }
+
+  // MCP 只读状态（P2 控制面板）：每台 server 的连通状态 + 已注册的 `mcp:*` 工具。
+  if (rest === 'agent/mcp') {
+    if (method !== 'GET') return methodNotAllowed();
+    return okResult({ ok: true, ...deps.mcp.snapshot() });
+  }
+
+  // MCP 重挂（P2 控制面板）：先收旧传输与旧工具，再按当前 mcp.json 重连；
+  // 回执与 GET 同一份快照，面板拿到就能直接重画。
+  if (rest === 'agent/mcp/reload') {
+    if (method !== 'POST') return methodNotAllowed();
+    try {
+      return okResult({ ok: true, ...(await deps.mcp.reload()) });
+    } catch (e) {
+      return failResult('internal-error', e instanceof Error ? e.message : String(e));
+    }
   }
 
   // 单轮 run 的状态：6.5 的 getRunStatus。

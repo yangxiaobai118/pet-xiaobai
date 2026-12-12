@@ -16,6 +16,8 @@ import type { LlmLatencyStore } from '../llm-latency.ts';
 import type { Origin } from '../agent/contracts.ts';
 import type { AssistantSurface } from '../assistant/surface.ts';
 import type { createApprovalGate } from '../agent/approval-gate.ts';
+import type { AgentHistory } from '../agent/history.ts';
+import type { McpManager } from '../agent/mcp-manager.ts';
 import type { RunStore } from '../agent/run-store.ts';
 import type { RouteResult } from '../http.ts';
 import type { PetImageRef } from '../image-attachment.ts';
@@ -100,8 +102,16 @@ export interface PetRouteDeps {
   readonly runs: RunStore;
   /** 人工确认网关：`GET /agent/approvals` 与回应都走它。 */
   readonly approvals: ReturnType<typeof createApprovalGate>;
+  /** 工具执行与审批历史（P2 控制面板）：`GET /agent/history` 按游标读。 */
+  readonly history: AgentHistory;
+  /** MCP 管理器（P2 控制面板）：`GET /agent/mcp` 读快照，`POST /agent/mcp/reload` 重挂。 */
+  readonly mcp: McpManager;
   /** 助理（远程通道）：入站投递、出站读取与通道侧审批回应都走它。 */
   readonly assistant: AssistantSurface;
+  /** 独立模式的开机自启（P3）：`GET|POST /app/autostart`。 */
+  readonly autostart: import('../autostart.ts').AutostartService;
+  /** 插件包存储（P4）：`/plugins*` 与 MCP 管理器共用这一份。 */
+  readonly plugins: import('../plugin-host/store.ts').PluginStore;
   /** 待办清单（单个 JSON 文件，读改写串行）。 */
   readonly todos: TodoStore;
   /** 笔记清单（单个 JSON 文件，读改写串行）。 */

@@ -101,7 +101,7 @@ function loadOverview() {
   overviewLoading = (async () => {
     const [
       runs, approvals, stats, memoryOverview, ai, voices, hear, memoryProviders,
-      balanceProviders, channels, sessions, outbox, todos, notes, snapshot, latency,
+      balanceProviders, channels, sessions, outbox, todos, notes, snapshot, latency, mcp,
     ] = await Promise.all([
       callApi('GET', '/agent/runs').catch(() => null),
       callApi('GET', '/agent/approvals').catch(() => null),
@@ -119,10 +119,11 @@ function loadOverview() {
       callApi('GET', '/notes').catch(() => null),
       callApi('GET', '/state').catch(() => null),
       callApi('GET', '/llm-latency').catch(() => null),
+      callApi('GET', '/agent/mcp').catch(() => null),
     ]);
     overview = {
       runs, approvals, stats, memoryOverview, ai, voices, hear, memoryProviders,
-      balanceProviders, channels, sessions, outbox, todos, notes, snapshot, latency,
+      balanceProviders, channels, sessions, outbox, todos, notes, snapshot, latency, mcp,
     };
     overviewLoading = null;
     renderReadOnlySections();
@@ -137,6 +138,7 @@ function renderReadOnlySections() {
   renderAssistant();
   renderModelStatus();
   renderMemory();
+  renderMcp();
 }
 
 /** 最近一轮 run（没跑过就是 null）。 */

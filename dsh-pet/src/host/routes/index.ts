@@ -9,6 +9,7 @@
 import type { RouteResult } from '../http.ts';
 import { handleAgentRoutes } from './agent.ts';
 import { handleAssistantRoutes } from './assistant.ts';
+import { handleAppRoutes } from './app.ts';
 import { handleAssetsRoutes } from './assets.ts';
 import { handleAttachmentRoutes } from './attachment.ts';
 import { handleAvatarRoutes } from './avatar.ts';
@@ -26,6 +27,7 @@ import { handleMenuRoutes } from './menu.ts';
 import { handleMemoryRoutes } from './memory.ts';
 import { handleMotionRoutes } from './motion.ts';
 import { handlePlaybackRoutes } from './playback.ts';
+import { handlePluginRoutes } from './plugins.ts';
 import { handleRevealRoutes } from './reveal.ts';
 import { handleSessionRoutes } from './session.ts';
 import { handleStateRoutes } from './state.ts';
@@ -39,8 +41,10 @@ import type { PetRouteDeps, RouteHandler } from './types.ts';
 /** 处理器顺序：越靠前越先匹配；素材兜底必须在末尾。 */
 const HANDLERS: readonly RouteHandler[] = [
   handleConfigRoutes,
+  handleAppRoutes,
   handleAgentRoutes,
   handleAssistantRoutes,
+  handlePluginRoutes,
   handleDesktopRoutes,
   handleRevealRoutes,
   handleFocusBrowserRoutes,

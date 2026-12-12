@@ -638,6 +638,104 @@ paths:
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 
+  /pet-xiaobai/agent/history:
+    get:
+      tags: [Action]
+      operationId: listAgentHistory
+      summary: 读工具执行与审批历史
+      description: |
+        P2 控制面板的「工具执行与审批记录」。进程内 ring（最近 200 条），**只存摘要**：
+
+        - 工具条目与审计同源：`argsSummary` 是审计模式摘要（正文折成字符数、密钥是 `***`），
+          另有 `inputOrigin` / `approval`（走过审批时）/ `ok` / `reason` / `durationMs`；
+        - 审批条目在请求入队时记一条（`verdict: pending`），裁决后**就地更新**同一条
+          （`approved` / `denied` / `timeout` / `cancelled`），不会多出第二条；
+        - 按 `seq` 升序；`after` 游标用上一次的 `next`，没有新条目时 `next` 原样回传（不倒退）；
+        - 重启清零；长期回溯看审计文件 `audit-*.jsonl`。
+      parameters:
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+          description: 只回 `seq > after` 的条目；缺省 0（从头看）。
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 200
+          description: 一次最多几条；缺省 50，上限 200。
+      responses:
+        "200":
+          description: |
+            恒为 200。成功 `{ ok: true, next, entries }`；`after` / `limit` 非法是
+            `{ ok: false, reason: 'bad-request' }`。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, next, entries]
+                    properties:
+                      ok:
+                        type: boolean
+                        const: true
+                      next:
+                        type: integer
+                        description: 下一页该传的 `after`（本次最后一条的 seq；没有条目时原样回传）。
+                      entries:
+                        type: array
+                        description: 按 seq 升序。
+                        items:
+                          $ref: "#/components/schemas/AgentHistoryEntry"
+                  - $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/agent/mcp:
+    get:
+      tags: [Action]
+      operationId: getMcpStatus
+      summary: 读 MCP 连接状态与已挂工具
+      description: |
+        P2 控制面板的「MCP」分区。只读；`mcp.json` 不存在或内容不合规时是空快照（不是错误）。
+
+        `servers` 里每台的 `state`：`connected`（连上并列到了工具）/ `failed`（尝试过但失败，
+        带 `error`）/ `configured`（配置里有、还没有本次连接结论——只在 reload 进行中出现，`at` 为 0）。
+        `tools` 直接来自工具运行时，只列 `mcp:*`；`server` 由引用解析。
+      responses:
+        "200":
+          description: MCP 状态快照。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpSnapshotResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/agent/mcp/reload:
+    post:
+      tags: [Action]
+      operationId: reloadMcp
+      summary: 重读 mcp.json 并重挂 MCP
+      description: |
+        先收尾再连新的：关掉旧传输（stdio 会结束子进程，不留孤儿）、从工具运行时摘掉全部
+        `mcp:*` 工具，再按当前 `mcp.json` 逐台重连（一台失败不影响其它台）。
+
+        回执与 `GET /agent/mcp` 是同一份快照，面板拿到即可重画。改完 `mcp.json` 不必重启桌宠。
+      responses:
+        "200":
+          description: 重挂后的同一份快照。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpSnapshotResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
   /pet-xiaobai/assistant/channels:
     get:
       tags: [Assistant]
@@ -902,6 +1000,185 @@ paths:
                         const: true
                       resolved:
                         type: boolean
+                  - $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/app/autostart:
+    get:
+      tags: [Action]
+      operationId: getAutostart
+      summary: 读独立模式的开机自启状态
+      description: |
+        只读：不写系统启动项。回三平台通用的一套字段（`supported` / `enabled` / `command` / `target`），
+        其中 `command` 是启用后会执行的命令行原文——界面先把它亮出来再让人决定。
+
+        - Windows：`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `pet-xiaobai` 值；
+        - Linux：`~/.config/autostart/pet-xiaobai.desktop`；
+        - macOS：`~/Library/LaunchAgents/com.pet-xiaobai.standalone.plist`（下次登录生效）。
+      responses:
+        "200":
+          description: 当前状态。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, supported, enabled, command, target]
+                properties:
+                  ok:
+                    const: true
+                  supported:
+                    type: boolean
+                    description: 本平台能不能做（拿不到可执行文件路径时为 false）。
+                  enabled:
+                    type: boolean
+                  command:
+                    type: string
+                    description: 启用后会执行的命令行（含引号）；给界面展示用。
+                  target:
+                    type: string
+                    description: 启动项落点（Windows 值名 / 文件路径）；还没写过时可能是空串。
+                  message:
+                    type: string
+                    description: 不支持时的说明。
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    post:
+      tags: [Action]
+      operationId: setAutostart
+      summary: 打开或关闭开机自启
+      description: |
+        **会写系统启动项**（本用户范围，不需要管理员权限）。幂等：重复打开/关闭是安全的，
+        关闭只删自己写的那一条。失败（写注册表被拒等）回 200 + 失败实体，不吐 500。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        "200":
+          description: 操作后的状态（同 GET），或失败实体。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/AutostartState"
+                  - $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/plugins:
+    get:
+      tags: [Action]
+      operationId: listPlugins
+      summary: 列出已装插件包
+      description: |
+        插件是**配置式工具包**：一份 `plugin.json` 声明要拉起哪些 MCP server，代码在外部进程里跑，
+        宿主不执行包里的 JS。这里回清单、是否启用、建议权限与包目录；`problem` 非空表示这个包
+        当前不会被加载（清单写错、命令不在白名单等）。
+      responses:
+        "200":
+          description: 已装插件（按 id 升序）。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, dir, plugins]
+                properties:
+                  ok:
+                    const: true
+                  dir:
+                    type: string
+                    description: 插件目录（`<数据根>/plugins`）。
+                  plugins:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PluginInfo"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/plugins/install:
+    post:
+      tags: [Action]
+      operationId: installPlugin
+      summary: 安装一个插件包
+      description: |
+        把本机目录复制进 `<数据根>/plugins/<id>/`，并**默认禁用**（要显式启用才参与 MCP 挂载）。
+        同 id 已存在时拒绝（先卸载再装），不覆盖。装完会自动重挂一次 MCP。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceDir]
+              properties:
+                sourceDir:
+                  type: string
+                  description: 含 `plugin.json` 的本机目录绝对路径。
+      responses:
+        "200":
+          description: 装好的插件，或失败实体（清单不合法 / 已装过 / 目录不存在）。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, plugin]
+                    properties:
+                      ok:
+                        const: true
+                      plugin:
+                        $ref: "#/components/schemas/PluginInfo"
+                      mcpError:
+                        type: string
+                        description: 装完后重挂 MCP 失败时的一句话（包的启用状态已落盘）。
+                  - $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/plugins/{id}/{action}:
+    post:
+      tags: [Action]
+      operationId: controlPlugin
+      summary: 启用 / 禁用 / 卸载插件
+      description: |
+        `action` 三种：`enable`（启用并重挂 MCP）、`disable`（摘掉它贡献的 server）、`uninstall`
+        （移到 `<数据根>/plugins-trash/<id>-<时间>`，可恢复）。全部幂等：重复操作是安全的。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 插件 id（小写字母/数字/连字符）。
+        - name: action
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [enable, disable, uninstall]
+      responses:
+        "200":
+          description: 操作结果（启用/禁用回插件本身；卸载回空对象），或失败实体。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok]
+                    properties:
+                      ok:
+                        const: true
+                      plugin:
+                        $ref: "#/components/schemas/PluginInfo"
+                      mcpError:
+                        type: string
                   - $ref: "#/components/schemas/FailureResponse"
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
@@ -4868,6 +5145,85 @@ components:
           type: string
           enum: [pending, approved, denied, timeout, cancelled]
 
+    AutostartState:
+      type: object
+      description: 独立模式开机自启的状态（三平台同一套字段）。
+      required: [ok, supported, enabled, command, target]
+      properties:
+        ok:
+          const: true
+        supported:
+          type: boolean
+          description: 本平台能不能做（拿不到可执行文件路径时 false）。
+        enabled:
+          type: boolean
+        command:
+          type: string
+          description: 启用后会执行的命令行（含引号）。
+        target:
+          type: string
+          description: 启动项落点（Windows 值名 / 文件路径）。
+        message:
+          type: string
+
+    PluginInfo:
+      type: object
+      description: 一个已装插件包（配置式工具包）。`env` / `headers` 等敏感项不回显。
+      required: [id, name, version, description, enabled, dir, servers, tools]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        description:
+          type: string
+        publisher:
+          type: string
+        requires:
+          type: string
+          description: 声明要求的宿主版本下限（仅展示，不阻断安装）。
+        note:
+          type: string
+          description: 这个包会碰什么——给人看的一句话。
+        enabled:
+          type: boolean
+        dir:
+          type: string
+        servers:
+          type: array
+          items:
+            type: object
+            required: [name, type, target]
+            properties:
+              name:
+                type: string
+              type:
+                type: string
+                enum: [stdio, http]
+              target:
+                type: string
+                description: stdio 是命令名；http 是地址。
+        tools:
+          type: array
+          description: 包建议的默认权限（装上了不一定自动生效）。
+          items:
+            type: object
+            required: [ref]
+            properties:
+              ref:
+                type: string
+              risk:
+                type: integer
+                minimum: 0
+                maximum: 3
+              allow:
+                type: boolean
+        problem:
+          type: string
+          description: 非空表示当前不会被加载（清单写错 / 命令不在白名单等），值是原因。
+
     FailureResponse:
       type: object
       required: [ok, reason]
@@ -4967,6 +5323,133 @@ components:
         message:
           type: string
           description: 人类可读的补充说明（可选）
+
+    AgentHistoryEntry:
+      type: object
+      description: |
+        一条执行历史，`kind` 是判别式。
+
+        - `tool`：有 `sessionId` / `runId` / `tool` / `ok`，可选 `argsSummary` / `inputOrigin` /
+          `approval`（走过审批时）/ `reason` / `durationMs`；
+        - `approval`：有 `id` / `tool` / `riskLevel` / `riskLabel` / `argsSummary` / `reason` / `verdict`，
+          可选 `runId` / `sessionId`。`verdict` 从 `pending` 就地更新为终态，不会新增第二条。
+      required: [seq, at, kind]
+      properties:
+        seq:
+          type: integer
+          description: 进程内递增序号，也是 `after` 游标。
+        at:
+          type: integer
+          format: int64
+          description: 发生时刻（毫秒）；审批条目是请求发起时刻。
+        kind:
+          type: string
+          enum: [tool, approval]
+        sessionId:
+          type: string
+        runId:
+          type: string
+        tool:
+          type: string
+          description: 工具引用，如 `builtin:file.write`。
+        argsSummary:
+          type: string
+          description: 参数摘要（审计模式：正文折成字符数、密钥是 `***`）。
+        inputOrigin:
+          type: string
+          description: 触发这次调用的输入来源。
+        approval:
+          type: string
+          description: 走过人工确认时的裁决（只有 tool 条目有）。
+          enum: [approved, denied, timeout, cancelled]
+        ok:
+          type: boolean
+          description: 执行结果（只有 tool 条目有）。
+        reason:
+          type: string
+          description: 失败/终止原因（错误码或 finishReason）。
+        durationMs:
+          type: integer
+        id:
+          type: string
+          description: 审批请求 id（只有 approval 条目有）。
+        riskLevel:
+          type: integer
+          minimum: 0
+          maximum: 3
+        riskLabel:
+          type: string
+        verdict:
+          type: string
+          description: 审批裁决（只有 approval 条目有）；`pending` 表示还没出结果。
+          enum: [pending, approved, denied, timeout, cancelled]
+
+    McpServerStatus:
+      type: object
+      required: [name, type, state, tools, at]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [stdio, http]
+        state:
+          type: string
+          description: |
+            `connected` 已连上并列到了工具；`failed` 尝试过但失败（见 `error`）；
+            `configured` 配置里有、还没有本次连接结论（只在重挂过程中出现）。
+          enum: [connected, failed, configured]
+        tools:
+          type: integer
+          description: 已注册的工具数（`failed` / `configured` 为 0）。
+        error:
+          type: string
+          description: 失败原因（只有 `failed` 才有）。
+        at:
+          type: integer
+          format: int64
+          description: 本次结果的时刻（毫秒）；`configured` 为 0。
+
+    McpToolStatus:
+      type: object
+      required: [ref, server, riskLevel, readOnly, description]
+      properties:
+        ref:
+          type: string
+          description: 工具引用，如 `mcp:fs:read_file`。
+        server:
+          type: string
+          description: 由引用解析出的 server 名。
+        riskLevel:
+          type: integer
+          minimum: 0
+          maximum: 3
+        readOnly:
+          type: boolean
+          description: 外部工具一律按「写」处理（保守），所以通常是 false。
+        description:
+          type: string
+          description: 上游描述（不可信文本，仅展示）。
+
+    McpSnapshotResponse:
+      type: object
+      required: [ok, file, servers, tools]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        file:
+          type: string
+          description: 配置文件绝对路径。
+        servers:
+          type: array
+          items:
+            $ref: "#/components/schemas/McpServerStatus"
+        tools:
+          type: array
+          description: 当前已注册的 `mcp:*` 工具。
+          items:
+            $ref: "#/components/schemas/McpToolStatus"
 
     ErrorResponse:
       type: object

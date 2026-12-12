@@ -4,7 +4,8 @@
  * 通用性要求：这里不认识任何具体服务——只做「按 type 建传输 → 握手 → 列工具 → 逐个注册成
  * `mcp:<server>:<tool>`」。飞书、Telegram、filesystem 的差别全在配置里。
  *
- * 三条硬约束：
+ * 本模块只管**单台**连接的接线；重挂（收掉旧传输、摘旧工具、再连）归 ./mcp-manager。
+ * 下面三个硬约束对两条路都成立：
  * 1. **外部来源的风险等级由宿主决定**：注册表会把 `mcp:` 的最低风险抬到 L2（`RISK_FLOOR`），
  *    外部若声明 L0/L1 也无效——否则「我自己说我很安全」就成了绕过审批的路；
  * 2. **一个 server 连不上不能拖垮别人**：逐个连、逐个报错，失败的只记日志并跳过；
@@ -15,7 +16,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 
 import { parseMcpConfig, type McpServerConfig } from './mcp-config.ts';
-import { createMcpClient, type McpClient, type McpTransport } from './mcp-client.ts';
+import { createMcpClient, type McpClient, type McpToolInfo, type McpTransport } from './mcp-client.ts';
 import { createHttpTransport, createStdioTransport } from './mcp-transport.ts';
 import type { PetToolRuntime } from './tool-calls.ts';
 
@@ -51,6 +52,88 @@ function transportFor(config: McpServerConfig): McpTransport {
   });
 }
 
+/** 一次已经握手的连接：管理重挂时靠 `transport` 收掉旧子进程。 */
+export interface McpConnection {
+  readonly config: McpServerConfig;
+  readonly transport: McpTransport;
+  readonly client: McpClient;
+}
+
+/** 收掉一个传输层：关失败只说明它已经没了，不能盖掉真正的错误。 */
+export function closeQuietly(transport: McpTransport): void {
+  try {
+    transport.close();
+  } catch {
+    /* 收尾失败不影响调用方 */
+  }
+}
+
+/**
+ * 建传输层并完成握手。
+ *
+ * 握手失败时**必须**把传输层关掉再抛：stdio 传输已经起了子进程，不关就是孤儿进程。
+ * 列工具不在这里做——那一步失败要由调用方决定怎么收尾（见 {@link registerMcpTools} 的注释）。
+ *
+ * @param config - 一台 server 的配置。
+ * @param deps - 可注入的传输/客户端（单测用）。
+ * @returns 已握手的连接。
+ * @throws 传输层起不来或握手失败时（原始错误）。
+ */
+export async function connectMcpServer(config: McpServerConfig, deps: AttachDeps = {}): Promise<McpConnection> {
+  const transport = (deps.transportOf ?? transportFor)(config);
+  try {
+    const client = await (deps.clientOf ?? ((one) => createMcpClient(one)))(transport);
+    return { config, transport, client };
+  } catch (error) {
+    closeQuietly(transport);
+    throw error;
+  }
+}
+
+/**
+ * 把一台 server 的工具逐个注册成 `mcp:<server>:<tool>`。
+ *
+ * 半批失败会把已注册的收掉再抛（例如 server 列了两个同名工具）：重挂时不能留下
+ * 「一半新一半旧」的工具表，否则下一次 reload 摘不干净。
+ *
+ * @param runtime - 工具运行时。
+ * @param serverName - server 名（工具引用的一段）。
+ * @param client - 已握手的客户端。
+ * @param tools - `listTools` 的结果。
+ * @returns 注册成功的引用列表（按注册顺序）。
+ */
+export function registerMcpTools(
+  runtime: PetToolRuntime,
+  serverName: string,
+  client: McpClient,
+  tools: readonly McpToolInfo[],
+): string[] {
+  const refs: string[] = [];
+  try {
+    for (const tool of tools) {
+      const ref = 'mcp:' + serverName + ':' + tool.name;
+      runtime.register(
+        {
+          ref,
+          name: tool.name,
+          ...(tool.description === undefined ? {} : { description: tool.description }),
+          ...(tool.inputSchema === undefined ? {} : { inputSchema: tool.inputSchema }),
+          // 建议风险给 L2；注册表对 mcp 来源还有下限，宿主说了算
+          suggestedRisk: 2,
+          // 外部工具可能写东西：一律按「写」处理（执行器据此串行化）
+          readOnly: false,
+        },
+        (args) => client.callTool(tool.name, args),
+      );
+      refs.push(ref);
+    }
+    return refs;
+  } catch (error) {
+    for (const ref of refs) runtime.remove(ref);
+    throw error;
+  }
+}
+
 /**
  * 逐个连接 server 并把工具注册进运行时。
  *
@@ -69,10 +152,9 @@ export async function attachMcpServers(
   const log = deps.log ?? (() => undefined);
 
   for (const config of servers) {
-    let client: McpClient;
+    let connection: McpConnection;
     try {
-      const transport = (deps.transportOf ?? transportFor)(config);
-      client = await (deps.clientOf ?? ((one) => createMcpClient(one)))(transport);
+      connection = await connectMcpServer(config, deps);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // 一个 server 挂了只影响它自己：其余照常连，桌宠照常能聊天
@@ -80,27 +162,14 @@ export async function attachMcpServers(
       log('warn', '[pet-xiaobai] MCP server 连接失败 name=' + config.name + '：' + message);
       continue;
     }
-    let tools = 0;
+    let tools: number;
     try {
-      for (const tool of await client.listTools()) {
-        const ref = 'mcp:' + config.name + ':' + tool.name;
-        runtime.register(
-          {
-            ref,
-            name: tool.name,
-            ...(tool.description === undefined ? {} : { description: tool.description }),
-            ...(tool.inputSchema === undefined ? {} : { inputSchema: tool.inputSchema }),
-            // 建议风险给 L2；注册表对 mcp 来源还有下限，宿主说了算
-            suggestedRisk: 2,
-            // 外部工具可能写东西：一律按「写」处理（执行器据此串行化）
-            readOnly: false,
-          },
-          (args) => client.callTool(tool.name, args),
-        );
-        tools += 1;
-      }
+      const listed = await connection.client.listTools();
+      tools = registerMcpTools(runtime, config.name, connection.client, listed).length;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      // 列工具失败的连接也收掉：stdio 那边是已起的子进程，留着就是孤儿
+      closeQuietly(connection.transport);
       failed.push({ name: config.name, message });
       log('warn', '[pet-xiaobai] MCP 列工具失败 name=' + config.name + '：' + message);
       continue;

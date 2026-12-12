@@ -30,6 +30,10 @@ import { overviewScript } from './settings-page/script/overview.ts';
 import { dashScript } from './settings-page/script/dash.ts';
 import { assistantScript } from './settings-page/script/assistant.ts';
 import { memoryScript } from './settings-page/script/memory.ts';
+import { historyScript } from './settings-page/script/history.ts';
+import { mcpScript } from './settings-page/script/mcp.ts';
+import { pluginHostScript } from './settings-page/script/plugin-host.ts';
+import { autostartScript } from './settings-page/script/autostart.ts';
 import { widgetsScript } from './settings-page/script/widgets.ts';
 import { settingsPage } from './settings-page/chrome.ts';
 import { settingsStyle } from './settings-page/style.ts';
@@ -69,6 +73,10 @@ export const settingsScript = [
   dashScript(),
   assistantScript(),
   memoryScript(),
+  historyScript(),
+  mcpScript(),
+  pluginHostScript(),
+  autostartScript(),
   aiScript(),
   bootScript(),
   'boot();',
