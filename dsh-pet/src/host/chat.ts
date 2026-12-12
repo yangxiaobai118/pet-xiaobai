@@ -565,6 +565,10 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
     .join('')
     .trim();
   if (!text) {
+    // 只有工具调用、没有正文是**正常的一轮**（原生 tool_calls 常见）：交给工具循环继续，
+    // 不能当成「模型没返回文本」失败——那样会把刚拿到的调用丢掉，还会白白重试两次。
+    const folded = foldToolCalls(toolCallDeltas);
+    if (folded.length > 0) return { ok: true, text: '', toolCalls: folded };
     const code = classifyFinish(assembler.finish);
     return { ok: false, reason: 'generate-error', message: noTextReason(assembler.finish), code };
   }

@@ -28,12 +28,14 @@ import { configuredModel } from '../model-selection.ts';
 import { SLEEP_TALK_INSTRUCTION } from '../whisper.ts';
 import type { ModelFailureCode } from '../llm-failure.ts';
 import { type Origin, agentErrorCodeOf } from '../agent/contracts.ts';
+import { nativeToolDef, nativeToolIndex } from '../agent/tool-schema.ts';
 import {
   MAX_TOOL_ROUNDS,
   formatOutcomes,
   parseToolCalls,
   runToolCalls,
   stripToolCalls,
+  type ParsedToolCall,
   type PetToolRuntime,
 } from '../agent/tool-calls.ts';
 import { pickVoiceSurface, type VoiceTarget } from '../surface.ts';
@@ -518,6 +520,11 @@ export function createChatMemory(deps: ChatMemoryInput) {
     input: ChatGenerateInput,
     hooks?: ChatStreamHooks,
   ): Promise<ChatGenerateResult> => {
+    // 原生工具定义与「函数名 → 引用」反查表：注册表可能在上一次对话之后才挂上新工具（MCP），
+    // 所以每轮现算，不缓存。
+    const registered = tools?.registry.list() ?? [];
+    const nativeDefs = registered.map(nativeToolDef);
+    const nameIndex = nativeToolIndex(registered).byName;
     let history = input.history;
     let userText = input.userText;
     let lastOk: { ok: true; text: string; image?: string; action?: string } | undefined;
@@ -539,7 +546,14 @@ export function createChatMemory(deps: ChatMemoryInput) {
       };
       const result = await generateChat(
         // 工具清单每轮都注入：模型是「无状态」地看这一轮上下文的，少一轮就少一次知道有哪些工具
-        { ...input, history, userText, ...(tools === undefined ? {} : { tools: tools.catalog }), signal: run.signal },
+        {
+          ...input,
+          history,
+          userText,
+          ...(tools === undefined ? {} : { tools: tools.catalog }),
+          ...(nativeDefs.length === 0 ? {} : { toolsNative: nativeDefs }),
+          signal: run.signal,
+        },
         {
           messages,
           onFirstToken: onFirstToken('chat'),
@@ -568,7 +582,32 @@ export function createChatMemory(deps: ChatMemoryInput) {
       if (!result.ok) return result;
       // 这一轮结束：压住的尾巴（最后一行没有换行）在「不是工具标记」时才补发
       if (pendingLine !== '' && !TOOL_MARKER_LINE.test(pendingLine.trim())) flushLines(pendingLine);
-      const calls = tools === undefined ? [] : parseToolCalls(result.text);
+      // 原生调用优先：模型给了结构化 tool_calls 就按它执行；否则回落到提示词标记（兜底）
+      const unknownNames: string[] = [];
+      const nativeCalls: ParsedToolCall[] = [];
+      for (const one of result.toolCalls ?? []) {
+        const ref = nameIndex.get(one.name);
+        if (ref === undefined) {
+          unknownNames.push(one.name);
+          continue;
+        }
+        nativeCalls.push({ ref, rawArgs: one.argsJson === '' ? '{}' : one.argsJson, line: '' });
+      }
+      const calls = nativeCalls.length > 0 ? nativeCalls : tools === undefined ? [] : parseToolCalls(result.text);
+      if (unknownNames.length > 0) {
+        // 模型调了我们不认识的名字：告诉它，让它换一个（比静默丢弃有用得多）
+        history = [
+          ...history,
+          { role: 'assistant' as const, content: result.text, ts: Date.now() },
+          {
+            role: 'user' as const,
+            content: '以下工具名不存在：' + unknownNames.join('、') + '。请从可用工具清单里选择。',
+            ts: Date.now(),
+          },
+        ];
+        userText = '继续';
+        continue;
+      }
       if (calls.length === 0 || round === MAX_TOOL_ROUNDS - 1) {
         lastOk = { ...result, text: stripToolCalls(result.text) };
         return lastOk;

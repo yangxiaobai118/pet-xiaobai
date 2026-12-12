@@ -950,3 +950,94 @@ describe('流式增量：边生成边递（M4：修「整段蹦出」）', () =>
     }
   });
 });
+
+describe('原生 tool_calls 走工具循环（M4 收尾）', () => {
+  test('模型回结构化 tool_calls → 执行并把结果喂回，最终只留回答', async () => {
+    const ws = tempWorkspace({ chatImageEnabled: false, chatAnimationEnabled: false });
+    mkdirSync(ws.userRoot, { recursive: true });
+    let round = 0;
+    const ctx = {
+      agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) },
+      llm: {
+        resolveModelInfo: async () => ({}),
+        stream: () =>
+          (async function* () {
+            round += 1;
+            if (round === 1) {
+              // 原生调用：函数名要与 nativeToolDef 生成的形状一致（tool_builtin_file_write）
+              yield {
+                choices: [
+                  {
+                    index: 0,
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: 0,
+                          id: 'c1',
+                          function: { name: 'tool_builtin_file_write', arguments: '{"path":"n.txt","content":"hi"}' },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              };
+              return;
+            }
+            yield { type: 'text-delta', index: 0, text: '写好了' };
+          })(),
+      },
+    };
+    const tools = createPetToolRuntime({ root: ws.userRoot });
+    try {
+      const memory = createMemory('ignored', ws, undefined, undefined, undefined, ctx, {
+        tools,
+        approvals: createApprovalGate(),
+      });
+      const result = await memory.chatWithPet('main', '记一下');
+      assert.equal(result.ok, true);
+      assert.equal(result.ok === true ? result.text : '', '写好了');
+      assert.equal(readFileSync(join(ws.userRoot, 'n.txt'), 'utf8'), 'hi', '工具真的执行了');
+      assert.equal(round, 2, '第二轮把工具结果喂回去了');
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('模型调了不存在的函数名 → 明确回它一句，而不是静默丢弃', async () => {
+    const ws = tempWorkspace({ chatImageEnabled: false, chatAnimationEnabled: false });
+    let round = 0;
+    const captured: unknown[] = [];
+    const ctx = {
+      agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) },
+      llm: {
+        resolveModelInfo: async () => ({}),
+        stream: (options: unknown) => {
+          captured.push(options);
+          return (async function* () {
+            round += 1;
+            if (round === 1) {
+              yield {
+                choices: [
+                  { index: 0, delta: { tool_calls: [{ index: 0, function: { name: 'nope_tool', arguments: '{}' } }] } },
+                ],
+              };
+              return;
+            }
+            yield { type: 'text-delta', index: 0, text: '好的' };
+          })();
+        },
+      },
+    };
+    try {
+      const memory = createMemory('ignored', ws, undefined, undefined, undefined, ctx, {
+        tools: createPetToolRuntime({ root: ws.userRoot }),
+        approvals: createApprovalGate(),
+      });
+      const result = await memory.chatWithPet('main', '试试');
+      assert.equal(result.ok, true);
+      assert.equal(round, 2, '应当再来一轮（告诉模型名字不对）');
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+});
