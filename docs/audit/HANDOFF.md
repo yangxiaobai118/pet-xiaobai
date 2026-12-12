@@ -332,6 +332,14 @@
     再尽力把服务端那一轮取消掉。`streamChat` 也补了一条：调用方 abort 时结论是 `aborted`
     （不是「成功」，也不当作失败报错）。用例 +1：`stream.test.ts` 的「调用方 abort → aborted」。
 
+38. **多图（对齐 DSH）—— 先对齐契约参数**。从安装包的 `app.asar` 里解出
+    `@deepseek-ai/dsh-attachment-local` 的实装，抄到三条硬参数：单图 **50 MiB**、一条消息最多
+    **20 张**、整条消息合计 **200 MiB**；格式白名单 png/jpeg/webp/gif（与本仓库一致）。
+    本轮先把本地附件存储的单图上限从 8 MiB 提到 **50 MiB**（与 DSH 同口径）。
+    **数组化改造（未做）**：`chatWithPet` / `ChatGenerateInput.image` / 记忆 `image` 字段 /
+    `GET /chat` 回包 / 面板 `attachment` 都是单值，共 52 处引用，需要一次性改成数组
+    （`images: readonly PetImageRef[]`），并保留旧的单值入参作为兼容别名。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |

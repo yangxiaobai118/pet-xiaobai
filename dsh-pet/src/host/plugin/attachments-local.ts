@@ -15,8 +15,14 @@ import { join } from 'node:path';
 
 import type { PetImageLocator, PetImageRef, PetImageSink } from '../image-attachment.ts';
 
-/** 单图上限（与宿主默认口径一致）。 */
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+/**
+ * 单图上限：与 DSH 的 `@deepseek-ai/dsh-attachment-local` 一致（50 MiB）。
+ *
+ * 数值不是我拍的，是从 DSH 实装里读出来的：`DEFAULT_MAX_IMAGE_BYTES = 50 * 1024 * 1024`，
+ * 同模块还有 `MAX_IMAGES_PER_MESSAGE = 20`、`MAX_MESSAGE_IMAGE_BYTES = 200 MiB`。
+ * 前两个是「一条消息最多几张图 / 单张最大多少」的口径，多图改造会用到后两个常量。
+ */
+const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 
 /** 附件 id 形状：`sha256:` + 64 位小写 hex。 */
 const ATTACHMENT_ID = /^sha256:[a-f0-9]{64}$/;
