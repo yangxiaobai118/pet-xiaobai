@@ -18,6 +18,7 @@ import { apply } from '../host/index.ts';
 import {
   DATA_DIR_ENV,
   LOCAL_DATA_DIR_ENV,
+  appDataDir,
   currentPetDataDir,
   migrateLegacyDataDir,
   resolveStartupDataDir,
@@ -88,6 +89,8 @@ const dataRoot = resolveStartupDataDir(localDataRoot);
 const migratedData = migrateLegacyDataDir(petDataDir(dshHomeDir()), dataRoot);
 process.env[DATA_DIR_ENV] = dataRoot;
 process.env[LOCAL_DATA_DIR_ENV] = localDataRoot;
+// 托盘「配置存到程序目录」切回用户目录时要知道目标在哪：把产品数据目录也交出去。
+process.env.DSH_PET_PRODUCT_DATA_DIR = appDataDir();
 
 /**
  * 把 GPU 进程并入浏览器进程。

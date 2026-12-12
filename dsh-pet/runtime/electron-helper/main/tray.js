@@ -5,6 +5,8 @@
  * 托盘是桌面模式唯一不进浏览器的入口——某只宠物改成 web/none 后窗口与右键菜单一起消失，
  * 只有托盘还能把它切回来。菜单是静态的：切换 display 后宿主会重启本进程，新进程按新配置重建。
  * 配置位置只对独立模式开放：DSH 内的插件不设 DSH_PET_LOCAL_DATA_DIR，这一项因此不出现。
+ * 「配置存到程序目录」是**切换存放位置**（下次启动生效，独立应用会自己重启），不是「打开配置」；
+ * 想找配置文件用旁边的「打开配置文件夹」。
  * @module pet-xiaobai/runtime/electron-helper/main/tray
  */
 
@@ -26,12 +28,14 @@ const autostart = require('./autostart.js');
  * @param deps.petRoute - 宠物路由前缀。
  * @param deps.platform - 托盘平台差异（tray-platform.js 的判定结果）。
  * @param deps.helperDir - runtime/electron-helper 的绝对目录（图标在包的 assets/ 下）。
+ * @param deps.shell - Electron shell（openPath 打开配置文件夹）。
  */
 function createTray({
   app,
   Tray,
   Menu,
   nativeImage,
+  shell,
   hostRequest,
   callbackUrl,
   isBridge,
@@ -50,6 +54,11 @@ function createTray({
 
   // 本地数据目录由宿主按程序根算好后经环境变量传来；没设说明当前形态不提供切换（DSH 内的插件）。
   const localDataDir = process.env.DSH_PET_LOCAL_DATA_DIR || '';
+  // 本次生效的数据根与「切回用户目录」时的目标：都由宿主注入，这里不猜路径。
+  const currentDataRoot = process.env.DSH_PET_DATA_DIR || '';
+  const productDataRoot = process.env.DSH_PET_PRODUCT_DATA_DIR || '';
+  /** 切换后留给下次启动的提示文件：重启杀掉当前进程，气泡只能等新实例起来再弹。 */
+  const SWITCH_NOTICE = '.switch-notice';
   // 标记存在即本地配置启用；开关没有第二份状态。
   const dataLocationMarker = localDataDir ? path.join(localDataDir, '.enabled') : '';
 
@@ -62,6 +71,7 @@ function createTray({
   async function toggleDataLocation() {
     if (!dataLocationMarker) return;
     const enabling = !fs.existsSync(dataLocationMarker);
+    const nextRoot = enabling ? localDataDir : productDataRoot;
     try {
       if (enabling) {
         fs.mkdirSync(localDataDir, { recursive: true });
@@ -73,12 +83,63 @@ function createTray({
       console.error('[dsh-pet-desktop-helper] data location switch failed:', String(e && e.message ? e.message : e));
       return;
     }
+    // 切换是「下次启动按新目录跑」：把提示写进新目录，等重启后的实例弹气泡说明。
+    if (nextRoot) {
+      try {
+        fs.mkdirSync(nextRoot, { recursive: true });
+        fs.writeFileSync(
+          path.join(nextRoot, SWITCH_NOTICE),
+          (enabling ? '配置已切到程序目录：' : '配置已切回用户目录：') + nextRoot,
+          'utf8',
+        );
+      } catch (e) {
+        console.error('[dsh-pet-desktop-helper] write switch notice failed:', String(e && e.message ? e.message : e));
+      }
+    }
     if (appMode) {
       app.relaunch();
       app.exit(0);
       return;
     }
     await refreshTray();
+  }
+
+  /** 打开当前生效的数据根：托盘里的「打开配置文件夹」。 */
+  async function openDataFolder() {
+    if (!currentDataRoot || !shell) return;
+    try {
+      fs.mkdirSync(currentDataRoot, { recursive: true });
+      const error = await shell.openPath(currentDataRoot);
+      if (error) console.error('[dsh-pet-desktop-helper] open data folder failed:', String(error));
+    } catch (e) {
+      console.error('[dsh-pet-desktop-helper] open data folder failed:', String(e && e.message ? e.message : e));
+    }
+  }
+
+  /** 弹一条托盘气泡（Windows 支持；别的平台没有就安静跳过）。 */
+  function showBalloon(title, content) {
+    if (!tray) return;
+    try {
+      if (typeof tray.displayBalloon === 'function') tray.displayBalloon({ title, content });
+    } catch (e) {
+      console.error('[dsh-pet-desktop-helper] tray balloon failed:', String(e && e.message ? e.message : e));
+    }
+  }
+
+  /** 若上一个实例留下了切换提示，起托盘后说明一次并删掉。 */
+  function announceSwitch() {
+    if (!tray || !currentDataRoot) return;
+    const file = path.join(currentDataRoot, SWITCH_NOTICE);
+    let text = '';
+    try {
+      if (!fs.existsSync(file)) return;
+      text = fs.readFileSync(file, 'utf8').trim();
+      fs.rmSync(file, { force: true });
+    } catch (e) {
+      console.error('[dsh-pet-desktop-helper] read switch notice failed:', String(e && e.message ? e.message : e));
+      return;
+    }
+    showBalloon('配置位置已切换', text || '现在使用：' + currentDataRoot);
   }
 
   /** 写回某只宠物的 display：宿主写完配置会重启本进程，响应可能永远不回（同 sprite.js 的 setPetDisplay） */
@@ -203,7 +264,11 @@ function createTray({
       ...(dataLocationMarker
         ? [
             {
-              label: '本地配置',
+              label: '打开配置文件夹',
+              click: () => void openDataFolder(),
+            },
+            {
+              label: '配置存到程序目录（便携模式）',
               type: 'checkbox',
               checked: fs.existsSync(dataLocationMarker),
               click: () => void toggleDataLocation(),
@@ -250,6 +315,7 @@ function createTray({
       tray.setContextMenu(menu);
       // Windows 上 setContextMenu 只接管右键，左键默认什么都不做（macOS 相反：左键即弹菜单）
       if (platform.leftClickPopsMenu) tray.on('click', () => tray.popUpContextMenu());
+      announceSwitch();
     } catch (e) {
       console.error('[dsh-pet-desktop-helper] tray init failed:', String(e && e.message ? e.message : e));
     }

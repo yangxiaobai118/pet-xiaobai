@@ -244,6 +244,7 @@ const tray = createTray({
   Tray,
   Menu,
   nativeImage,
+  shell,
   hostRequest: bridge.hostRequest,
   callbackUrl: bridge.callbackUrl,
   isBridge: BRIDGE,
