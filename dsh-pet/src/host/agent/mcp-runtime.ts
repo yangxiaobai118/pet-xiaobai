@@ -1,0 +1,111 @@
+/**
+ * 把 `mcp.json` 里的 server 挂到工具运行时上（M4：MCP 的最后一根线）。
+ *
+ * 通用性要求：这里不认识任何具体服务——只做「按 type 建传输 → 握手 → 列工具 → 逐个注册成
+ * `mcp:<server>:<tool>`」。飞书、Telegram、filesystem 的差别全在配置里。
+ *
+ * 三条硬约束：
+ * 1. **外部来源的风险等级由宿主决定**：注册表会把 `mcp:` 的最低风险抬到 L2（`RISK_FLOOR`），
+ *    外部若声明 L0/L1 也无效——否则「我自己说我很安全」就成了绕过审批的路；
+ * 2. **一个 server 连不上不能拖垮别人**：逐个连、逐个报错，失败的只记日志并跳过；
+ * 3. **只读与否取保守值**：MCP 的工具也能写东西，默认按「写」处理（执行器会串行化）。
+ *
+ * @module pet-xiaobai/src/host/agent/mcp-runtime
+ */
+import type { McpServerConfig } from './mcp-config.ts';
+import { createMcpClient, type McpClient, type McpTransport } from './mcp-client.ts';
+import { createHttpTransport, createStdioTransport } from './mcp-transport.ts';
+import type { PetToolRuntime } from './tool-calls.ts';
+
+/** 连接结果（给日志与调用方看，不参与工具判定）。 */
+export interface McpAttachResult {
+  readonly connected: readonly { readonly name: string; readonly tools: number }[];
+  readonly failed: readonly { readonly name: string; readonly message: string }[];
+}
+
+/** 一次挂载需要的可注入依赖（单测替换掉进程与网络）。 */
+export interface AttachDeps {
+  /** 建传输层；缺省按配置里的 type 选 stdio / http。 */
+  readonly transportOf?: (config: McpServerConfig) => McpTransport;
+  /** 建客户端；缺省走 createMcpClient。 */
+  readonly clientOf?: (transport: McpTransport) => Promise<McpClient>;
+  /** 告警/信息出口。 */
+  readonly log?: (level: 'info' | 'warn', message: string) => void;
+}
+
+/** 由配置建传输层。 */
+function transportFor(config: McpServerConfig): McpTransport {
+  if (config.type === 'http') {
+    return createHttpTransport({
+      url: config.url,
+      ...(config.headers === undefined ? {} : { headers: { ...config.headers } }),
+    });
+  }
+  return createStdioTransport({
+    command: config.command,
+    ...(config.args === undefined ? {} : { args: [...config.args] }),
+    ...(config.env === undefined ? {} : { env: { ...config.env } }),
+    ...(config.cwd === undefined ? {} : { cwd: config.cwd }),
+  });
+}
+
+/**
+ * 逐个连接 server 并把工具注册进运行时。
+ *
+ * @param runtime - 工具运行时（`register` 是运行期追加工具的入口）。
+ * @param servers - 已通过 `parseMcpConfig` 校验的清单。
+ * @param deps - 可注入的传输/客户端/日志（单测用）。
+ * @returns 每个 server 的连接结果。
+ */
+export async function attachMcpServers(
+  runtime: PetToolRuntime,
+  servers: readonly McpServerConfig[],
+  deps: AttachDeps = {},
+): Promise<McpAttachResult> {
+  const connected: { name: string; tools: number }[] = [];
+  const failed: { name: string; message: string }[] = [];
+  const log = deps.log ?? (() => undefined);
+
+  for (const config of servers) {
+    let client: McpClient;
+    try {
+      const transport = (deps.transportOf ?? transportFor)(config);
+      client = await (deps.clientOf ?? ((one) => createMcpClient(one)))(transport);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // 一个 server 挂了只影响它自己：其余照常连，桌宠照常能聊天
+      failed.push({ name: config.name, message });
+      log('warn', '[pet-xiaobai] MCP server 连接失败 name=' + config.name + '：' + message);
+      continue;
+    }
+    let tools = 0;
+    try {
+      for (const tool of await client.listTools()) {
+        const ref = 'mcp:' + config.name + ':' + tool.name;
+        runtime.register(
+          {
+            ref,
+            name: tool.name,
+            ...(tool.description === undefined ? {} : { description: tool.description }),
+            ...(tool.inputSchema === undefined ? {} : { inputSchema: tool.inputSchema }),
+            // 建议风险给 L2；注册表对 mcp 来源还有下限，宿主说了算
+            suggestedRisk: 2,
+            // 外部工具可能写东西：一律按「写」处理（执行器据此串行化）
+            readOnly: false,
+          },
+          (args) => client.callTool(tool.name, args),
+        );
+        tools += 1;
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      failed.push({ name: config.name, message });
+      log('warn', '[pet-xiaobai] MCP 列工具失败 name=' + config.name + '：' + message);
+      continue;
+    }
+    connected.push({ name: config.name, tools });
+    log('info', '[pet-xiaobai] MCP server 已连接 name=' + config.name + '，工具 ' + String(tools) + ' 个');
+  }
+
+  return { connected, failed };
+}

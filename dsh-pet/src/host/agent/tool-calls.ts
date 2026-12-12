@@ -19,8 +19,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolveWorkspacePath, resolveWorkspaceTarget, FsGuardError } from './fs-guard.ts';
 import type { AgentBudgets, ApprovalGate, Origin } from './contracts.ts';
 import type { AuditSink } from './audit.ts';
-import { createToolExecutor, type ToolImplementation } from './tool-executor.ts';
-import { ToolRegistry } from './tool-registry.ts';
+import { createToolExecutor, type ToolHandler, type ToolImplementation } from './tool-executor.ts';
+import { ToolRegistry, type ToolRegistration } from './tool-registry.ts';
 
 /** 一条从回复里解析出来的调用。 */
 export interface ParsedToolCall {
@@ -86,6 +86,13 @@ export interface PetToolRuntime {
   readonly executor: ReturnType<typeof createToolExecutor>;
   /** 给模型看的参考清单（工具名 + 一句话说明）。 */
   readonly catalog: string;
+  /**
+   * 运行期追加一个工具（MCP server 连上之后用）。
+   *
+   * 与构造期注册的区别：这里可以晚到——server 可能几十秒才起来，而对话已经在跑。
+   * 已在清单里的引用会抛 `ToolRegistryError`（重名不许覆盖）。
+   */
+  readonly register: (registration: ToolRegistration, run: ToolHandler) => void;
 }
 
 /** 内置工具的沙箱根：文件读写的唯一允许范围（8.5 硬规则 3）。 */
@@ -203,7 +210,16 @@ export function createPetToolRuntime(options: PetToolRuntimeOptions): PetToolRun
     '- builtin:file.read —— 读工作区里的一个文本文件，参数 {"path":"相对路径"}',
     '- builtin:file.write —— 在工作区里写文本文件，参数 {"path":"相对路径","content":"内容"}（L2，需要用户确认）',
   ].join('\n');
-  return { registry, executor, catalog };
+  return {
+    registry,
+    executor,
+    catalog,
+    register(registration: ToolRegistration, run: ToolHandler): void {
+      // 先注册再挂实现：注册失败（重名 / 引用非法）时不会留下一半状态
+      registry.register(registration);
+      implementations.set(registration.ref, { run });
+    },
+  };
 }
 
 /**
