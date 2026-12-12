@@ -126,6 +126,13 @@ export interface ChatGenerateInput {
 export interface ChatGenerateDeps {
   /** 消息工厂与流拼装；DSH 侧由装配层注入真实现（带消息身份与 delta 拼装）。 */
   readonly messages?: HostLlmMessages;
+  /**
+   * 首字到达时的回调（M2 门禁「流式首字 < 1.5s」的采样点）。
+   *
+   * 只在**拿到第一个非空正文块**时调一次；失败与空响应不调——那种「慢」不是首字慢，
+   * 混进来会把门禁指标算错。
+   */
+  readonly onFirstToken?: (info: { provider: string; model: string; ms: number }) => void;
 }
 
 /**
@@ -162,7 +169,18 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
     code: 'unknown',
   };
   for (const [i, sel] of candidates.entries()) {
-    const result = await generateWith(ctx, { llm, sel, system, history, userText, pool, actions, image, llmMessages });
+    const result = await generateWith(ctx, {
+      llm,
+      sel,
+      system,
+      history,
+      userText,
+      pool,
+      actions,
+      image,
+      llmMessages,
+      ...(deps.onFirstToken === undefined ? {} : { onFirstToken: deps.onFirstToken }),
+    });
     if (result.ok) return result;
     last = result;
     // 回落要留痕：配的模型没生效时能在日志里看到原因（否则「我明明配了 A，怎么还是用 B」没法查）
@@ -176,8 +194,39 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
   return last;
 }
 
+/**
+ * 判断一个流块是否带来正文——首字计时的唯一判据。
+ *
+ * 只认「正文」：`reasoning-delta`（思考过程）与 `usage` / `finish` 不算，
+ * 否则推理模型的思考时间会被算成首字延迟，门禁就失去意义。
+ *
+ * @param chunk - 原始流块（形状由宿主决定）。
+ * @returns 带非空文本的块为 true。
+ */
+function hasTextChunk(chunk: unknown): boolean {
+  if (chunk === null || typeof chunk !== 'object') return false;
+  const record = chunk as { type?: unknown; text?: unknown; block?: unknown };
+  if (record.type === 'text' || record.type === 'text-delta') {
+    return typeof record.text === 'string' && record.text !== '';
+  }
+  // 整块（block-end / 独立模式的整块协议）：块体是 text 且正文非空
+  if (record.type === 'block-end') {
+    const block = record.block as { type?: unknown; text?: unknown } | undefined;
+    return (
+      block !== undefined &&
+      block !== null &&
+      block.type === 'text' &&
+      typeof block.text === 'string' &&
+      block.text !== ''
+    );
+  }
+  return false;
+}
+
 /** 单个候选模型的一次生成请求（候选链的一环）。 */
 interface GenerateOnce {
+  /** 首字回调（可选）：拿到第一个非空正文块时调用一次。 */
+  readonly onFirstToken?: (info: { provider: string; model: string; ms: number }) => void;
   readonly llm: { stream(o: unknown): AsyncIterable<unknown> };
   readonly sel: ModelRef;
   readonly system: string;
@@ -191,7 +240,10 @@ interface GenerateOnce {
 
 /** 用一个确定的 provider/model 跑一次对话生成（失败原样返回结构化原因，不吞）。 */
 async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise<ChatGenerateResult> {
-  const { llm, sel, system, history, userText, pool, actions, image, llmMessages } = once;
+  const { llm, sel, system, history, userText, pool, actions, image, llmMessages, onFirstToken } = once;
+  // 首字计时从**发请求前**开始：拼消息的耗时可忽略，门禁关心的是「多久看到第一个字」。
+  const startedAt = performance.now();
+  let firstTokenSeen = false;
   // 历史 → dsh-llm 消息：user 经 createUserMessage（plugin 来源），assistant 经 createAssistantMessage
   // （provider/model 只是消息的角色载体，不涉及适配器回放）。
   // 时间前缀只加在 user 上（模型会照抄 assistant 自己那侧的格式）；配图/动作标记只加在 assistant 上。
@@ -252,6 +304,10 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
   try {
     for await (const chunk of llm.stream(options)) {
       assembler.push(chunk);
+      if (!firstTokenSeen && hasTextChunk(chunk)) {
+        firstTokenSeen = true;
+        onFirstToken?.({ provider: sel.provider, model: sel.model, ms: performance.now() - startedAt });
+      }
     }
   } catch (e) {
     // 分类优先看错误本身，其次看「是不是我们的超时预算到点」——两者能区分开，用户才知道该重试还是改配置。

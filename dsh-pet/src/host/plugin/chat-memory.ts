@@ -97,6 +97,7 @@ export type ChatMemoryInput = {
   ctx: HostContext;
 } & Pick<HostSetup, 'configPaths'> &
   Pick<HostSetup, 'messages'> &
+  Pick<HostSetup, 'llmLatency'> &
   Pick<HostSetup, 'log'> &
   Pick<HostSetup, 'memeDirsFor'> &
   Pick<HostSetup, 'playback'> &
@@ -107,7 +108,21 @@ export type ChatMemoryInput = {
  * 创建对话与记忆。
  */
 export function createChatMemory(deps: ChatMemoryInput) {
-  const { ctx, configPaths, log, memeDirsFor, messages, playback, state, userRoot } = deps;
+  const { ctx, configPaths, llmLatency, log, memeDirsFor, messages, playback, state, userRoot } = deps;
+  /**
+   * 首字回调：把生成侧报来的耗时按「调用性质」记进延迟现场。
+   *
+   * 碎碎念与陪聊共用一套码表但延迟预期不同（碎碎念短、陪聊长），分桶才看得清是哪条路在拖。
+   * 超过门禁阈值的那次单独 warn 一行：日志里能一眼看到「哪次、哪个模型、多慢」。
+   */
+  const onFirstToken = (purpose: 'chat' | 'whisper') => (info: { provider: string; model: string; ms: number }) => {
+    const reading = llmLatency.record({ ...info, purpose });
+    const line =
+      `[pet-xiaobai] 首字 ${Math.round(info.ms)}ms（${purpose}，${info.provider}/${info.model}，` +
+      `窗口均值 ${reading.average}ms / 最慢 ${reading.max}ms）`;
+    if (info.ms > llmLatency.thresholdMs) log.warn(line + '——超过 ' + llmLatency.thresholdMs + 'ms 门禁');
+    else log.info(line);
+  };
   // 命令「当前桌宠」（/pet 选择、/chat 使用）：全局单值不分会话；进程内内存，重启回默认第一只
   let activePetId = '';
 
@@ -299,7 +314,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
         meme,
         preferred: configuredModel(found.conf, 'whisperModel'),
       },
-      { messages },
+      { messages, onFirstToken: onFirstToken('whisper') },
     );
     if (!result.ok) {
       // 失败不写 S：静默跳过 + warn，不伪造文案、不弹错误气泡
@@ -343,7 +358,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
         preferred: configuredModel(found.conf, 'whisperModel'),
         instruction: SLEEP_TALK_INSTRUCTION,
       },
-      { messages },
+      { messages, onFirstToken: onFirstToken('whisper') },
     );
     if (!result.ok) {
       log.warn(
@@ -451,7 +466,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
    */
   const generateReply = async (provider: ChatMemoryProvider, input: ChatGenerateInput): Promise<ChatGenerateResult> => {
     const generate = provider.generate;
-    if (!generate) return generateChat(input, { messages });
+    if (!generate) return generateChat(input, { messages, onFirstToken: onFirstToken('chat') });
     const signal = AbortSignal.timeout(CHAT_TIMEOUT_MS);
     // 竞速而不是只传 signal：实现忽略 signal 时，核心不能跟着挂住。
     const expired: ChatGenerateResult = {

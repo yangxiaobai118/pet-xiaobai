@@ -345,6 +345,61 @@ paths:
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 
+  /pet-xiaobai/llm-latency:
+    get:
+      tags: [Action]
+      operationId: getLlmLatency
+      summary: 读模型首字延迟读数
+      description: |
+        读宿主自己采的「流式首字延迟」（M2 验收指标「流式首字 < 1.5s」）。
+
+        - 采样点：`generateChat` / `generateWhisper` 拿到**第一个非空正文块**的时刻——思考过程
+          （`reasoning-delta`）不算首字；失败与空响应不采样（那种「慢」不是首字慢）。
+        - 按 `provider/model` 分栏，每栏保留最近 20 个样本；`aboveThreshold` 表示窗口内最慢那次超过阈值。
+        - 只读内存，不落盘、不进 `/state`；没有样本时 `models` 为空对象，阈值照常返回。
+      responses:
+        "200":
+          description: 当前读数。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, models, thresholdMs, samples, updatedAt]
+                properties:
+                  ok:
+                    const: true
+                  thresholdMs:
+                    type: integer
+                    description: 门禁阈值（ms），默认 1500。
+                  samples:
+                    type: integer
+                  updatedAt:
+                    type: integer
+                  models:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required: [last, average, min, max, p95, samples, updatedAt, aboveThreshold]
+                      properties:
+                        last:
+                          type: integer
+                        average:
+                          type: integer
+                        min:
+                          type: integer
+                        max:
+                          type: integer
+                        p95:
+                          type: integer
+                        samples:
+                          type: integer
+                        updatedAt:
+                          type: integer
+                        aboveThreshold:
+                          type: boolean
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
   /pet-xiaobai/fps:
     get:
       tags: [Action]

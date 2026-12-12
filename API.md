@@ -76,6 +76,7 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `POST /pet-xiaobai/reveal` | **把 DSH 窗口叫回前台**（**内部通道**） |
 | `POST /pet-xiaobai/fps` | 桌面渲染端上报帧率（**内部通道**，约 2s 一拍） |
 | `GET /pet-xiaobai/fps` | 读帧率聚合（按宠物分栏，最近 30 个样本；M1「动画 60 fps」的取数口） |
+| `GET /pet-xiaobai/llm-latency` | 读模型首字延迟聚合（按 provider/model 分栏；M2「流式首字 < 1.5s」的取数口） |
 
 ## 五、改配置与重载
 

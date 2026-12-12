@@ -120,6 +120,7 @@ export function apply(raw: HostContext | Record<string, unknown>): void {
     log,
     memeDirsFor,
     messages: setup.messages,
+    llmLatency: setup.llmLatency,
     playback,
     state,
     userRoot,

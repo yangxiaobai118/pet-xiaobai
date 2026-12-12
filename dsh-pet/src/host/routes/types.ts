@@ -12,6 +12,7 @@ import type { MemoryCatalog } from '../chat-memory-provider.ts';
 import type { ConfigPaths } from '../config.ts';
 import type { EnvironmentFacts } from '../environment.ts';
 import type { FpsStore } from '../fps.ts';
+import type { LlmLatencyStore } from '../llm-latency.ts';
 import type { RouteResult } from '../http.ts';
 import type { PetImageRef } from '../image-attachment.ts';
 import type { LockStore } from '../lock.ts';
@@ -86,6 +87,8 @@ export interface PetRouteDeps {
   readonly pageVisibility: PageVisibilityStore;
   /** 渲染端帧率现场：由 `POST /fps` 写入，`GET /fps` 读取（验收指标，不进 /state）。 */
   readonly fps: FpsStore;
+  /** 模型首字延迟现场：生成侧写入，`GET /llm-latency` 读取（M2 验收指标）。 */
+  readonly llmLatency: LlmLatencyStore;
   /** 待办清单（单个 JSON 文件，读改写串行）。 */
   readonly todos: TodoStore;
   /** 笔记清单（单个 JSON 文件，读改写串行）。 */

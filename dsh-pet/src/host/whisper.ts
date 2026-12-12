@@ -29,6 +29,33 @@ export type WhisperGenerateResult =
       code?: ModelFailureCode;
     };
 
+/**
+ * 判断一个流块是否带来正文——首字计时的唯一判据（与 chat.ts 同口径）。
+ *
+ * 只认正文：`reasoning-delta` 之类不算，否则推理模型的思考时间会被算成首字延迟。
+ *
+ * @param chunk - 原始流块。
+ * @returns 带非空文本的块为 true。
+ */
+function hasTextChunk(chunk: unknown): boolean {
+  if (chunk === null || typeof chunk !== 'object') return false;
+  const record = chunk as { type?: unknown; text?: unknown; block?: unknown };
+  if (record.type === 'text' || record.type === 'text-delta') {
+    return typeof record.text === 'string' && record.text !== '';
+  }
+  if (record.type === 'block-end') {
+    const block = record.block as { type?: unknown; text?: unknown } | undefined;
+    return (
+      block !== undefined &&
+      block !== null &&
+      block.type === 'text' &&
+      typeof block.text === 'string' &&
+      block.text !== ''
+    );
+  }
+  return false;
+}
+
 /** 单次生成超时（ms）：碎碎念不需要长输出，30s 足够。 */
 const TIMEOUT_MS = 30_000;
 
@@ -76,6 +103,8 @@ export interface WhisperRequest {
 export interface WhisperGenerateDeps {
   /** 消息工厂与流拼装；DSH 侧由装配层注入真实现（带消息身份与 delta 拼装）。 */
   readonly messages?: HostLlmMessages;
+  /** 首字到达时的回调（M2 门禁「流式首字 < 1.5s」的采样点）；口径同 chat.ts。 */
+  readonly onFirstToken?: (info: { provider: string; model: string; ms: number }) => void;
 }
 
 /**
@@ -112,7 +141,7 @@ export async function generateWhisper(
     code: 'unknown',
   };
   for (const [i, sel] of candidates.entries()) {
-    const result = await generateWith(ctx, llm, sel, request, llmMessages);
+    const result = await generateWith(ctx, llm, sel, request, llmMessages, deps.onFirstToken);
     if (result.ok) return result;
     last = result;
     // 回落要留痕：配的模型没生效时能在日志里看到原因（否则「我明明配了 A，怎么还是用 B」没法查）
@@ -133,8 +162,12 @@ async function generateWith(
   sel: ModelRef,
   request: WhisperRequest,
   llmMessages: HostLlmMessages,
+  onFirstToken?: (info: { provider: string; model: string; ms: number }) => void,
 ): Promise<WhisperGenerateResult> {
   const deadline = AbortSignal.timeout(TIMEOUT_MS);
+  // 首字计时从发请求前开始，口径与 chat.ts 一致。
+  const startedAt = performance.now();
+  let firstTokenSeen = false;
   // 仅当模型声明支持 reasoning effort（含 "off"）时才传，否则省略：
   // 无 reasoning 元数据的模型显式传 off 会被 dsh-llm 判为 UNSUPPORTED_REASONING_EFFORT，
   // 折叠成空流（表现为「模型未返回文本」）。
@@ -167,6 +200,10 @@ async function generateWith(
   try {
     for await (const chunk of llm.stream(options)) {
       assembler.push(chunk);
+      if (!firstTokenSeen && hasTextChunk(chunk)) {
+        firstTokenSeen = true;
+        onFirstToken?.({ provider: sel.provider, model: sel.model, ms: performance.now() - startedAt });
+      }
     }
   } catch (e) {
     const code = classifyModelFailure(e, { timedOut: deadline.aborted });

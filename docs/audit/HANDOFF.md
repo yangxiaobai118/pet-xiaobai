@@ -8,7 +8,7 @@
 | 工作分支 | `independent-main`（上游 `main` 保存在 remote `upstream`） |
 | 上游基线 | `PC2005-cloud/dsh-pet` @ `7446334`，tag `baseline-v0.4.13` |
 | 包目录 | `dsh-pet/`（**目录名仍是 dsh-pet，是有意保留**，见「不要做的事」） |
-| 当前进度 | M1 收口完成；M2 已开工：T1 / T2 / T3（Azure 设置页、路由前缀迁移）/ R-21 / 密钥加密（safeStorage）/ 8 语言字典门禁 / **模型失败错误码** 均已闭环；M2 只剩「流式首字 < 1.5s」需要真实服务商才能量（可先做埋点） |
+| 当前进度 | M1 收口完成；M2 的六项已全部落地：T1 / T2 / T3（Azure 设置页、路由前缀迁移）/ R-21 / 密钥加密（safeStorage）/ 8 语言字典门禁 / 模型失败错误码 / **流式首字埋点**。M2 只剩「用真实服务商量一次首字数」这一动作（埋点已就绪） |
 
 ## 一、这个仓库现在是什么
 
@@ -35,6 +35,14 @@
     `openapi.yaml` 的 `FailureResponse` 增加可选 `code` 枚举，API.md 给出「码 → 用户该做什么」对照表。
     分类优先级：调用侧提示（超时/取消）> HTTP 状态码 > 上游字符串码 > 文案特征 > `cause` 链 > `unknown`（不猜）。
     实测：不可达端点 → `code:"network"`；没配模型 → `code:"not-configured"`（`POST /whisper` 的真实响应）。
+
+13. **M2 流式首字埋点**：`generateChat` / `generateWhisper` 在拿到**第一个非空正文块**时回调
+    （`reasoning-delta` 不算首字），`LlmLatencyStore` 按 `provider/model` 分栏留最近 20 个样本，
+    `GET /pet-xiaobai/llm-latency` 读数（含 `thresholdMs` 与 `aboveThreshold`）；超 1.5s 的调用在日志里
+    记一条 `warn`。**实测（本机假模型服务）**：首字延迟注入 700ms → 读数 729ms / `aboveThreshold:false`；
+    注入 2000ms → 读数 2011ms / `aboveThreshold:true` 且日志出现「超过 1500ms 门禁」。
+    **真实服务商的首字数仍需用户填上密钥后复测**：把服务商配好后请求一次 `/whisper` 或发一条对话，
+    再 `curl /pet-xiaobai/llm-latency` 即可。
 
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
