@@ -193,7 +193,7 @@ function motionCard() {
 
 function modelCard() {
   const g = state.globals;
-  return card('对话上下文', '模型与接入方式在「AI 服务商」页配置；这里管对话保留多少上下文。', [
+  return card('对话上下文', '服务商、密钥与模型在同分区下面的「模型连接」里改；这里管对话保留多少上下文。', [
     make('div', { class: 'grid2' }, [
       numberField('g-memory', '对话记忆轮数', g.chatMemoryRounds, (value) => setGlobal('chatMemoryRounds', Math.round(clampNumber(value, 0, 100, 0))), { min: 0, max: 100, step: 1, hint: '0 表示不带历史。' }),
       numberField('g-image-limit', '配图张数上限', g.chatImageLimit, (value) => setGlobal('chatImageLimit', Math.round(clampNumber(value, 0, 50, 0))), { min: 0, max: 50, step: 1, hint: '0 表示不限制。' }),
