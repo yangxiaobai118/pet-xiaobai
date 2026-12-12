@@ -415,7 +415,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3763 条单测（1 条既有 skip）
+pnpm test                           # 3772 条单测（1 条既有 skip）
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自测（假模型 + 临时数据根）
@@ -503,7 +503,7 @@ pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自
 
 # 七、续接轮交接（MCP / 原生 tool_calls / 多图 收口）
 
-> 最新 HEAD：`4d7ced7`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3763**）。
+> 最新 HEAD：`824927d`（分支 `independent-main`，工作树干净，9 门禁全绿，unit **3772**）。
 > 本节前半是「三件技术债收口」（MCP / 原生 tool_calls / 多图），后半是**助理 P0**（回环通道 +
 > 会话映射 + 审批转发）。**新开对话先读本节，再回看 6.3 的环境坑**；助理的决策与不变量另见
 > `docs/audit/ASSISTANT-P0.md`（代码里只留摘要，别在注释里抄第二份）。
@@ -541,6 +541,11 @@ pnpm run bundle && node scripts/dev/assistant-e2e.mjs   # 助理 P0 端到端自
 | 提交 | 内容 |
 | --- | --- |
 | `4d7ced7` | 四层落地：通道契约 + 回环通道（`assistant/channel.ts`、`loopback.ts`）、会话映射（`sessions.ts`，落盘 `<数据根>/assistant-sessions.json`）、执行核复用（`bridge.ts` → 既有 `chatWithPet`）、审批转发（`approvals.ts`）。网关新增 `subscribe()`、请求带 `runId`/`sessionId`；来源新增 `channel` 档（不可信）；HTTP 面 5 个端点 + openapi/API.md 同步。**端到端自测 25 项全绿**：`pnpm run bundle && node scripts/dev/assistant-e2e.mjs`（本机假模型 + 临时数据根，不碰用户数据） |
+
+**等待审批的可见性（6.5）+ 文档回填**（`824927d`）
+| 提交 | 内容 |
+| --- | --- |
+| `824927d` | `plugin/approval-watch.ts`：把人工确认网关包一层——等确认期间 run 进 `waiting-approval`（`GET /agent/runs` 读得到），同时桌宠弹一条「需要你确认：<工具> <参数摘要>」的气泡（30s、不抢动画；裁决后回到 `running`，回复接手气泡）。`M3-SCOPE.md` 的 M3-4 状态回填：事件流 / 面板审批卡 / `origin` 贯通 / 工具循环这四个「未完成」其实早已落地。e2e 增 2 条断言（等确认时 `["waiting-approval"]`、批准后 `["done"]`），自测总数到 **27 项** |
 
 ## 7.2 没做的 / 待验证
 
