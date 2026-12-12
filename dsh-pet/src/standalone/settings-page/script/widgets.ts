@@ -112,9 +112,16 @@ function cornerLabel(corner) {
   return '右下角';
 }
 
+/**
+ * 显示位置的文案。
+ *
+ * 独立应用的「浏览器」端就是它自己提供的宠物页 /pet/（没有 DSH 那样的宿主页面）；
+ * 只写「仅浏览器」而不说清是哪个页面，用户会以为宠物该出现在任意网页里。
+ * 注意：片段整体在模板字符串里，文案里不能出现反引号。
+ */
 function displayLabel(display) {
-  if (display === 'web') return '仅浏览器';
-  if (display === 'desktop') return '仅桌面';
+  if (display === 'web') return '仅浏览器（宠物页 /pet/）';
+  if (display === 'desktop') return '仅桌面小窗';
   if (display === 'both') return '两者都显示';
   return '都不显示';
 }
