@@ -50,7 +50,7 @@ export function createTextStream(
   return async function* stream(options) {
     if (!runtime.ready()) throw new Error('Standalone AI is not ready. Configure and enable the model first.');
     const settings = runtime.store.current();
-    const { request, signal: callerSignal } = parseRequest(options, settings.model);
+    const { request, signal: callerSignal } = await parseRequest(options, settings.model, runtime.readImage);
     if (callerSignal?.aborted) throw new Error('Standalone AI request cancelled.');
     if (runtime.active) throw new Error('Standalone AI is busy. Please wait.');
     const controller = new AbortController();

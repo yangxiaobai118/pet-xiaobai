@@ -14,10 +14,15 @@ import { BUILTIN_SERVICES, sameEndpoint } from './services.ts';
 
 /** fetch 的形状，便于测试替换。 */
 export type AiFetch = typeof globalThis.fetch;
-/** 一条纯文本消息。 */
+/** 一条消息的内容块：文本，或一张已经转成 data URL 的图片。 */
+export type AiContentPart =
+  | { readonly type: 'text'; readonly text: string }
+  | { readonly type: 'image_url'; readonly image_url: { readonly url: string } };
+
+/** 一条消息：内容是纯文本，或若干内容块（带图时用后者）。 */
 export interface AiTextMessage {
   role: 'user' | 'assistant';
-  content: string;
+  content: string | readonly AiContentPart[];
 }
 /** 一次请求的系统提示与消息序列。 */
 export interface AiRequest {
@@ -127,10 +132,14 @@ export async function* sdkTextStream(
   };
   if (settings.protocol === 'openai-compatible') {
     const client = new OpenAI({ ...shared, organization: null, project: null, webhookSecret: null });
-    const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+    // 内容可能是纯文本，也可能是 parts 数组（带图）；SDK 两种都认，这里只做形状断言
+    const messages = [
       ...(request.system ? [{ role: 'system' as const, content: request.system }] : []),
-      ...request.messages,
-    ];
+      ...request.messages.map((message) => ({
+        role: message.role,
+        content: message.content,
+      })),
+    ] as OpenAI.Chat.Completions.ChatCompletionMessageParam[];
     const stream = await client.chat.completions.create(
       { model: settings.model, messages, stream: true, max_tokens: settings.maxTokens, n: 1 },
       { signal },
@@ -146,11 +155,21 @@ export async function* sdkTextStream(
   const client = new Anthropic({ ...shared, authToken: null, webhookKey: null });
   const opus = settings.model === 'claude-opus-5-5';
   const firstParty = new URL(settings.baseUrl).origin === 'https://api.anthropic.com';
+  // Anthropic 这条分支只发文本：带图时把图片块折成占位（DSH 的 dsh-llm 也是这套降级口径）
+  const anthropicMessages = request.messages.map((message) => ({
+    role: message.role,
+    content:
+      typeof message.content === 'string'
+        ? message.content
+        : message.content
+            .map((part) => (part.type === 'text' ? part.text : '[image omitted for this provider]'))
+            .join('\n'),
+  }));
   const parameters = {
     model: settings.model,
     max_tokens: settings.maxTokens,
     system: request.system,
-    messages: request.messages,
+    messages: anthropicMessages,
     stream: true as const,
     ...(opus ? { thinking: { type: 'adaptive' as const }, output_config: { effort: 'low' as const } } : {}),
   };

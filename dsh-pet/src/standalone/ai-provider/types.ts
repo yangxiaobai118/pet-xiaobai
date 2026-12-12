@@ -66,6 +66,12 @@ export interface AiRuntime {
   saving: boolean;
   /** 在途请求的控制器；非空即表示忙碌。 */
   active: AbortController | undefined;
+  /**
+   * 按附件 id 读字节（base64）。缺省时带图请求退化成 DSH 那句占位文本。
+   *
+   * 独立模式注入本地实现：附件目录是确定的 `<数据根>/attachments/<sha256>`。
+   */
+  readImage?: (attachmentId: string) => Promise<string | undefined>;
 }
 
 /** 独立模式 AI 服务的对外形状。 */

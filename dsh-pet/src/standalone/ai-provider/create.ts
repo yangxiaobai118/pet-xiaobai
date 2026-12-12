@@ -5,6 +5,8 @@
  * 必须始终成立：设置读不安全时整体失败，不顺势启用环境里的旧凭据。
  * @module pet-xiaobai/src/standalone/ai-provider/create
  */
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { type StandaloneLogger } from '../../core/host-api/context.ts';
 import { createAiConfig, type StandaloneAiSettings, type StandaloneAiPublicSettings } from '../ai-config.ts';
 import { SecretStorageError } from '../ai-storage.ts';
@@ -98,9 +100,23 @@ export function createStandaloneAi(
     // 持久化损坏、权限不安全，或密文文件在当前形态下解不开时不能顺势启用环境里的旧凭据，宁可整体失败。
     throw new Error('Cannot securely load standalone AI settings' + kind + '.', { cause: error });
   }
+  /** 附件目录：独立模式的本地附件服务把图片存成 `<数据根>/attachments/<sha256>`（无扩展名）。 */
+  const attachmentsDir = join(process.env.DSH_PET_DATA_DIR ?? join(home, 'dsh-pet'), 'attachments');
+  const readImage = async (attachmentId: string): Promise<string | undefined> => {
+    // id 形状先卡死：这个字符串会直接参与拼路径
+    if (!/^sha256:[a-f0-9]{64}$/.test(attachmentId)) return undefined;
+    try {
+      const bytes = await readFile(join(attachmentsDir, attachmentId.slice('sha256:'.length)));
+      return bytes.toString('base64');
+    } catch {
+      // 读不到（历史被清、附件被删）→ 交给上层降级成占位文本，不中断对话
+      return undefined;
+    }
+  };
   const runtime: AiRuntime = {
     store,
     logger,
+    readImage,
     fetcher: dependencies.fetch ?? globalThis.fetch.bind(globalThis),
     disposed: false,
     paused: false,
