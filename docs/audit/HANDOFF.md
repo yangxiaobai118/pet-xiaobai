@@ -732,6 +732,8 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
   **`prettier --check .` 仍会扫到它**（门禁真撞过一次），别往里写脚本中间产物。
 - **「测试连接」不写文件、不改装配**：MCP 探测结束一定 `close()`（stdio 否则会留子进程），
   通道测试只发一条测试消息；两者都复用保存时的校验与「留空 = 保持」口径。改这块时别让它们悄悄写盘。
+- **打包应用也写 `<数据根>/standalone-runtime.json`**（端口 / 令牌 / 设置页地址，优雅退出时删除）：
+  应用端口是随机分配的，TG 桥这类外部工具只能靠这份状态找它；被强杀时文件会留着，下次启动覆盖。
 - **TG 桥的入站地址按运行状态发现**：`PET_WEBHOOK_URL` 不填时读 `<PET_DATA_DIR>/standalone-runtime.json` 的 `port`
   （默认数据根 = `%APPDATA%/independent-ai-pet`；便携模式要显式给 `PET_DATA_DIR`）。宿主端口默认 3080 且被占会顺延，
   **别把端口写死**；桥与宿主都在本机回环上，token / 共享密钥只进环境变量。

@@ -25,6 +25,7 @@ import {
 } from '../host/pet-data-location.ts';
 import { createFileLogger, setDefaultLogger } from '../host/log-file.ts';
 import { quarantineBrokenAiSettings } from '../standalone/ai-recovery.ts';
+import { writeStandaloneRuntime } from '../standalone/runtime-state.ts';
 import { createStandaloneAi } from '../standalone/ai-provider.ts';
 import { createSafeStorageCipher, type SafeStorageLike } from './safe-storage-cipher.ts';
 import { createDeferredAi, type AiSlot } from './deferred-ai.ts';
@@ -185,6 +186,19 @@ async function boot(): Promise<void> {
   const origin = `http://127.0.0.1:${port}`;
   log(`本机服务 ${origin}`);
   log(`数据目录 ${dataRoot}（${dataRoot === localDataRoot ? '程序目录' : 'DSH 目录'}）`);
+  // 把「本机服务在哪」写进数据根：应用端口是随机分配的，外部工具（TG 桥、启动器）
+  // 只能靠这份运行状态找到它。写失败不该拦启动——只是外部工具要自己填地址。
+  let releaseRuntime: (() => void) | undefined;
+  try {
+    releaseRuntime = writeStandaloneRuntime(dshHomeDir(), {
+      port,
+      token: security.token,
+      settingsUrl: security.authenticatedUrl(origin),
+      pluginRoot: packageRoot,
+    });
+  } catch (error) {
+    log('写运行状态失败（外部工具要自己填地址）：' + (error instanceof Error ? error.message : String(error)));
+  }
 
   // 先把「我自己就是应用」告诉插件，再 apply：apply 内部据此短路 spawn 与下载
   process.env.DSH_PET_IN_PROCESS = '1';
@@ -265,6 +279,12 @@ async function boot(): Promise<void> {
 
   app.on('second-instance', () => log('已有一个实例在运行，忽略本次启动'));
   app.on('will-quit', () => {
+    // 先删运行状态：外部工具据此判断「这台机器上还有没有活着的实例」。
+    try {
+      releaseRuntime?.();
+    } catch (error) {
+      log('清理运行状态失败：' + (error instanceof Error ? error.message : String(error)));
+    }
     // 退出前把最后一批日志刷出去（定时器最多 1s，这里显式补一次）
     void logger.flush();
     logger.dispose();
