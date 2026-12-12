@@ -481,10 +481,12 @@ export const PANEL_CSS = `
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* 生成中的「停止」键：位置上与发送键重合，但**始终可点**——它就是这一轮的刹车 */
+/*
+ * 生成中的「停止」键：与发送键同色同形（蓝底白方块，DSH 那套），只换图标、**始终可点**。
+ * 不要再另配 background/color：主题令牌在独立模式里不一定有同名的暗色变量，
+ * 一旦覆盖成 label-primary 就会变成一颗纯黑圆点，看着像坏掉了。
+ */
 .pet-chat-send.is-stop {
-  background: var(--dsw-alias-label-primary);
-  color: var(--dsw-alias-bg-l1);
   cursor: pointer;
 }
 
