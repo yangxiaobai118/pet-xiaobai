@@ -33,7 +33,7 @@
 | `npm ci` / `npm install` 报错或依赖树不对 | 仓库只有 `pnpm-lock.yaml`。**必须** `pnpm install --frozen-lockfile` |
 | PowerShell 执行 `.ps1` 解析报错 | Windows PowerShell 按 ANSI 读脚本，含中文的 ps1 需存成 **UTF-8 with BOM** |
 | 单测偶发 1 例失败（`speak.test.ts` 等待超时） | 已知负载敏感用例（RISK-REGISTER R-16），隔离运行必过。别当成回归 |
-| 全量跑时偶发 `powercontext.test.ts` / `autostart.test.mjs` 单条失败 | 同类负载敏感（R-21 与 Windows 文件系统延迟）：单文件或单独 `pnpm run test:scripts` 必过，重跑即复现不了。**判定办法：隔离跑一次**，别据此判回归 |
+| 全量跑时偶发 `scripts/tests/autostart.test.mjs` 单条失败 | Windows 文件系统延迟（写条目后立刻 existsSync/读回），隔离跑必过、重跑不复现。**判定办法：隔离跑一次**。`powercontext.test.ts` 的同类问题已在 `ef6905c` 从预算侧修掉 |
 | Actions 标签页是空的 | 有意关闭：私有仓库 windows runner 按 2 倍计费。`quality.yml.draft`、`site.yml.disabled` 均不触发 |
 | 桌面 Helper 渲染端报 `BASE is not defined` / `PetSprite is not defined` | `runtime/electron-helper/shared-core.js` 是 **gitignore 的构建产物**，干净工作区里不存在。先 `pnpm run build:desktop-core`（或 `pnpm run build`）。典型现象：窗口能起来但宠物不显示、冒烟 dump 里 `spriteCount:0` |
 | Bash 在 `workspace-write` 沙箱下起不来（`git`/`node` 一律失败） | MSYS 命名管道限制，不是权限配置错。**对策：会话的文件策略必须设成 `danger-full-access`**；若同时禁用了审批（never ask），不要再请求沙箱升级——那会被自动拒，直接以 full-access 开会话即可 |
@@ -71,7 +71,7 @@
 - ~~Azure 的可视化配置~~ —— **已完成（`ec61953`）**：设置页「模型连接」卡里填「Azure 语音密钥 / 资源区域」，保存进受控密钥文件 `standalone-ai.json`（0600/icacls，密钥不回显、可单独删除）；宿主解析优先级 = 设置页 → 凭据通道 → 环境变量（逐字段回落）。实现：`src/standalone/ai-config.ts`（字段与校验）、`settings-page/{chrome,script/ai}.ts`（表单）、`src/host/voice/azure.ts` 的 `createAzureConfigResolver({ credentials, local })`。
 - 路由前缀 `/dsh-pet-7340` → 带兼容别名迁移（286 处、54 个测试，单独提交）。
 - 发版前把 `release-app.yml` 改成只构建 Windows（省分钟）——**已完成**（`8ecfcf2`，`build-linux` / `build-macos` 各加 `if: false`）。
-- `powercontext.test.ts` 的负载敏感用例（R-21）仍未修：全量跑时偶发红，隔离跑必过。
+- ~~`powercontext.test.ts` 的负载敏感用例（R-21）~~ —— **已闭环**（`ef6905c`）：根因是本机 CRUD 超时 1s 在全量并发时被拖过，recall 提前收尾、根本没发检索请求。四项超时已可注入（生产默认值不动），单测注入宽松预算。同类若再出现，照这个思路「先分清是断言时机还是预算」再动手。
 
 ## 四、不要做的事
 
