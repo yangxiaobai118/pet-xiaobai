@@ -93,7 +93,8 @@ export function createSendActions(ports: ActionPorts): {
    */
   const startSend = (text: string, attachment: PanelData['attachment'], interject: boolean): void => {
     const data = ports.read();
-    if (text === '' || data.petId === '') return;
+    // 只发附件、不写字是合法的（截图提问）；两者都没有才算空消息
+    if ((text === '' && attachment === undefined) || data.petId === '') return;
     if (interject) {
       const running = data.runningRunId;
       if (running !== undefined) void cancelRun(running).catch(() => undefined);

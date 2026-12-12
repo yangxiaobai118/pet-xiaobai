@@ -179,12 +179,21 @@ describe('POST /chat 的 attachment', () => {
     assert.equal(calls.length, 0);
   });
 
-  test('文本为空时先按文本报错，不因为带了图就放行', async () => {
+  test('只有图、没有字 → 合法（截图提问就长这样）', async () => {
     const { sink } = makeSink();
     const { deps, calls } = makeDeps(sink);
     const body = jsonBody(
       await handleChatRoutes(deps, postChat({ text: '   ', attachment: { mediaType: 'image/png', data: PNG_BASE64 } })),
     );
+    assert.equal(body.ok, true);
+    assert.equal(calls.length, 1, '应当照常走对话层');
+    assert.ok(calls[0]?.image !== undefined, '图要透传下去');
+  });
+
+  test('既没字也没图 → bad-request', async () => {
+    const { sink } = makeSink();
+    const { deps, calls } = makeDeps(sink);
+    const body = jsonBody(await handleChatRoutes(deps, postChat({ text: '   ' })));
     assert.equal(body.reason, 'bad-request');
     assert.equal(calls.length, 0);
   });

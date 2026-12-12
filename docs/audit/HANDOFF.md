@@ -304,6 +304,17 @@
     「粘贴来源」标记。用例 +2：`view-node.test.ts` 的「只在 items 里带图 → 仍收下并拦默认行为」
     与「纯文本 → 不拦截、打标记」。
 
+34. **真机反馈：独立模式发不了图（「当前模式不支持图片（缺少附件服务）」）**。查下来是三件事叠在一起：
+    - **没有附件服务**：`POST /chat` 的图片通道要宿主提供 `attachments`，独立模式没有 DSH → 永远
+      回「缺少附件服务」。补了本地实现 `src/host/plugin/attachments-local.ts`（内容寻址、按 sha256
+      命名、无扩展名、8MB 上限），由 `setup.ts` 的 `optionalService` 在宿主缺失时兜底——附图与
+      `GET /attachment` 取图因此都能用；
+    - **只发图不写字被判空**：`POST /chat` 原来 `!text` 就 `bad-request`。改成「既没字也没图才算空」，
+      面板侧同步放宽（有附件就能发）；
+    - **预览缩略图是破图**：预览是 `canvas.toDataURL()`（`data:` URL），而设置页 CSP 只放
+      `img-src 'self' blob:` → 补上 `data:`（图片不执行脚本，放行不影响 CSP 的初衷）。
+    用例：`chat-image.test.ts` 把「文本为空先报错」改成「只有图 = 合法」+「啥都没有 = bad-request」。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -373,7 +384,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3609 条单测
+pnpm test                           # 3610 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

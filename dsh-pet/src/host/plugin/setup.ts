@@ -24,6 +24,7 @@ import { LlmLatencyStore } from '../llm-latency.ts';
 import { createApprovalGate } from '../agent/approval-gate.ts';
 import { RunStore } from '../agent/run-store.ts';
 import { createPetToolRuntime, type PetToolRuntime } from '../agent/tool-calls.ts';
+import { createLocalAttachmentStore } from './attachments-local.ts';
 import { createFileAuditSink } from '../agent/audit.ts';
 import { MenuRegistry } from '../menu.ts';
 import { PageVisibilityStore } from '../page-visibility.ts';
@@ -162,10 +163,17 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
    * ——独立模式独有的 standaloneAi / shutdownApp 都没进 inject，裸读会让碎碎念 tick 每拍抛错、
    * /quit 回 500 而不是 {canQuit:false}。测试里的 fake ctx 没有 get，回落成属性读取即可。
    */
+  // 本地附件存储：只在宿主没提供 attachments 服务时才用（独立模式走这条）。
+  // 住在用户数据根下，内容寻址、按 sha256 命名，与宿主服务的形状一致。
+  const localAttachments = createLocalAttachmentStore(join(userRoot, 'attachments'));
   const optionalService = (name: string): unknown => {
     const get = (ctx as { get?: (n: string, required?: boolean) => unknown }).get;
-    if (typeof get === 'function') return get.call(ctx, name, false);
-    return (ctx as unknown as Record<string, unknown>)[name];
+    const hosted =
+      typeof get === 'function' ? get.call(ctx, name, false) : (ctx as unknown as Record<string, unknown>)[name];
+    if (hosted !== undefined) return hosted;
+    // 宿主没有附件服务（独立模式）→ 用本地实现，附图与取图都能用
+    if (name === 'attachments') return localAttachments;
+    return undefined;
   };
 
   /** 独立模式的碎碎念授权策略（可选能力）：DSH 宿主里是 undefined → 回落到只看 pet.whisperEnabled。 */
