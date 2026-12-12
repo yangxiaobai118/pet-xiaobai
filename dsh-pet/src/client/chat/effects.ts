@@ -72,6 +72,16 @@ export function createChatEffects(rt: ChatPanelRuntime): (input: ChatEffectsInpu
       // eslint-disable-next-line react-hooks/exhaustive-deps -- 依赖见上一行
     }, [data.messages]);
 
+    // 刚发出的一句、以及流式到达的正文，都要贴着底走：它们不在 messages 里，
+    // 只按 messages 滚动的话，新气泡会落在输入框下面——用户看到的像是「发出去没显示」。
+    useEffect(() => {
+      const el = listRef.current;
+      if (el === null) return;
+      el.scrollTop = el.scrollHeight;
+      // 只在「有新内容进来」时滚：其余状态变化（按钮、错误行）不该把视线拽走
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- 见上一行
+    }, [data.pendingUser, data.streamText]);
+
     // 输入框随内容长高：先归零再加回 scrollHeight，否则删字时高度不会缩回去
     useEffect(() => {
       const el = draftRef.current;

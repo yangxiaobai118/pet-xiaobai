@@ -36,6 +36,7 @@ const INITIAL: PanelData = {
   busy: false,
   loading: true,
   error: '',
+  queued: [],
   runningRunId: undefined,
   pendingUser: undefined,
   streamText: '',
@@ -162,6 +163,7 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
         }),
       setDraft: (draft: string) => patch({ draft }),
       stop: sendActions.stop,
+      inject: sendActions.inject,
       markPaste: () => pasteRef.current.markPaste(),
       respondApproval: (id: string, verdict: 'approved' | 'denied') => {
         // 先把这张卡摘掉（点击即消失，不用等一次网络往返），失败再把它放回去并提示
@@ -190,7 +192,16 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
         const action = decideEnter(sendKey, ime, performance.now());
         if (action === 'ignore') return;
         event.preventDefault();
-        if (action === 'send') sendActions.send();
+        if (action !== 'send') return;
+        // 生成中：回车 = **排队**（不打断它说话），Ctrl/Cmd+Enter = 插话把排队的一次性发出去。
+        // 与 DSH 的交互一致：想安静地补充就排队，想立刻接过话头就按组合键。
+        const withModifier = event.ctrlKey === true || event.metaKey === true || event.nativeEvent?.ctrlKey === true;
+        if (data.busy) {
+          if (withModifier) sendActions.inject();
+          else sendActions.queue();
+          return;
+        }
+        sendActions.send();
       },
       onDraftCompositionStart: ime.start,
       onDraftCompositionEnd: () => ime.end(performance.now()),

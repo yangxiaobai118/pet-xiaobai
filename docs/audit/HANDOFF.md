@@ -276,6 +276,13 @@
       就**不碰状态**——否则一次插话会把用户刚发的那句吞掉、把 busy 关掉。
     用例：`view-node.test.ts` 的停止键两条（可点 / 文案 / 回调）+ 旧的「转圈」两条改成新行为。
 
+30. **真机反馈：回车发出后「没显示到最新」+ 生成中要能继续输入**。两处：
+    - **气泡被输入框挡住**：自动贴底原来只盯 `messages`，而「刚发出的一句」与流式正文都不在
+      messages 里 → 新气泡落在可视区下方。补一条效应：`pendingUser` / `streamText` 变化也贴底。
+    - **DSH 式排队 + 插话**：生成中回车 = **排队**（`queued`，显示成排队条，输入框腾空可继续写）；
+      **Ctrl/Cmd+Enter** = 插话，把输入框与队列里的消息一次性发出去（先掐掉当前这一轮）。
+      与「点停止键」分工：键=停下，回车=排队，组合键=接过话头。i18n 新增 `queueHint` × 8 语言。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -345,7 +352,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3600 条单测
+pnpm test                           # 3602 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

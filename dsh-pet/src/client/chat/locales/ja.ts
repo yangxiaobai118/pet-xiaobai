@@ -61,4 +61,5 @@ export const ja: Record<Key, string> = {
   approvalsExpired: 'タイムアウトのため未実行',
   toolRunning: '{tool} を実行中',
   composerStop: '停止',
+  queueHint: '{n} 件待ち · Ctrl/Cmd+Enter で即送信',
 };

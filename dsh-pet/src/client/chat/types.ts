@@ -20,6 +20,8 @@ export interface PanelData {
   readonly busy: boolean;
   readonly loading: boolean;
   readonly error: string;
+  /** 生成中排队等着的消息（按先后）：空闲后由 Ctrl/Cmd+Enter 插话发出去。 */
+  readonly queued: string[];
   /** 正在生成的 run 身份（`start` 事件给的）；undefined = 没有在生成。 */
   readonly runningRunId: string | undefined;
   /**
@@ -66,6 +68,9 @@ export type ConfirmKind = 'delete-selected' | 'clear-all' | 'clear-orphans';
 export interface DraftKeyEvent {
   readonly key: string;
   readonly shiftKey: boolean;
+  /** Ctrl / Cmd：生成中按下即「插话发送全部排队消息」。 */
+  readonly ctrlKey?: boolean;
+  readonly metaKey?: boolean;
   /** 输入法吞键时的老标志（React 合成事件也保留了它）。 */
   readonly keyCode?: number;
   /** 自动重复：长按时由系统补发。 */
@@ -73,7 +78,7 @@ export interface DraftKeyEvent {
   /** 原生事件直接带；React 合成事件只挂在 {@link DraftKeyEvent.nativeEvent} 上。 */
   readonly isComposing?: boolean;
   /** React 合成事件的原始事件。 */
-  readonly nativeEvent?: { readonly isComposing?: boolean };
+  readonly nativeEvent?: { readonly isComposing?: boolean; readonly ctrlKey?: boolean; readonly metaKey?: boolean };
   readonly preventDefault: () => void;
 }
 
@@ -128,6 +133,8 @@ export interface ChatPanelState extends PanelData {
   readonly markPaste: () => void;
   /** 停止当前这一轮生成（按钮在生成中变成「停止」）。 */
   readonly stop: () => void;
+  /** 把排队中的消息一次性插话发出去（Ctrl/Cmd+Enter）。 */
+  readonly inject: () => void;
   /** 回应一条待确认的工具调用（批准 / 拒绝）。 */
   readonly respondApproval: (id: string, verdict: 'approved' | 'denied') => void;
   /** 输入框按键：真回车且输入法没在组合时发送，其余原样交给输入框。 */

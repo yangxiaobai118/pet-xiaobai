@@ -61,4 +61,5 @@ export const de: Record<Key, string> = {
   approvalsExpired: 'Zeitüberschreitung, nicht ausgeführt',
   toolRunning: 'Führt {tool} aus',
   composerStop: 'Stoppen',
+  queueHint: '{n} in Warteschlange · Strg/Cmd+Enter zum Senden',
 };

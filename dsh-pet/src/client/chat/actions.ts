@@ -80,95 +80,105 @@ export function createHistoryActions(ports: ActionPorts): {
 export function createSendActions(ports: ActionPorts): {
   send: () => void;
   stop: () => void;
+  queue: () => void;
+  inject: () => void;
   pickFile: (file: File) => void;
 } {
+  /**
+   * 真正发出去（send 与 inject 共用的内核）。
+   *
+   * @param text - 已 trim 的正文。
+   * @param attachment - 随这句一起发的图（插话不带图）。
+   * @param interject - 是否插话：是的话先掐掉当前这一轮。
+   */
+  const startSend = (text: string, attachment: PanelData['attachment'], interject: boolean): void => {
+    const data = ports.read();
+    if (text === '' || data.petId === '') return;
+    if (interject) {
+      const running = data.runningRunId;
+      if (running !== undefined) void cancelRun(running).catch(() => undefined);
+    }
+    const myGen = (ports.generation.current += 1);
+    const origin = ports.takeOrigin();
+    // 点发送就先清空输入框、把这一句显示出去，再等模型——不让用户盯着一个没变化的输入框
+    // 猜「到底发出去没有」。失败时会把草稿放回去（见下面的 catch 分支）。
+    ports.patch({
+      busy: true,
+      error: '',
+      draft: '',
+      attachment: undefined,
+      pendingUser: text,
+      streamText: '',
+      streamTool: undefined,
+    });
+    void (async () => {
+      try {
+        // 带图仍走整段的 POST /chat：流式端点不支持附件（图片要先落盘再进上下文）
+        if (attachment !== undefined) {
+          const result = await sendMessage(
+            data.petId,
+            text,
+            { mediaType: attachment.mediaType, data: attachment.base64 },
+            origin,
+          );
+          if (ports.generation.current !== myGen) return;
+          if (!result.ok) {
+            ports.patch({ draft: text, pendingUser: undefined });
+            ports.fail(result.message);
+            return;
+          }
+          await ports.reload(data.petId);
+          return;
+        }
+        // 纯文本走事件流：边到边显示，工具调用实时可见
+        const url = ROUTE_PATH + '/chat/stream?pet=' + encodeURIComponent(data.petId) + '&surface=any';
+        let streamed = '';
+        const state = await streamChat(url, text, origin, {
+          onEvent: (event) => {
+            if (event.type === 'text-delta') {
+              streamed += event.delta;
+              ports.patch({ streamText: streamed });
+              return;
+            }
+            // run 身份一到就记下来：这一刻起「停止」按钮才有事可做
+            if (event.type === 'start') {
+              ports.patch({ runningRunId: event.runId });
+              return;
+            }
+            if (event.type === 'tool-call') ports.patch({ streamTool: event.tool });
+            else if (event.type === 'tool-result') ports.patch({ streamTool: undefined });
+          },
+        });
+        if (!state.ok) {
+          // 已经被后来的插话顶掉：这一轮的状态不归我管了，别把新一轮的草稿/气泡清掉
+          if (ports.generation.current !== myGen) return;
+          // 被用户停止 / 失败：把这句话放回输入框（重试就是再点一次）。
+          // 取消还要**安静**收场——用户自己按的停止，不该再弹一条红字报错。
+          ports.patch({ draft: text, pendingUser: undefined, streamText: '', runningRunId: undefined });
+          if (state.reason !== 'aborted') ports.fail(state.message ?? state.reason);
+          return;
+        }
+        if (ports.generation.current !== myGen) return;
+        ports.patch({
+          streamText: '',
+          streamTool: undefined,
+          pendingUser: undefined,
+          runningRunId: undefined,
+        });
+        await ports.reload(data.petId);
+      } catch (error) {
+        ports.fail(error);
+      } finally {
+        // 只有「最后一次发送」才关 busy：插话时旧的那次收尾不该把新的一轮放成空闲
+        if (ports.generation.current === myGen) ports.patch({ busy: false, runningRunId: undefined });
+      }
+    })();
+  };
+
   return {
     send: (): void => {
       const data = ports.read();
-      const text = data.draft.trim();
-      if (text === '' || data.petId === '') return;
-      // 生成中再发 = **插话**：先掐掉当前这一轮，再立刻把新的一句发出去。
-      // 不排队等它说完——用户敲下回车就是想接过话头，让他等等于忽略这次输入。
-      if (data.busy) {
-        const running = data.runningRunId;
-        if (running !== undefined) void cancelRun(running).catch(() => undefined);
-      }
-      const myGen = (ports.generation.current += 1);
-      const origin = ports.takeOrigin();
-      // 点发送就先清空输入框、把这一句显示出去，再等模型——不让用户盯着一个没变化的输入框
-      // 猜「到底发出去没有」。失败时会把草稿放回去（见下面的 catch 分支）。
-      const attachment = data.attachment;
-      ports.patch({
-        busy: true,
-        error: '',
-        draft: '',
-        attachment: undefined,
-        pendingUser: text,
-        streamText: '',
-        streamTool: undefined,
-      });
-      void (async () => {
-        try {
-          // 带图仍走整段的 POST /chat：流式端点不支持附件（图片要先落盘再进上下文）
-          if (attachment !== undefined) {
-            const result = await sendMessage(
-              data.petId,
-              text,
-              { mediaType: attachment.mediaType, data: attachment.base64 },
-              origin,
-            );
-            if (ports.generation.current !== myGen) return;
-            if (!result.ok) {
-              ports.patch({ draft: text, pendingUser: undefined });
-              ports.fail(result.message);
-              return;
-            }
-            await ports.reload(data.petId);
-            return;
-          }
-          // 纯文本走事件流：边到边显示，工具调用实时可见
-          const url = ROUTE_PATH + '/chat/stream?pet=' + encodeURIComponent(data.petId) + '&surface=any';
-          let streamed = '';
-          const state = await streamChat(url, text, origin, {
-            onEvent: (event) => {
-              if (event.type === 'text-delta') {
-                streamed += event.delta;
-                ports.patch({ streamText: streamed });
-                return;
-              }
-              // run 身份一到就记下来：这一刻起「停止」按钮才有事可做
-              if (event.type === 'start') {
-                ports.patch({ runningRunId: event.runId });
-                return;
-              }
-              if (event.type === 'tool-call') ports.patch({ streamTool: event.tool });
-              else if (event.type === 'tool-result') ports.patch({ streamTool: undefined });
-            },
-          });
-          if (!state.ok) {
-            // 已经被后来的插话顶掉：这一轮的状态不归我管了，别把新一轮的草稿/气泡清掉
-            if (ports.generation.current !== myGen) return;
-            // 被用户停止 / 失败：把这句话放回输入框（重试就是再点一次）。
-            // 取消还要**安静**收场——用户自己按的停止，不该再弹一条红字报错。
-            ports.patch({ draft: text, pendingUser: undefined, streamText: '', runningRunId: undefined });
-            if (state.reason !== 'aborted') ports.fail(state.message ?? state.reason);
-            return;
-          }
-          if (ports.generation.current !== myGen) return;
-          ports.patch({
-            streamText: '',
-            streamTool: undefined,
-            pendingUser: undefined,
-            runningRunId: undefined,
-          });
-          await ports.reload(data.petId);
-        } catch (error) {
-          ports.fail(error);
-        } finally {
-          // 只有「最后一次发送」才关 busy：插话时旧的那次收尾不该把新的一轮放成空闲
-          if (ports.generation.current === myGen) ports.patch({ busy: false, runningRunId: undefined });
-        }
-      })();
+      startSend(data.draft.trim(), data.attachment, data.busy);
     },
     stop: (): void => {
       const runId = ports.read().runningRunId;
@@ -178,6 +188,23 @@ export function createSendActions(ports: ActionPorts): {
       void cancelRun(runId).catch(() => {
         // 取消失败不打扰用户：流仍会在宿主超时后自己结束
       });
+    },
+    queue: (): void => {
+      const data = ports.read();
+      const text = data.draft.trim();
+      if (text === '') return;
+      // 生成中回车 = 排队：正文搬进队列，输入框腾空，用户可以继续补充下一条
+      ports.patch({ queued: [...data.queued, text], draft: '' });
+    },
+    inject: (): void => {
+      const data = ports.read();
+      const queued = [...data.queued];
+      const draft = data.draft.trim();
+      // 输入框里还有字就一起带上（DSH 的 Cmd/Ctrl+Enter 也是「发送全部排队消息」）
+      const text = [...(draft === '' ? [] : [draft]), ...queued].join('\n');
+      if (text === '') return;
+      ports.patch({ queued: [] });
+      startSend(text, undefined, true);
     },
     pickFile: (file: File): void => {
       void (async () => {

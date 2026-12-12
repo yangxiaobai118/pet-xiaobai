@@ -61,4 +61,5 @@ export const en: Record<Key, string> = {
   approvalsExpired: 'Timed out, not executed',
   toolRunning: 'Running {tool}',
   composerStop: 'Stop',
+  queueHint: '{n} queued · Ctrl/Cmd+Enter to send now',
 };

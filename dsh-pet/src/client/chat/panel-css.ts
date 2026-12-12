@@ -458,6 +458,29 @@ export const PANEL_CSS = `
   border-color: var(--dsw-alias-state-business-primary);
 }
 
+/* 生成中的排队条：一条一句，底下那行说明怎么插话（Ctrl/Cmd+Enter） */
+.pet-chat-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: ${px(SIZE.gap)};
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-l2);
+}
+
+.pet-chat-queue-item {
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-chat-queue-hint {
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-tertiary);
+}
+
 /* 生成中的「停止」键：位置上与发送键重合，但**始终可点**——它就是这一轮的刹车 */
 .pet-chat-send.is-stop {
   background: var(--dsw-alias-label-primary);

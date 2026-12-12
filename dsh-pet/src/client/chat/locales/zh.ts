@@ -59,6 +59,7 @@ export const zh = {
   approvalsExpired: '已超时，未执行',
   toolRunning: '正在使用 {tool}',
   composerStop: '停止',
+  queueHint: '{n} 条排队中 · Ctrl/Cmd+Enter 插话发送',
 };
 
 export type Key = keyof typeof zh;

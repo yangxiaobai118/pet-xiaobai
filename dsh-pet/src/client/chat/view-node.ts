@@ -301,6 +301,32 @@ export function approvalsNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t']
   });
 }
 
+/**
+ * 生成中的排队条（M4：DSH 式「插话」的前半截）。
+ *
+ * 生成中回车不打断模型，而是把这一句放进队列（`queued`）；想立刻插话就按 Ctrl/Cmd+Enter，
+ * 把队列里的全部一起发出去。这里只负责把「排队中」显示出来。
+ *
+ * @param h - 建节点函数。
+ * @param t - 取文案函数。
+ * @param state - 面板状态（读 `queued`）。
+ * @returns 排队条节点；没有排队消息时为 null。
+ */
+export function queueNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'], state: ChatPanelState): unknown {
+  if (state.queued.length === 0) return null;
+  return h('div', {
+    className: 'pet-chat-queue',
+    role: 'group',
+    'aria-label': t('queueHint', { n: state.queued.length }),
+    children: [
+      ...state.queued.map((text, index) =>
+        h('div', { key: 'q' + String(index), className: 'pet-chat-queue-item', children: text }),
+      ),
+      h('div', { className: 'pet-chat-queue-hint', children: t('queueHint', { n: state.queued.length }) }),
+    ],
+  });
+}
+
 export function composerNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'], state: ChatPanelState): unknown {
   return h('div', {
     className: 'pet-chat-composer' + (state.busy ? ' is-busy' : ''),

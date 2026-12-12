@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 
 import type { ChatPanelRuntime } from './runtime.ts';
 import type { ChatPanelState } from './types.ts';
-import { approvalsNode, composerNode, toolsNode } from './view-node.ts';
+import { approvalsNode, composerNode, queueNode, toolsNode } from './view-node.ts';
 import { zh } from './locales/zh.ts';
 
 /** 假节点：`h` 只记录标签与属性。 */
@@ -72,6 +72,7 @@ function stateOf(overrides: Partial<ChatPanelState> = {}): ChatPanelState {
     loading: false,
     error: '',
     runningRunId: undefined,
+    queued: [],
     pendingUser: undefined,
     streamText: '',
     streamTool: undefined,
@@ -299,5 +300,23 @@ describe('发送按钮：生成中变成「停止」（参考 DSH 的交互）',
     assert.equal(btn?.props['aria-label'], '发送');
     (btn?.props.onClick as () => void)();
     assert.equal(sent, 1);
+  });
+});
+
+describe('排队条（生成中回车排队 + Ctrl/Cmd+Enter 插话）', () => {
+  test('没有排队 → 不渲染', () => {
+    assert.equal(queueNode(h, t, stateOf()), null);
+  });
+
+  test('排队中 → 每条一句 + 一行说明（含条数）', () => {
+    const node = queueNode(h, t, stateOf({ queued: ['第一句', '第二句'] }));
+    const items: string[] = [];
+    walk(node, (one) => {
+      if (one.props.className === 'pet-chat-queue-item') items.push(String(one.props.children));
+    });
+    assert.deepEqual(items, ['第一句', '第二句']);
+    const hint = byClass(node, 'pet-chat-queue-hint');
+    assert.match(String(hint?.props.children), /2 条排队中/);
+    assert.match(String(hint?.props.children), /Ctrl\/Cmd\+Enter/);
   });
 });

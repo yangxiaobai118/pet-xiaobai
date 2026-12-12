@@ -61,4 +61,5 @@ export const es: Record<Key, string> = {
   approvalsExpired: 'Se agotó el tiempo, no se ejecutó',
   toolRunning: 'Ejecutando {tool}',
   composerStop: 'Detener',
+  queueHint: '{n} en cola · Ctrl/Cmd+Enter para enviar ya',
 };

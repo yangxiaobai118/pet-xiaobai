@@ -61,4 +61,5 @@ export const ru: Record<Key, string> = {
   approvalsExpired: 'Время истекло, не выполнено',
   toolRunning: 'Выполняется {tool}',
   composerStop: 'Остановить',
+  queueHint: '{n} в очереди · Ctrl/Cmd+Enter — отправить',
 };

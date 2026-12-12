@@ -7,7 +7,15 @@
 import { HISTORY_ROUNDS, memoryBoundaryIndex, MEMORY_LINE_ATTR } from './api.ts';
 import type { ChatPanelRuntime } from './runtime.ts';
 import type { ChatPanelState } from './types.ts';
-import { approvalsNode, composerNode, confirmNode, orphansNode, personaNode, toolsNode } from './view-node.ts';
+import {
+  approvalsNode,
+  composerNode,
+  confirmNode,
+  orphansNode,
+  personaNode,
+  queueNode,
+  toolsNode,
+} from './view-node.ts';
 import { roundNode } from './view-message.ts';
 
 /** 宠物标签条：点击切换对话。 */
@@ -187,6 +195,7 @@ export function buildPanel(rt: ChatPanelRuntime, state: ChatPanelState): unknown
       approvalsNode(h, rt.t, state),
       previewNode(rt, state),
       state.error === '' ? null : h('div', { className: 'pet-chat-error', role: 'alert', children: state.error }),
+      queueNode(h, rt.t, state),
       composerNode(h, rt.t, state),
     ],
   });
