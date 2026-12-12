@@ -4055,6 +4055,30 @@ components:
         ok:
           type: boolean
           const: false
+        code:
+          type: string
+          description: |
+            模型失败的**机器可读分类**（M2 门禁「模型失败有错误码」）。只在失败确实来自模型调用时出现；
+            参数错、未知宠物这类失败没有这个字段（不造假码）。
+
+            典型用法：`auth` 让用户去改密钥，`quota` 去充值，`rate-limit` 稍后重试，`network` 查网络，
+            `not-configured` 去设置页选模型。文案 `message` 仍保留上游原文，不因分类被改写。
+          enum:
+            [
+              not-configured,
+              auth,
+              quota,
+              rate-limit,
+              busy,
+              timeout,
+              aborted,
+              network,
+              upstream,
+              bad-request,
+              empty-response,
+              max-tokens,
+              unknown,
+            ]
         reason:
           type: string
           description: |

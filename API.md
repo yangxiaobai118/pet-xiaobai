@@ -196,6 +196,30 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 `POST /whisper`、`POST /chat` 回 `reason: 'provider-missing'`；`POST /balance` 按配置
 `main.balanceProvider` 查（空则跟随对话服务商），不可用时说明原因。
 
+### 模型失败的分类码
+
+模型调用失败时，失败实体除了 `reason`（粗分类：`provider-missing` / `generate-error`）还会带一个
+`code`——**机器可读的失败分类**，调用方据此给用户可操作的提示，不必解析文案：
+
+| `code` | 含义 | 用户该做什么 |
+| --- | --- | --- |
+| `not-configured` | 没有可用的模型或密钥 | 去设置页配模型 |
+| `auth` | 鉴权失败（401/403、密钥无效） | 换密钥 |
+| `quota` | 额度或余额不足 | 充值 / 换服务商 |
+| `rate-limit` | 触发上游限流（429） | 稍后重试 |
+| `busy` | 上一次生成还没结束 | 等它说完 |
+| `timeout` | 请求超时 | 重试或换更快的模型 |
+| `aborted` | 调用方主动取消 | — |
+| `network` | 网络不可达（DNS / 连接被拒） | 查网络或地址 |
+| `upstream` | 上游 5xx / 服务异常 | 稍后重试 |
+| `bad-request` | 请求被上游拒绝（模型不存在、上下文超长等） | 换模型 / 缩短上下文 |
+| `empty-response` | 有响应但没有正文 | 重试 |
+| `max-tokens` | 输出被上限截断 | 调大输出上限 |
+| `unknown` | 认不出来（不猜） | 看日志 |
+
+失败来自参数校验、未知宠物这类**非模型**原因时没有 `code`（不造假码）。`message` 始终是上游原文，
+不因分类被改写。
+
 ## 相关
 
 - [`CORDIS.md`](CORDIS.md) —— 对外 Cordis 服务（客户端半侧，页面内 `ctx.get()`，不走网络）

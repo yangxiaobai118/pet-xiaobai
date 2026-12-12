@@ -74,4 +74,25 @@ describe('handleInteractionRoutes —— /whisper 的指定配图', () => {
     assert.equal(body.ok, false);
     assert.equal(body.reason, 'unknown-image', '调用方按 reason 分支，不能被归一化掉');
   });
+
+  test('模型失败带上分类码：调用方按 code 分支，不必解析文案', async () => {
+    const { call } = harness(async () => ({
+      ok: false,
+      reason: 'generate-error',
+      message: 'Standalone AI authentication failed. Check credentials and save settings again.',
+      code: 'auth',
+    }));
+    const result = await call('?pet=main');
+    const body = (result as { status: number; obj: { ok: boolean; reason?: string; code?: string } }).obj;
+    assert.equal(body.ok, false);
+    assert.equal(body.reason, 'generate-error');
+    assert.equal(body.code, 'auth', '失败实体必须带分类码');
+  });
+
+  test('没有分类码的失败（未知宠物 / 配图不在池内）不带 code 字段：别造假码', async () => {
+    const { call } = harness(async () => ({ ok: false, reason: 'unknown-image', message: '表情包不在池内：查无此图' }));
+    const result = await call('?pet=main');
+    const body = (result as { obj: { code?: string } }).obj;
+    assert.equal('code' in body, false);
+  });
 });

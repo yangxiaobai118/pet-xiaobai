@@ -105,7 +105,12 @@ describe('generateWhisper —— 配置模型优先、失败回落当前对话',
   test('两边都拿不到模型 → provider-missing，且一次都不调用 LLM', async () => {
     const { ctx, calls } = fakeCtx('throw', {});
     const r = await generateWhisper(ctx, { system: '人设' });
-    assert.deepEqual(r, { ok: false, reason: 'provider-missing', message: '当前对话未配置模型' });
+    assert.deepEqual(r, {
+      ok: false,
+      reason: 'provider-missing',
+      message: '当前对话未配置模型',
+      code: 'not-configured',
+    });
     assert.deepEqual(calls, []);
   });
 
@@ -156,8 +161,92 @@ describe('generateChat —— 同一套回落规则（chatModel）', () => {
       pool: [],
       preferred: undefined,
     });
-    assert.deepEqual(r, { ok: false, reason: 'provider-missing', message: '当前对话未配置模型' });
+    assert.deepEqual(r, {
+      ok: false,
+      reason: 'provider-missing',
+      message: '当前对话未配置模型',
+      code: 'not-configured',
+    });
     assert.deepEqual(calls, []);
+  });
+});
+
+describe('失败码 —— 模型失败有错误码（M2 门禁）', () => {
+  /** 造一个只会以给定方式失败的 ctx：错误在流里抛出，或折进 finish 块。 */
+  function failingCtx(plan: { throws?: unknown; finish?: unknown; empty?: boolean }) {
+    const ctx = {
+      agentDefaultModel: { currentSelection: () => ({ provider: 'current', model: 'm' }) },
+      llm: {
+        resolveModelInfo: async () => ({}),
+        stream: () =>
+          (async function* () {
+            if (plan.throws !== undefined) throw plan.throws;
+            if (plan.finish !== undefined) {
+              yield { type: 'finish', reason: plan.finish };
+              return;
+            }
+            if (plan.empty === true) return;
+            yield { type: 'text-delta', index: 0, text: '你好呀' };
+          })(),
+      },
+    };
+    return ctx;
+  }
+
+  const chat = (ctx: unknown) =>
+    generateChat({
+      ctx: ctx as Parameters<typeof generateChat>[0]['ctx'],
+      system: '人设',
+      history: [],
+      userText: '在吗',
+      pool: [],
+      preferred: undefined,
+    });
+
+  test('上游 401 → auth；429 → rate-limit；500 → upstream', async () => {
+    for (const [status, code] of [
+      [401, 'auth'],
+      [429, 'rate-limit'],
+      [500, 'upstream'],
+    ] as const) {
+      const r = await chat(failingCtx({ throws: Object.assign(new Error('nope'), { status }) }));
+      assert.equal(r.ok, false);
+      assert.equal(r.ok === false && r.code, code, `HTTP ${status} 应归 ${code}`);
+    }
+  });
+
+  test('网络错误与超时：fetch failed → network；AbortError+timeout 文案 → timeout', async () => {
+    const network = await chat(failingCtx({ throws: new Error('TypeError: fetch failed') }));
+    assert.equal(network.ok === false && network.code, 'network');
+
+    const timeout = await chat(
+      failingCtx({ throws: Object.assign(new Error('The operation timed out'), { name: 'TimeoutError' }) }),
+    );
+    assert.equal(timeout.ok === false && timeout.code, 'timeout');
+  });
+
+  test('空流/终止块：凭证耗尽 → quota；没有终止块的空流 → empty-response', async () => {
+    const quota = await chat(
+      failingCtx({ finish: { kind: 'error', failure: { code: 'QUOTA_EXCEEDED', message: '额度用完了' } } }),
+    );
+    assert.equal(quota.ok === false && quota.code, 'quota');
+    assert.equal(quota.ok === false && quota.message, '额度用完了', 'message 仍是上游原文，不被分类改写');
+
+    const empty = await chat(failingCtx({ empty: true }));
+    assert.equal(empty.ok === false && empty.code, 'empty-response');
+  });
+
+  test('认不出的错误 → unknown（不猜），且碎碎念与对话用同一套码', async () => {
+    const odd = await chat(failingCtx({ throws: new Error('something odd') }));
+    assert.equal(odd.ok === false && odd.code, 'unknown');
+
+    const whisper = await generateWhisper(
+      failingCtx({ throws: Object.assign(new Error('x'), { status: 401 }) }) as never,
+      {
+        system: '人设',
+      },
+    );
+    assert.equal(whisper.ok === false && whisper.code, 'auth');
   });
 });
 

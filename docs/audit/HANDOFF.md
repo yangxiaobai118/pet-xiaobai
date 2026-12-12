@@ -8,7 +8,7 @@
 | 工作分支 | `independent-main`（上游 `main` 保存在 remote `upstream`） |
 | 上游基线 | `PC2005-cloud/dsh-pet` @ `7446334`，tag `baseline-v0.4.13` |
 | 包目录 | `dsh-pet/`（**目录名仍是 dsh-pet，是有意保留**，见「不要做的事」） |
-| 当前进度 | M1 收口完成；M2 已开工：T1 / T2 / T3（Azure 设置页、路由前缀迁移）/ R-21 / **密钥加密（safeStorage）** / **8 语言字典门禁** 均已闭环；交接单任务清空，下一步按 M2 剩余门禁排（流式首字、错误码） |
+| 当前进度 | M1 收口完成；M2 已开工：T1 / T2 / T3（Azure 设置页、路由前缀迁移）/ R-21 / 密钥加密（safeStorage）/ 8 语言字典门禁 / **模型失败错误码** 均已闭环；M2 只剩「流式首字 < 1.5s」需要真实服务商才能量（可先做埋点） |
 
 ## 一、这个仓库现在是什么
 
@@ -29,6 +29,12 @@
     `src/**/locales/index.ts`，逐模块检查「8 个语种齐且顺序固定 / 键集与 zh 一致 / 占位符与中文一一对应 /
     文案非空白 / 拉丁与西里尔语言不残留中文」。检查器自己有 9 条自测（`scripts/tests/check-i18n.test.mjs`），
     已作为第 9 项门禁接入 `gate.sh` 与 `prepack`。
+
+12. **M2 模型失败错误码**：新增 `src/host/llm-failure.ts`（13 个稳定码 + 分类器），
+    `generateChat` / `generateWhisper` 的结果与 `/chat` `/whisper` 的失败实体都带上 `code`；
+    `openapi.yaml` 的 `FailureResponse` 增加可选 `code` 枚举，API.md 给出「码 → 用户该做什么」对照表。
+    分类优先级：调用侧提示（超时/取消）> HTTP 状态码 > 上游字符串码 > 文案特征 > `cause` 链 > `unknown`（不猜）。
+    实测：不可达端点 → `code:"network"`；没配模型 → `code:"not-configured"`（`POST /whisper` 的真实响应）。
 
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 

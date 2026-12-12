@@ -13,6 +13,7 @@
 import { standaloneLlmMessages } from '../core/host-api/llm-messages.ts';
 import type { HostLlmMessages } from '../core/host-api/types.ts';
 import { PET_CALL_IDENTITY, PET_WHISPER_PURPOSE, noTextReason } from './llm-call.ts';
+import { classifyFinish, classifyModelFailure, type ModelFailureCode } from './llm-failure.ts';
 import { supportsReasoningOff } from './llm-reasoning.ts';
 import { defaultLog } from './log-file.ts';
 import { modelCandidates, modelLabel, type ModelRef } from './model-selection.ts';
@@ -20,7 +21,13 @@ import { modelCandidates, modelLabel, type ModelRef } from './model-selection.ts
 /** 生成失败原因（与 shared/whisper.ts 的 WhisperState 失败分支同构）。 */
 export type WhisperGenerateResult =
   | { ok: true; text: string; image?: string }
-  | { ok: false; reason: 'provider-missing' | 'generate-error'; message?: string };
+  | {
+      ok: false;
+      reason: 'provider-missing' | 'generate-error';
+      message?: string;
+      /** 失败分类（与对话同一套码表，见 ./llm-failure）。 */
+      code?: ModelFailureCode;
+    };
 
 /** 单次生成超时（ms）：碎碎念不需要长输出，30s 足够。 */
 const TIMEOUT_MS = 30_000;
@@ -88,17 +95,22 @@ export async function generateWhisper(
   // 候选链：配置的模型优先 → 当前对话的模型兜底（whisperModel 留空时链上只有后者）
   const candidates = modelCandidates(ctx, request.preferred);
   if (candidates.length === 0) {
-    return { ok: false, reason: 'provider-missing', message: '当前对话未配置模型' };
+    return { ok: false, reason: 'provider-missing', message: '当前对话未配置模型', code: 'not-configured' };
   }
   // ctx.llm 是核心服务但保持防御：缺失时显式失败（静默跳过由上层决定）
   const llm = (ctx as { llm?: { stream(o: unknown): AsyncIterable<unknown> } }).llm;
   if (!llm || typeof llm.stream !== 'function') {
-    return { ok: false, reason: 'generate-error', message: 'LLM 服务不可用' };
+    return { ok: false, reason: 'generate-error', message: 'LLM 服务不可用', code: 'not-configured' };
   }
   // 依次尝试：配置的模型失败（凭据被删 / 模型下架 / 该服务商没配 key）时回落到当前对话的模型
   // 重试一次——那才是用户当前真正在用的模型，报错更有意义。
   // 兜底文案与失败分支同源，避免两处字面量漂移
-  let last: WhisperGenerateResult = { ok: false, reason: 'generate-error', message: noTextReason(undefined) };
+  let last: WhisperGenerateResult = {
+    ok: false,
+    reason: 'generate-error',
+    message: noTextReason(undefined),
+    code: 'unknown',
+  };
   for (const [i, sel] of candidates.entries()) {
     const result = await generateWith(ctx, llm, sel, request, llmMessages);
     if (result.ok) return result;
@@ -107,7 +119,7 @@ export async function generateWhisper(
     if (i + 1 < candidates.length) {
       defaultLog(
         'warn',
-        `dsh-pet: 碎碎念用 ${modelLabel(sel)} 生成失败（${result.message ?? result.reason}），回落到 ${modelLabel(candidates[i + 1])}`,
+        `dsh-pet: 碎碎念用 ${modelLabel(sel)} 生成失败（${result.code ?? result.reason}：${result.message ?? result.reason}），回落到 ${modelLabel(candidates[i + 1])}`,
       );
     }
   }
@@ -157,10 +169,12 @@ async function generateWith(
       assembler.push(chunk);
     }
   } catch (e) {
+    const code = classifyModelFailure(e, { timedOut: deadline.aborted });
     return {
       ok: false,
       reason: 'generate-error',
       message: e instanceof Error ? e.message : String(e),
+      code,
     };
   }
   const text = assembler
@@ -169,6 +183,9 @@ async function generateWith(
     .map((b) => ('text' in b ? (b as { text: string }).text : ''))
     .join('')
     .trim();
-  if (!text) return { ok: false, reason: 'generate-error', message: noTextReason(assembler.finish) };
+  if (!text) {
+    const code = classifyFinish(assembler.finish);
+    return { ok: false, reason: 'generate-error', message: noTextReason(assembler.finish), code };
+  }
   return request.meme ? { ok: true, text, image: request.meme.name } : { ok: true, text };
 }

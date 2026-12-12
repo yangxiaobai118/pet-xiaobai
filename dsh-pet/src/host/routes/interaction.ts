@@ -94,7 +94,8 @@ export async function handleInteractionRoutes(deps: PetRouteDeps, input: RouteIn
       if (r.ok) return okResult({ ok: true, text: r.text, ...(r.image ? { image: r.image } : {}) });
       // 真实 reason 原样透出（独立模式是 `provider-missing`，见 ./whisper 的联合体）——
       // 不再把一切失败糊成 generate-error，调用方据此能分清「没配模型」与「生成炸了」。
-      return failResult(r.reason, r.message ?? '生成失败');
+      // 失败实体带上分类码：调用方（设置页 / 桌宠气泡 / 第三方）据此分支，不必解析文案。
+      return failResult(r.reason, r.message ?? '生成失败', r.code === undefined ? undefined : { code: r.code });
     } catch (e) {
       return failResult('generate-error', e instanceof Error ? e.message : String(e));
     }

@@ -16,6 +16,7 @@ import type { RouteResult } from '../http.ts';
 import type { PetImageRef } from '../image-attachment.ts';
 import type { LockStore } from '../lock.ts';
 import type { FileLogger } from '../log-file.ts';
+import type { ModelFailureCode } from '../llm-failure.ts';
 import type { MenuRegistry } from '../menu.ts';
 import type { NoteStore } from '../note/store.ts';
 import type { PageVisibilityStore } from '../page-visibility.ts';
@@ -50,6 +51,8 @@ export type GeneratedReply =
       ok: false;
       reason: 'provider-missing' | 'generate-error' | 'unknown-pet' | 'unknown-image';
       message?: string;
+      /** 模型失败分类（见 ../llm-failure）；非模型失败（未知宠物 / 配图不在池内）没有这个字段。 */
+      code?: ModelFailureCode;
     };
 
 /** 宠物定位结果：命中给出所在层与条目，未命中给出可直接返回的应答。 */

@@ -25,6 +25,7 @@ import { generateWhisper } from '../whisper.ts';
 import { createMemoryOrphans } from './memory-orphans.ts';
 import { configuredModel } from '../model-selection.ts';
 import { SLEEP_TALK_INSTRUCTION } from '../whisper.ts';
+import type { ModelFailureCode } from '../llm-failure.ts';
 import { pickVoiceSurface, type VoiceTarget } from '../surface.ts';
 import type { HostSetup } from './setup.ts';
 import type { HostContext } from './context.ts';
@@ -262,7 +263,13 @@ export function createChatMemory(deps: ChatMemoryInput) {
     kind: 'whisper' | 'manual' = 'manual',
   ): Promise<
     | { ok: true; text: string; image?: string }
-    | { ok: false; reason: 'provider-missing' | 'generate-error' | 'unknown-pet' | 'unknown-image'; message?: string }
+    | {
+        ok: false;
+        reason: 'provider-missing' | 'generate-error' | 'unknown-pet' | 'unknown-image';
+        message?: string;
+        /** 模型失败分类（见 ../llm-failure）；未知宠物 / 配图不在池内没有这个字段。 */
+        code?: ModelFailureCode;
+      }
   > => {
     const cfg = readAllConfig(configPaths);
     const found = findPetInstance(cfg, petId);
@@ -451,6 +458,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
       ok: false,
       reason: 'generate-error',
       message: `生成超时（${CHAT_TIMEOUT_MS}ms）`,
+      code: 'timeout',
     };
     const deadline = new Promise<ChatGenerateResult>((resolve) => {
       signal.addEventListener('abort', () => resolve(expired), { once: true });
@@ -459,7 +467,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
       const result = await Promise.race([Promise.resolve(generate.call(provider, input, signal)), deadline]);
       if (isChatGenerateResult(result)) return result;
       log.warn('[pet-xiaobai] 生成实现返回非法结果 id=' + provider.id);
-      return { ok: false, reason: 'generate-error', message: '生成实现返回了非法结果' };
+      return { ok: false, reason: 'generate-error', message: '生成实现返回了非法结果', code: 'unknown' };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       log.warn('[pet-xiaobai] 生成实现失败 id=' + provider.id + '：' + message);
@@ -474,7 +482,12 @@ export function createChatMemory(deps: ChatMemoryInput) {
     image?: PetImageRef,
   ): Promise<
     | { ok: true; text: string; image?: string }
-    | { ok: false; reason: 'provider-missing' | 'generate-error' | 'unknown-pet'; message?: string }
+    | {
+        ok: false;
+        reason: 'provider-missing' | 'generate-error' | 'unknown-pet';
+        message?: string;
+        code?: ModelFailureCode;
+      }
   > => {
     // 环境（城市 + 天气）在锁外查：它是网络往返。
     const env = await currentEnvironment();

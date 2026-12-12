@@ -15,6 +15,7 @@ import type { HostLlmMessages } from '../core/host-api/types.ts';
 import { actionInstruction, extractChatAction } from './chat-action.ts';
 import type { PetImageRef } from './image-attachment.ts';
 import { PET_CALL_IDENTITY, PET_CHAT_PURPOSE, noTextReason } from './llm-call.ts';
+import { classifyFinish, classifyModelFailure, type ModelFailureCode } from './llm-failure.ts';
 import { supportsReasoningOff } from './llm-reasoning.ts';
 import { defaultLog } from './log-file.ts';
 import { extractChatImage, memeCatalog, type MemeEntry } from './memes.ts';
@@ -24,7 +25,13 @@ import { historyStampOf } from './time-context.ts';
 /** 生成失败原因（与 shared/whisper.ts 的 WhisperState 失败分支同构）。 */
 export type ChatGenerateResult =
   | { ok: true; text: string; image?: string; action?: string }
-  | { ok: false; reason: 'provider-missing' | 'generate-error'; message?: string };
+  | {
+      ok: false;
+      reason: 'provider-missing' | 'generate-error';
+      message?: string;
+      /** 失败分类（M2 门禁「模型失败有错误码」）：调用方据此分支，不再把一切糊成一句话。 */
+      code?: ModelFailureCode;
+    };
 
 /** 记忆中的一条消息：GET /chat 返回的窗口条目就是它。 */
 export interface ChatMemoryMessage {
@@ -139,16 +146,21 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
   // 候选链：配置的模型优先 → 当前对话的模型兜底（chatModel 留空时链上只有后者）
   const candidates = modelCandidates(ctx, preferred);
   if (candidates.length === 0) {
-    return { ok: false, reason: 'provider-missing', message: '当前对话未配置模型' };
+    return { ok: false, reason: 'provider-missing', message: '当前对话未配置模型', code: 'not-configured' };
   }
   const llm = (ctx as { llm?: { stream(o: unknown): AsyncIterable<unknown> } }).llm;
   if (!llm || typeof llm.stream !== 'function') {
-    return { ok: false, reason: 'generate-error', message: 'LLM 服务不可用' };
+    return { ok: false, reason: 'generate-error', message: 'LLM 服务不可用', code: 'not-configured' };
   }
   // 依次尝试：配置的模型失败（凭据被删 / 模型下架 / 该服务商没配 key）时回落到当前对话的模型
   // 重试一次——那才是用户当前真正在用的模型，报错更有意义。
   // 兜底文案与失败分支同源，避免两处字面量漂移
-  let last: ChatGenerateResult = { ok: false, reason: 'generate-error', message: noTextReason(undefined) };
+  let last: ChatGenerateResult = {
+    ok: false,
+    reason: 'generate-error',
+    message: noTextReason(undefined),
+    code: 'unknown',
+  };
   for (const [i, sel] of candidates.entries()) {
     const result = await generateWith(ctx, { llm, sel, system, history, userText, pool, actions, image, llmMessages });
     if (result.ok) return result;
@@ -157,7 +169,7 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
     if (i + 1 < candidates.length) {
       defaultLog(
         'warn',
-        `dsh-pet: 对话用 ${modelLabel(sel)} 生成失败（${result.message ?? result.reason}），回落到 ${modelLabel(candidates[i + 1])}`,
+        `dsh-pet: 对话用 ${modelLabel(sel)} 生成失败（${result.code ?? result.reason}：${result.message ?? result.reason}），回落到 ${modelLabel(candidates[i + 1])}`,
       );
     }
   }
@@ -242,10 +254,13 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
       assembler.push(chunk);
     }
   } catch (e) {
+    // 分类优先看错误本身，其次看「是不是我们的超时预算到点」——两者能区分开，用户才知道该重试还是改配置。
+    const code = classifyModelFailure(e, { timedOut: deadline.aborted });
     return {
       ok: false,
       reason: 'generate-error',
       message: e instanceof Error ? e.message : String(e),
+      code,
     };
   }
   const text = assembler
@@ -254,7 +269,10 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
     .map((b) => ('text' in b ? (b as { text: string }).text : ''))
     .join('')
     .trim();
-  if (!text) return { ok: false, reason: 'generate-error', message: noTextReason(assembler.finish) };
+  if (!text) {
+    const code = classifyFinish(assembler.finish);
+    return { ok: false, reason: 'generate-error', message: noTextReason(assembler.finish), code };
+  }
   if (!wantImage && !wantAction) return { ok: true, text };
   // 先剥动作再剥配图：两种标记互不依赖，顺序不影响结果；动作的无效名称也会被剥（见 extractChatAction）。
   const acted: { text: string; action?: string } = wantAction ? extractChatAction(text, actions) : { text };
