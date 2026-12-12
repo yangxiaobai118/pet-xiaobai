@@ -54,4 +54,9 @@ export const ru: Record<Key, string> = {
   stampYesterday: 'Вчера',
   stampMonthDay: '{day}.{month}',
   stampFullDate: '{day}.{month}.{year}',
+  approvalsTitle: 'Требуется подтверждение',
+  approvalsHint: '{tool} · {risk}',
+  approvalsApprove: 'Разрешить',
+  approvalsDeny: 'Отклонить',
+  approvalsExpired: 'Время истекло, не выполнено',
 };

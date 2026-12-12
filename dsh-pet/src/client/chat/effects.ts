@@ -5,6 +5,7 @@
  * @module pet-xiaobai/src/client/chat/effects
  */
 import { getStateSnapshot, subscribeStateSnapshot } from '../state-service.ts';
+import { fetchApprovals } from '../../shared/chat/approvals.ts';
 import { fetchChatConfig, fetchOrphans } from './api.ts';
 import { INPUT_MAX_HEIGHT } from './metrics.ts';
 import type { ChatPanelRuntime } from './runtime.ts';
@@ -79,6 +80,29 @@ export function createChatEffects(rt: ChatPanelRuntime): (input: ChatEffectsInpu
       el.style.height = Math.min(el.scrollHeight, INPUT_MAX_HEIGHT) + 'px';
       // eslint-disable-next-line react-hooks/exhaustive-deps -- 句柄是稳定引用
     }, [data.draft]);
+
+    // 待确认的工具调用（M4-3）：面板开着时每秒看一眼。工具在等审批时那一轮对话是挂起的，
+    // 用户看不到卡片就永远不会有人点——所以这里的「漏拉」等于卡死，宁可多问一次。
+    useEffect(() => {
+      let stopped = false;
+      const tick = (): void => {
+        void fetchApprovals()
+          .then((list) => {
+            if (!stopped) patch({ approvals: list });
+          })
+          .catch(() => {
+            // 拉不到就保持上一份：网络抖一下不该让卡片整批消失
+          });
+      };
+      tick();
+      const timer = setInterval(tick, 1000);
+      return () => {
+        stopped = true;
+        clearInterval(timer);
+      };
+      // 只在挂载 / 换宠物时重订阅；patch 每次渲染重建
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- 依赖见上一行
+    }, [data.petId]);
 
     // 桌宠在自己那边说完话也会写 pets.<id>.say：跟着这一拍刷新历史，
     // 否则面板开着时看不到新对话。只认 counter 变化，避免每拍都重读文件。

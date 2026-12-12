@@ -173,6 +173,28 @@
     **仍属 M4 未做**：聊天面板接流与审批卡片 UI、原生 `tool_calls`、MCP / 插件工具加载器、
     审计摘要不含正文的规则调整。DSH 宿主侧未在真机验证。
 
+20. **M4 第四片：审批卡片 UI（面板里能看见、能点）**：
+    - 线上契约与收窄：`src/shared/chat/approvals.ts` —— `fetchApprovals` / `respondApproval` /
+      `toPendingApproval`。收窄原则是**界面能少显示就少显示**：缺 `id` / `tool` 的条目直接丢弃
+      （渲染一张点不动的卡片没有意义），其余可选字段给安全默认值，不抛。
+    - 面板：`effects.ts` 每秒拉一次待确认队列（工具在等审批时那一轮是挂起的，
+      漏拉 = 卡死，所以宁可多问一次；拉失败保持上一份，网络抖一下不该让卡片整批消失）；
+      `state.ts` 的 `respondApproval` 先摘卡再打接口，失败把卡放回去并报错；
+      `view-node.ts` 的 `approvalsNode` 渲染工具名 + 风险标签 + 参数摘要 + 理由 + 批准/拒绝，
+      排在输入框之前（它在等用户点头，得比「继续聊」更显眼）；`panel-css.ts` 补样式。
+    - i18n：新增 5 个键 × 8 种语言（标题 / 工具·风险 / 批准 / 拒绝 / 超时提示），`check:i18n` 通过。
+
+    **端到端实测（用面板同一份实现打真实宿主）**：触发一次 `builtin:file.write`（`origin:"user-pasted"`）
+    → `fetchApprovals` 解出 **1 张卡**（`builtin:file.write` / `L2 需确认` / 参数摘要 / `expiresAt>0`）
+    → `respondApproval('approved')` 返回 `resolved: true` → 再拉一次 **0 张**；
+    同一条流随后收到 `tool-result`、`text-delta"已经写好了"`、`done`。
+
+    用例 12 条：`shared/chat/approvals.test.ts`(8) + `client/chat/view-node.test.ts` 卡片渲染(4)。
+
+    **没有验证到的**：卡片的**视觉呈现**（没有浏览器可用，只验证了节点形状、文案与回调接线）。
+    **仍属 M4 未做**：面板改成消费 `/chat/stream`（现在仍是整段 `POST /chat`）、原生 `tool_calls`、
+    MCP / 插件工具加载器、审计摘要不含正文的规则调整。DSH 宿主侧未在真机验证。
+
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 
 | 现象 | 原因与对策 |
@@ -242,7 +264,7 @@ cd dsh-pet
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）
-pnpm test                           # 3561 条单测
+pnpm test                           # 3573 条单测
 node scripts/check-secrets.mjs      # 提交前扫暂存内容；--all / --history 见脚本头
 pnpm run bundle && pnpm run dist    # 产物：dist-app/win-unpacked
 ```

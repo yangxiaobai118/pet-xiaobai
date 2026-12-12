@@ -6,6 +6,7 @@
  * @module pet-xiaobai/src/client/chat/state
  */
 import { speakText } from '../../shared/voice.ts';
+import { respondApproval as respondApprovalApi } from '../../shared/chat/approvals.ts';
 import { createCompositionWatch, decideEnter } from '../../shared/chat/enter.ts';
 import { createPasteTracker } from '../../shared/chat/paste.ts';
 import type { CompositionWatch } from '../../shared/chat/enter.ts';
@@ -35,6 +36,7 @@ const INITIAL: PanelData = {
   busy: false,
   loading: true,
   error: '',
+  approvals: [],
   selected: [],
   selecting: false,
   orphans: [],
@@ -148,6 +150,20 @@ export function createPetChatState(rt: ChatPanelRuntime): () => ChatPanelState {
         }),
       setDraft: (draft: string) => patch({ draft }),
       markPaste: () => pasteRef.current.markPaste(),
+      respondApproval: (id: string, verdict: 'approved' | 'denied') => {
+        // 先把这张卡摘掉（点击即消失，不用等一次网络往返），失败再把它放回去并提示
+        const card = data.approvals.find((one) => one.id === id);
+        if (card === undefined) return;
+        patch({ approvals: data.approvals.filter((one) => one.id !== id) });
+        void respondApprovalApi(id, verdict).then(
+          (resolved) => {
+            if (!resolved) patch({ error: 'approvals: 该请求已被处理或已超时' });
+          },
+          (error: unknown) => {
+            patch({ approvals: [...data.approvals], error: error instanceof Error ? error.message : String(error) });
+          },
+        );
+      },
       onDraftKeyDown: (event: DraftKeyEvent) => {
         // React 合成事件不带 isComposing，只挂在 nativeEvent 上；原生事件直接有
         const isComposing = event.isComposing === true || event.nativeEvent?.isComposing === true;

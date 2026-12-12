@@ -458,6 +458,66 @@ export const PANEL_CSS = `
   border-color: var(--dsw-alias-state-business-primary);
 }
 
+/* 待确认的工具调用（M4-3）：贴在输入框上方，批准 / 拒绝两个按钮并排。 */
+.pet-chat-approvals {
+  display: flex;
+  flex-direction: column;
+  gap: ${px(SIZE.gap)};
+}
+
+.pet-chat-approval {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: ${px(SIZE.gap)};
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-l1);
+}
+
+.pet-chat-approval-head {
+  font: var(--dsw-font-xxxs-11);
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.pet-chat-approval-hint,
+.pet-chat-approval-reason {
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.pet-chat-approval-args {
+  font: var(--dsw-font-xxxs-11);
+  color: var(--dsw-alias-label-secondary);
+  /* 参数摘要可能很长：一行截断，完整内容看宿主的审计与日志 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-chat-approval-actions {
+  display: flex;
+  gap: ${px(SIZE.gap)};
+  margin-top: 2px;
+}
+
+.pet-chat-approval-allow,
+.pet-chat-approval-deny {
+  font: var(--dsw-font-xxxs-11);
+  padding: 2px 8px;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-l2);
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.pet-chat-approval-allow:hover,
+.pet-chat-approval-deny:hover {
+  background: var(--dsw-alias-bg-l3);
+}
+
 .pet-chat-preview {
   display: flex;
   align-items: center;

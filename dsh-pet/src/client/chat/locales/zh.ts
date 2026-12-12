@@ -52,6 +52,11 @@ export const zh = {
   stampYesterday: '昨天',
   stampMonthDay: '{month}月{day}日',
   stampFullDate: '{year}年{month}月{day}日',
+  approvalsTitle: '需要你确认',
+  approvalsHint: '{tool} · {risk}',
+  approvalsApprove: '批准',
+  approvalsDeny: '拒绝',
+  approvalsExpired: '已超时，未执行',
 };
 
 export type Key = keyof typeof zh;

@@ -54,4 +54,9 @@ export const ja: Record<Key, string> = {
   stampYesterday: '昨日',
   stampMonthDay: '{month}月{day}日',
   stampFullDate: '{year}年{month}月{day}日',
+  approvalsTitle: '確認が必要です',
+  approvalsHint: '{tool} · {risk}',
+  approvalsApprove: '承認',
+  approvalsDeny: '拒否',
+  approvalsExpired: 'タイムアウトのため未実行',
 };

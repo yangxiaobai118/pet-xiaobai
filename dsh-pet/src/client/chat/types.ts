@@ -6,6 +6,7 @@
  */
 import type { EncodedImage } from '../../shared/chat/encode.ts';
 import type { Pet } from '../../shared/types.ts';
+import type { PendingApproval } from '../../shared/chat/approvals.ts';
 import type { ChatMessageView, ChatRound, OrphanHistory } from './api.ts';
 
 /** 面板的全部可渲染字段；一次性替换，避免多个 useState 各提交一半。 */
@@ -19,6 +20,8 @@ export interface PanelData {
   readonly busy: boolean;
   readonly loading: boolean;
   readonly error: string;
+  /** 待人工确认的工具调用（M4-3）：空 = 没有待办。 */
+  readonly approvals: PendingApproval[];
   /** 勾选的轮（`ts`），删除按这个集合走。 */
   readonly selected: number[];
   /** 多选模式：默认关闭，勾选框只在开启后出现。 */
@@ -110,6 +113,8 @@ export interface ChatPanelState extends PanelData {
   readonly setDraft: (text: string) => void;
   /** 记一次「正文是粘进来的」：下一次发送会上报 `user-pasted`（硬规则 1 的来源判据）。 */
   readonly markPaste: () => void;
+  /** 回应一条待确认的工具调用（批准 / 拒绝）。 */
+  readonly respondApproval: (id: string, verdict: 'approved' | 'denied') => void;
   /** 输入框按键：真回车且输入法没在组合时发送，其余原样交给输入框。 */
   readonly onDraftKeyDown: (event: DraftKeyEvent) => void;
   /** 输入法开始组合（对应 textarea 的 compositionstart）。 */

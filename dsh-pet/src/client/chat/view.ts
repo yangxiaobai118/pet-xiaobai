@@ -7,7 +7,7 @@
 import { HISTORY_ROUNDS, memoryBoundaryIndex, MEMORY_LINE_ATTR } from './api.ts';
 import type { ChatPanelRuntime } from './runtime.ts';
 import type { ChatPanelState } from './types.ts';
-import { composerNode, confirmNode, orphansNode, personaNode, toolsNode } from './view-node.ts';
+import { approvalsNode, composerNode, confirmNode, orphansNode, personaNode, toolsNode } from './view-node.ts';
 import { roundNode } from './view-message.ts';
 
 /** 宠物标签条：点击切换对话。 */
@@ -128,6 +128,8 @@ export function buildPanel(rt: ChatPanelRuntime, state: ChatPanelState): unknown
       personaNode(h, state),
       listNode(rt, state),
       confirmNode(rt, state),
+      // 待确认的工具调用排在输入框之前：它在等用户点头，得比「继续聊」更显眼
+      approvalsNode(h, rt.t, state),
       previewNode(rt, state),
       state.error === '' ? null : h('div', { className: 'pet-chat-error', role: 'alert', children: state.error }),
       composerNode(h, rt.t, state),

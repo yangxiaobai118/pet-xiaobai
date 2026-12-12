@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 
 import type { ChatPanelRuntime } from './runtime.ts';
 import type { ChatPanelState } from './types.ts';
-import { composerNode, toolsNode } from './view-node.ts';
+import { approvalsNode, composerNode, toolsNode } from './view-node.ts';
 import { zh } from './locales/zh.ts';
 
 /** 假节点：`h` 只记录标签与属性。 */
@@ -71,6 +71,7 @@ function stateOf(overrides: Partial<ChatPanelState> = {}): ChatPanelState {
     busy: false,
     loading: false,
     error: '',
+    approvals: [],
     selected: [],
     selecting: false,
     orphans: [],
@@ -177,5 +178,63 @@ describe('composerNode —— 回车发送要让开输入法', () => {
     (area?.props.onCompositionStart as () => void)();
     (area?.props.onCompositionEnd as () => void)();
     assert.deepEqual(calls, ['keydown', 'start', 'end']);
+  });
+});
+
+describe('approvalsNode —— 待确认的工具调用卡片（M4-3）', () => {
+  /** 一条待确认请求。 */
+  const one = {
+    id: 'a1',
+    riskLevel: 2,
+    riskLabel: 'L2 需确认',
+    tool: 'builtin:file.write',
+    argsSummary: '{"path":"note.txt"}',
+    reason: '该操作风险等级为 L2',
+    expiresAt: 1234,
+  };
+
+  test('没有待办 → 不渲染（不留空占位）', () => {
+    assert.equal(approvalsNode(h, t, stateOf()), null);
+  });
+
+  test('一张卡：标题、工具+风险、参数摘要、理由齐全', () => {
+    const node = approvalsNode(h, t, stateOf({ approvals: [one] }));
+    const card = byClass(node, 'pet-chat-approval');
+    assert.ok(card !== undefined, '应渲染出卡片');
+    assert.equal(card?.props['data-expires-at'], '1234', '到期时刻要挂出来');
+    const texts: string[] = [];
+    walk(card, (item) => {
+      if (typeof item.props.children === 'string') texts.push(item.props.children);
+    });
+    const joined = texts.join('|');
+    assert.match(joined, /需要你确认/);
+    assert.match(joined, /builtin:file\.write/);
+    assert.match(joined, /L2 需确认/);
+    assert.match(joined, /note\.txt/);
+    assert.match(joined, /该操作风险等级为 L2/);
+  });
+
+  test('点「批准」/「拒绝」分别回传对应结论与 id', () => {
+    const seen: string[] = [];
+    const state = stateOf({
+      approvals: [one],
+      respondApproval: (id: string, verdict: 'approved' | 'denied') => {
+        seen.push(id + ':' + verdict);
+      },
+    });
+    const node = approvalsNode(h, t, state);
+    (buttonByText(node, '批准')?.props.onClick as () => void)();
+    (buttonByText(node, '拒绝')?.props.onClick as () => void)();
+    assert.deepEqual(seen, ['a1:approved', 'a1:denied']);
+  });
+
+  test('多条待办 → 每张卡一个（顺序与宿主给的一致）', () => {
+    const other = { ...one, id: 'a2', tool: 'builtin:file.read' };
+    const node = approvalsNode(h, t, stateOf({ approvals: [one, other] }));
+    const cards: Node[] = [];
+    walk(node, (item) => {
+      if (item.props.className === 'pet-chat-approval') cards.push(item);
+    });
+    assert.equal(cards.length, 2);
   });
 });

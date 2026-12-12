@@ -235,6 +235,61 @@ function sendIcon(h: ChatPanelRuntime['h']): unknown {
  * 造型对齐 DSH 自己的输入框；`focus-within` 让整个容器而不是内层框变色，
  * 因为内层 textarea 已经没有边框了。
  */
+/**
+ * 待确认的工具调用卡片（M4-3）。
+ *
+ * 一张卡 = 一次挂起中的工具调用：工具名 + 风险等级 + 参数摘要 + 理由 + 两个按钮。
+ * 参数与理由都由宿主给出（摘要已脱敏），界面**不自己拼**——拼了就等于多出一份判定逻辑。
+ *
+ * 没有待办时返回 null（不进 DOM，也不留空占位）。
+ *
+ * @param h - 建节点函数。
+ * @param t - 取文案函数。
+ * @param state - 面板状态（读 `approvals` 与回调）。
+ * @returns 卡片节点或 null。
+ */
+export function approvalsNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'], state: ChatPanelState): unknown {
+  if (state.approvals.length === 0) return null;
+  return h('div', {
+    className: 'pet-chat-approvals',
+    role: 'group',
+    'aria-label': t('approvalsTitle'),
+    children: state.approvals.map((one) =>
+      h('div', {
+        className: 'pet-chat-approval',
+        // 到期时刻挂在属性上：样式之外的调试与将来的倒计时都能读，不必再存一份状态
+        'data-expires-at': String(one.expiresAt),
+        children: [
+          h('div', { className: 'pet-chat-approval-head', children: t('approvalsTitle') }),
+          h('div', {
+            className: 'pet-chat-approval-hint',
+            children: t('approvalsHint', { tool: one.tool, risk: one.riskLabel }),
+          }),
+          h('div', { className: 'pet-chat-approval-args', children: one.argsSummary }),
+          h('div', { className: 'pet-chat-approval-reason', children: one.reason }),
+          h('div', {
+            className: 'pet-chat-approval-actions',
+            children: [
+              h('button', {
+                type: 'button',
+                className: 'pet-chat-approval-allow',
+                onClick: () => state.respondApproval(one.id, 'approved'),
+                children: t('approvalsApprove'),
+              }),
+              h('button', {
+                type: 'button',
+                className: 'pet-chat-approval-deny',
+                onClick: () => state.respondApproval(one.id, 'denied'),
+                children: t('approvalsDeny'),
+              }),
+            ],
+          }),
+        ],
+      }),
+    ),
+  });
+}
+
 export function composerNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t'], state: ChatPanelState): unknown {
   return h('div', {
     className: 'pet-chat-composer' + (state.busy ? ' is-busy' : ''),

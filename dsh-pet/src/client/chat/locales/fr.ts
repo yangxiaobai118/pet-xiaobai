@@ -54,4 +54,9 @@ export const fr: Record<Key, string> = {
   stampYesterday: 'Hier',
   stampMonthDay: '{day}/{month}',
   stampFullDate: '{day}/{month}/{year}',
+  approvalsTitle: 'Confirmation requise',
+  approvalsHint: '{tool} · {risk}',
+  approvalsApprove: 'Approuver',
+  approvalsDeny: 'Refuser',
+  approvalsExpired: 'Délai dépassé, non exécuté',
 };
