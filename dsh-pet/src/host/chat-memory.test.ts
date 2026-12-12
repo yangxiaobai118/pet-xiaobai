@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 import { LlmLatencyStore } from './llm-latency.ts';
+import { RunStore } from './agent/run-store.ts';
 import { createChatMemory, type ChatMemoryInput } from './plugin/chat-memory.ts';
 import type { ChatMemoryMessage } from './chat.ts';
 import type { ConfigPaths } from './config.ts';
@@ -78,6 +79,8 @@ function createMemory(
     configPaths: ws.configPaths,
     // 首字延迟现场：真 store（生成侧会往里记样本，门禁用同一份实现）
     llmLatency: new LlmLatencyStore(),
+    // run 账本：每次对话生成都会开一轮（状态/取消/审计都读它）
+    runs: new RunStore(),
     log: { info: () => {}, warn: () => {}, error: () => {} },
     memeDirsFor: () => (memeDir === undefined ? [] : [memeDir]),
     // 播放回执表只用到 create：编号带宠物与动作名，测试据此断言写进叶子的是哪一个动作

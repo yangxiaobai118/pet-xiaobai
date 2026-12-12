@@ -42,6 +42,7 @@ export type ResultReason =
   | 'unknown-owner'
   | 'unknown-pet'
   | 'unknown-playback'
+  | 'unknown-run'
   | 'unsupported'
   | 'user-config-unparsable'
   | 'voice-busy';

@@ -236,6 +236,40 @@ describe('失败码 —— 模型失败有错误码（M2 门禁）', () => {
     assert.equal(empty.ok === false && empty.code, 'empty-response');
   });
 
+  test('调用方取消（run 被取消）→ code 是 aborted，不是 timeout', async () => {
+    const controller = new AbortController();
+    const ctx = {
+      agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) },
+      llm: {
+        resolveModelInfo: async () => ({}),
+        // 模拟上游：信号中止后以「cancelled or timed out」这类固定文案收场
+        stream: () => ({
+          [Symbol.asyncIterator](): AsyncIterator<unknown> {
+            return {
+              async next(): Promise<IteratorResult<unknown>> {
+                await new Promise((resolve) => setTimeout(resolve, 10));
+                throw new Error('Standalone AI request cancelled or timed out.');
+              },
+            };
+          },
+        }),
+      },
+    };
+    const running = generateChat({
+      ctx: ctx as Parameters<typeof generateChat>[0]['ctx'],
+      system: '人设',
+      history: [],
+      userText: '在吗',
+      pool: [],
+      preferred: undefined,
+      signal: controller.signal,
+    });
+    controller.abort();
+    const result = await running;
+    assert.equal(result.ok, false);
+    assert.equal(result.ok === false && result.code, 'aborted', '用户取消不该被报成超时');
+  });
+
   test('认不出的错误 → unknown（不猜），且碎碎念与对话用同一套码', async () => {
     const odd = await chat(failingCtx({ throws: new Error('something odd') }));
     assert.equal(odd.ok === false && odd.code, 'unknown');

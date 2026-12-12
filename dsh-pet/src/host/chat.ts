@@ -120,6 +120,12 @@ export interface ChatGenerateInput {
   readonly preferred?: ModelRef;
   /** 本轮附带的图片；缺省 = 纯文本请求，数据路径与加入图片前一致。 */
   readonly image?: PetImageRef;
+  /**
+   * 调用方的取消信号（M3：run 取消要能停掉在跑的模型请求）。
+   *
+   * 与本次超时预算合成一个信号：任一到点即中止，失败原因按「谁先到」分类（超时 vs 主动取消）。
+   */
+  readonly signal?: AbortSignal;
 }
 
 /** 生成侧的可选依赖：不传时用内核替身（单测与独立模式都不需要宿主） 。 */
@@ -152,6 +158,7 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
   const actions: string[] = [...(input.actions ?? [])];
   // 候选链：配置的模型优先 → 当前对话的模型兜底（chatModel 留空时链上只有后者）
   const candidates = modelCandidates(ctx, preferred);
+  const callerSignal = input.signal;
   if (candidates.length === 0) {
     return { ok: false, reason: 'provider-missing', message: '当前对话未配置模型', code: 'not-configured' };
   }
@@ -180,6 +187,7 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
       image,
       llmMessages,
       ...(deps.onFirstToken === undefined ? {} : { onFirstToken: deps.onFirstToken }),
+      ...(callerSignal === undefined ? {} : { callerSignal }),
     });
     if (result.ok) return result;
     last = result;
@@ -227,6 +235,8 @@ function hasTextChunk(chunk: unknown): boolean {
 interface GenerateOnce {
   /** 首字回调（可选）：拿到第一个非空正文块时调用一次。 */
   readonly onFirstToken?: (info: { provider: string; model: string; ms: number }) => void;
+  /** 调用方取消信号（可选）：与超时预算合成同一个信号。 */
+  readonly callerSignal?: AbortSignal;
   readonly llm: { stream(o: unknown): AsyncIterable<unknown> };
   readonly sel: ModelRef;
   readonly system: string;
@@ -240,7 +250,7 @@ interface GenerateOnce {
 
 /** 用一个确定的 provider/model 跑一次对话生成（失败原样返回结构化原因，不吞）。 */
 async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise<ChatGenerateResult> {
-  const { llm, sel, system, history, userText, pool, actions, image, llmMessages, onFirstToken } = once;
+  const { llm, sel, system, history, userText, pool, actions, image, llmMessages, onFirstToken, callerSignal } = once;
   // 首字计时从**发请求前**开始：拼消息的耗时可忽略，门禁关心的是「多久看到第一个字」。
   const startedAt = performance.now();
   let firstTokenSeen = false;
@@ -260,7 +270,9 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
         }),
   );
 
-  const deadline = AbortSignal.timeout(CHAT_TIMEOUT_MS);
+  // 两个信号合成一个：本次超时预算 + 调用方取消（run 被取消时模型请求必须真的停）。
+  const budget = AbortSignal.timeout(CHAT_TIMEOUT_MS);
+  const deadline = callerSignal === undefined ? budget : AbortSignal.any([budget, callerSignal]);
   // 仅当模型声明支持 reasoning effort（含 "off"）时才传，否则省略：
   // 无 reasoning 元数据的模型显式传 off 会被 dsh-llm 判为 UNSUPPORTED_REASONING_EFFORT，
   // 折叠成空流（表现为「模型未返回文本」）。
@@ -311,7 +323,12 @@ async function generateWith(ctx: { llm?: unknown }, once: GenerateOnce): Promise
     }
   } catch (e) {
     // 分类优先看错误本身，其次看「是不是我们的超时预算到点」——两者能区分开，用户才知道该重试还是改配置。
-    const code = classifyModelFailure(e, { timedOut: deadline.aborted });
+    // 两条中止路径分开判：我们自己的预算到点算超时；调用方取消算取消（即便上游把它包成
+    // 一句「cancelled or timed out」的固定文案，也不该误报成 TIMEOUT）。
+    const code = classifyModelFailure(e, {
+      timedOut: budget.aborted,
+      abortedByCaller: callerSignal?.aborted === true && !budget.aborted,
+    });
     return {
       ok: false,
       reason: 'generate-error',

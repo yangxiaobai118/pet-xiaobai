@@ -13,6 +13,8 @@ import type { ConfigPaths } from '../config.ts';
 import type { EnvironmentFacts } from '../environment.ts';
 import type { FpsStore } from '../fps.ts';
 import type { LlmLatencyStore } from '../llm-latency.ts';
+import type { createApprovalGate } from '../agent/approval-gate.ts';
+import type { RunStore } from '../agent/run-store.ts';
 import type { RouteResult } from '../http.ts';
 import type { PetImageRef } from '../image-attachment.ts';
 import type { LockStore } from '../lock.ts';
@@ -89,6 +91,10 @@ export interface PetRouteDeps {
   readonly fps: FpsStore;
   /** 模型首字延迟现场：生成侧写入，`GET /llm-latency` 读取（M2 验收指标）。 */
   readonly llmLatency: LlmLatencyStore;
+  /** Agent run 账本：`GET /agent/runs`、状态查询与取消都读它。 */
+  readonly runs: RunStore;
+  /** 人工确认网关：`GET /agent/approvals` 与回应都走它。 */
+  readonly approvals: ReturnType<typeof createApprovalGate>;
   /** 待办清单（单个 JSON 文件，读改写串行）。 */
   readonly todos: TodoStore;
   /** 笔记清单（单个 JSON 文件，读改写串行）。 */

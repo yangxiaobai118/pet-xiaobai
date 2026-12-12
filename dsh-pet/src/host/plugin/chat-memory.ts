@@ -26,6 +26,7 @@ import { createMemoryOrphans } from './memory-orphans.ts';
 import { configuredModel } from '../model-selection.ts';
 import { SLEEP_TALK_INSTRUCTION } from '../whisper.ts';
 import type { ModelFailureCode } from '../llm-failure.ts';
+import { agentErrorCodeOf } from '../agent/contracts.ts';
 import { pickVoiceSurface, type VoiceTarget } from '../surface.ts';
 import type { HostSetup } from './setup.ts';
 import type { HostContext } from './context.ts';
@@ -98,6 +99,7 @@ export type ChatMemoryInput = {
 } & Pick<HostSetup, 'configPaths'> &
   Pick<HostSetup, 'messages'> &
   Pick<HostSetup, 'llmLatency'> &
+  Pick<HostSetup, 'runs'> &
   Pick<HostSetup, 'log'> &
   Pick<HostSetup, 'memeDirsFor'> &
   Pick<HostSetup, 'playback'> &
@@ -108,7 +110,7 @@ export type ChatMemoryInput = {
  * 创建对话与记忆。
  */
 export function createChatMemory(deps: ChatMemoryInput) {
-  const { ctx, configPaths, llmLatency, log, memeDirsFor, messages, playback, state, userRoot } = deps;
+  const { ctx, configPaths, llmLatency, log, memeDirsFor, messages, playback, runs, state, userRoot } = deps;
   /**
    * 首字回调：把生成侧报来的耗时按「调用性质」记进延迟现场。
    *
@@ -465,8 +467,27 @@ export function createChatMemory(deps: ChatMemoryInput) {
    * @returns 回复文本与可选的配图名 / 动作名；失败时是结构化原因。
    */
   const generateReply = async (provider: ChatMemoryProvider, input: ChatGenerateInput): Promise<ChatGenerateResult> => {
+    // 一次对话生成 = 一轮 run（M3）：状态与取消都能从 `/agent/run/:id` 看到，
+    // 取消信号一路传进 generateChat → 模型请求真的会停。
+    const selection = ctx.agentDefaultModel.currentSelection();
+    const run = runs.start({
+      sessionId: selection.model === '' ? 'pet-chat' : selection.model,
+      model: selection.model,
+    });
+    const settle = (result: ChatGenerateResult): ChatGenerateResult => {
+      if (result.ok) run.finish('stop');
+      else run.fail(agentErrorCodeOf(result.code ?? 'unknown'));
+      // 耗时与结果都在 run 账本里（`GET /agent/runs` 可查），这里不再重复写日志。
+      return result;
+    };
+
     const generate = provider.generate;
-    if (!generate) return generateChat(input, { messages, onFirstToken: onFirstToken('chat') });
+    if (!generate) {
+      // 内置生成：把 run 的信号传进去，取消能真正停掉模型请求。
+      return settle(
+        await generateChat({ ...input, signal: run.signal }, { messages, onFirstToken: onFirstToken('chat') }),
+      );
+    }
     const signal = AbortSignal.timeout(CHAT_TIMEOUT_MS);
     // 竞速而不是只传 signal：实现忽略 signal 时，核心不能跟着挂住。
     const expired: ChatGenerateResult = {
@@ -480,13 +501,13 @@ export function createChatMemory(deps: ChatMemoryInput) {
     });
     try {
       const result = await Promise.race([Promise.resolve(generate.call(provider, input, signal)), deadline]);
-      if (isChatGenerateResult(result)) return result;
+      if (isChatGenerateResult(result)) return settle(result);
       log.warn('[pet-xiaobai] 生成实现返回非法结果 id=' + provider.id);
-      return { ok: false, reason: 'generate-error', message: '生成实现返回了非法结果', code: 'unknown' };
+      return settle({ ok: false, reason: 'generate-error', message: '生成实现返回了非法结果', code: 'unknown' });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       log.warn('[pet-xiaobai] 生成实现失败 id=' + provider.id + '：' + message);
-      return { ok: false, reason: 'generate-error', message };
+      return settle({ ok: false, reason: 'generate-error', message });
     }
   };
 

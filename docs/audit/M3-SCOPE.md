@@ -71,10 +71,18 @@ M3-1 不做工具、不做审批——但契约先冻结（方案 6.1 第 5 条�
 **尚未接线（M3-4）**：`origin` 目前贯通在「工具执行层」，还没有从聊天面板入口一路带到模型上下文
 （那要把 chat 的输入采集与记忆召回接上 origin 标注）；审批的 HTTP 端点与卡片同样留给 M3-4。
 
-### M3-4 IPC / UI 接入
+### M3-4 IPC / UI 接入（**部分完成**）
 
-- `POST /chat` 增加 `stream: true` 分支输出 ChatEvent（NDJSON 或 SSE，与 6.2 同形状）。
-- 聊天面板接事件流；审批卡片进设置中心。
+- **已完成（HTTP 面）**：`routes/agent.ts` 暴露 6.5 的 `getRunStatus` / `cancelRun` 与 6.4 的审批队列：
+  `GET /agent/runs`、`GET|POST /agent/run/:id[/cancel]`、`GET /agent/approvals`、`POST /agent/approvals/:id`；
+  openapi 与 API.md 同步（新增 `unknown-run` 失败原因）。
+- **已完成（让端点不空转）**：一次对话生成现在就是一轮真 run——`chat-memory` 为每次生成开 run、
+  `generateChat` 接受调用方 `AbortSignal`（与超时预算合成），所以 `POST /agent/run/:id/cancel`
+  能真的把模型请求停掉。**端到端实测**：发起对话 → 1.5s 后取消 → `cancelled:true`、run 状态
+  `aborted`（`abortReason: user`）、对话应答 `code: aborted`（不是 timeout）。
+- **未完成（M4）**：`POST /chat` 的 ChatEvent 事件流（需要 provider 级增量流，目前生成侧只回整段文本）、
+  聊天面板接流与审批卡片 UI、`origin` 从聊天入口贯通到模型上下文（现仅工具层贯通）。
+  审批端点已就绪，但**产生审批的调用方**（工具循环）同样是 M4 的活，所以现在队列在真机上恒为空。
 
 ## 三、M3 验收映射（10.1）
 

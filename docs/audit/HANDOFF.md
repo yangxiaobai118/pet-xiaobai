@@ -55,8 +55,12 @@
     再加 32 条单测。**M3-3 已完成**：`fs-guard.ts`（硬规则 3：白名单 + realpath 包含判断）、
     `shell-guard.ts`（硬规则 4：默认关闭、白名单裸命令、不经 shell、超时与输出截断）、
     `audit.ts`（硬规则 6：JSONL 按天分文件 / 8MB 滚动 / 90 天清理），以及 `injection.test.ts`
-    把六条硬规则逐条脚本化（12 条用例）。下一步 M3-4：`origin` 从聊天入口贯通 + 审批 HTTP 端点
-    + `POST /chat` 事件流分支 + 聊天面板/审批卡片。
+    把六条硬规则逐条脚本化（12 条用例）。**M3-4（部分）已完成**：`routes/agent.ts` 暴露
+    run 状态/取消与审批队列五个端点（openapi + API.md 同步）；一次对话生成现在是一轮真 run
+    （`generateChat` 接受调用方 AbortSignal），取消能真的停掉模型请求——端到端实测
+    「发起 → 1.5s 后取消 → run aborted / 应答 code=aborted」。
+    **M3-4 剩下的都是 M4 的**：provider 级增量流 + `/chat` 事件流端点、聊天面板接流与审批卡片 UI、
+    origin 从聊天入口贯通（现仅工具层贯通）。
 
 ## 二、环境特殊性（**不读这段会浪费几小时**）
 

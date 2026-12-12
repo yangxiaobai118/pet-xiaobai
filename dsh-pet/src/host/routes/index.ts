@@ -7,6 +7,7 @@
  * @module pet-xiaobai/src/host/routes/index
  */
 import type { RouteResult } from '../http.ts';
+import { handleAgentRoutes } from './agent.ts';
 import { handleAssetsRoutes } from './assets.ts';
 import { handleAttachmentRoutes } from './attachment.ts';
 import { handleAvatarRoutes } from './avatar.ts';
@@ -37,6 +38,7 @@ import type { PetRouteDeps, RouteHandler } from './types.ts';
 /** 处理器顺序：越靠前越先匹配；素材兜底必须在末尾。 */
 const HANDLERS: readonly RouteHandler[] = [
   handleConfigRoutes,
+  handleAgentRoutes,
   handleDesktopRoutes,
   handleRevealRoutes,
   handleFocusBrowserRoutes,

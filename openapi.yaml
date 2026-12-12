@@ -400,6 +400,168 @@ paths:
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 
+  /pet-xiaobai/agent/runs:
+    get:
+      tags: [Action]
+      operationId: listAgentRuns
+      summary: 列出 Agent run 快照
+      description: |
+        M3 的 run 账本（方案 6.5）。只回状态与用量，**不含事件内容**：
+
+        - 每个 run 有 `runId` / `sessionId` / `model` / `status` / `startedAt` / `endedAt` / `usage`；
+        - 终态是 `done` / `failed` / `aborted`，进程重启后账本清空（取消本来就是「停掉这一轮」）；
+        - 账本只留最近 200 条。
+      responses:
+        "200":
+          description: 全部 run 的快照（按开始顺序）。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, runs]
+                properties:
+                  ok:
+                    const: true
+                  runs:
+                    type: array
+                    items:
+                      type: object
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/agent/run/{runId}:
+    get:
+      tags: [Action]
+      operationId: getAgentRun
+      summary: 查一轮 run 的状态
+      description: |
+        方案 6.5 的 `getRunStatus`。未知 runId 回**业务失败**（200 + `unknown-run`），不是 404：
+        这条路径本身是通的，是「这个 run 不存在」。
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: run 快照，或失败实体。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, run]
+                    properties:
+                      ok:
+                        const: true
+                      run:
+                        type: object
+                  - $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/agent/run/{runId}/cancel:
+    post:
+      tags: [Action]
+      operationId: cancelAgentRun
+      summary: 取消一轮 run
+      description: |
+        方案 6.5 的 `cancelRun`。取消会让该 run 的 `AbortSignal` 立刻 abort，生成侧听它收尾；
+        **幂等**：已结束/已取消的 run 回 `cancelled: false`，不报错。
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 取消结论，或失败实体（未知 run）。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, cancelled]
+                    properties:
+                      ok:
+                        const: true
+                      cancelled:
+                        type: boolean
+                  - $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/agent/approvals:
+    get:
+      tags: [Action]
+      operationId: listApprovals
+      summary: 列出待人工确认的操作
+      description: |
+        方案 6.4 的 ApprovalGate 队列。每条含风险等级、工具引用、**已脱敏的参数摘要**与理由；
+        30 秒无响应会由网关自行判为 `timeout` 并移出队列。
+      responses:
+        "200":
+          description: 待确认队列。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, approvals]
+                properties:
+                  ok:
+                    const: true
+                  approvals:
+                    type: array
+                    items:
+                      type: object
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+  /pet-xiaobai/agent/approvals/{id}:
+    post:
+      tags: [Action]
+      operationId: respondApproval
+      summary: 回应一条人工确认
+      description: |
+        只接受 `approved` / `denied`。回执是**一次性**的：已超时或已被别的端回应的请求回 `resolved: false`
+        （不是错误）。同一请求不会被裁决两次。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [verdict]
+              properties:
+                verdict:
+                  type: string
+                  enum: [approved, denied]
+      responses:
+        "200":
+          description: 回应结论，或失败实体（verdict 非法 / 坏 JSON）。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, resolved]
+                    properties:
+                      ok:
+                        const: true
+                      resolved:
+                        type: boolean
+                  - $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
   /pet-xiaobai/fps:
     get:
       tags: [Action]
@@ -4169,6 +4331,7 @@ components:
               unknown-animation,
               unknown-owner,
               unknown-playback,
+              unknown-run,
               sleeping,
               no-sleep-animations,
               locked,
