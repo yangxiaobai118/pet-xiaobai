@@ -749,6 +749,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
   （默认数据根 = `%APPDATA%/independent-ai-pet`；便携模式要显式给 `PET_DATA_DIR`）。宿主端口默认 3080 且被占会顺延，
   **别把端口写死**；桥与宿主都在本机回环上，token / 共享密钥只进环境变量。
 - `pnpm run test:scripts` 的 Windows `EPERM` flake 仍在（见 6.3），撞上就单跑一次。
+- **内存的两个折叠开关别随手删**：`src/app/main.ts` 默认开 `in-process-gpu` + `NetworkServiceInProcess2` + 关 `AudioServiceOutOfProcess`，打包态从 391.7 MB / 3 进程降到 339.1 MB / 2 进程（播放过音效 524.9 → 364.9 MB）。要排障音频/网络偶发问题时设 `DSH_PET_FOLD_SERVICES=0` 退回多进程，别改默认值；另外「内存 250 MB」这条门槛不成立（空透明窗 Electron 就 288.6 MB），详见 `M1-GATE.md` 第九节。
 - **Electron 离屏截图的三个坑**（`scripts/dev/settings-shot*.mjs`，都已在代码里处理）：
   ① `ELECTRON_RUN_AS_NODE` 会从 DSH 继承，带着它主进程 `require('electron')` 直接 MODULE_NOT_FOUND；
   ② 离屏窗口 `setContentSize()` 之后再 `capturePage()` 会抛 `UnknownVizError`，所以是「一次加载 + 滚动分段拍」；

@@ -104,6 +104,37 @@ if (process.env.DSH_PET_IN_PROCESS_GPU !== '0') {
   app.commandLine.appendSwitch('in-process-gpu');
 }
 
+/**
+ * 把网络服务与音频服务并入主进程。
+ *
+ * Chromium 默认给这两件事各起一个 utility 进程。打包态实测（同一台机器、健康渲染、WS 求和口径）：
+ *
+ * | 形态 | 进程 | WS 峰值 | 私有工作集合计 |
+ * | --- | --- | --- | --- |
+ * | 默认 | 3 | 391.7 MB | 146 MB |
+ * | `NetworkServiceInProcess2` | 2 | 336.9 MB | 131 MB |
+ * | 上者 + 关 `AudioServiceOutOfProcess`（播过音效） | 2 | 369.6 MB | 139 MB |
+ * | 默认（播过音效） | 4 | 524.9 MB | 154 MB |
+ *
+ * 网络服务私有只占 7.4 MB、音频服务 6.0 MB，所以「私有」几乎不变；**WS 求和降得多，是因为
+ * 共享页（Chromium DLL / .pak / 字体）不再按进程各算一遍**——这正是 M1 那个 420.5 MB 被高估的原因。
+ * fps 不受影响（164.2，与默认态 164.3 同档），宠物窗口透明与气泡渲染经截屏确认。
+ *
+ * 两个开关都只改进程拓扑、不改渲染路径；网络服务沙箱在 Electron 下本来就是关的，安全面不变。
+ * 设 DSH_PET_FOLD_SERVICES=0 可退回多进程形态（排障：怀疑音频/网络偶发问题时先退回）。
+ */
+if (process.env.DSH_PET_FOLD_SERVICES !== '0') {
+  const folded: ReadonlyArray<readonly [string, string]> = [
+    ['enable-features', 'NetworkServiceInProcess2'],
+    ['disable-features', 'AudioServiceOutOfProcess'],
+  ];
+  for (const [name, value] of folded) {
+    // 与既有开关合并：直接 append 会把同一开关的另一份值顶掉（Chromium 只认最后一份）。
+    const existing = app.commandLine.getSwitchValue(name);
+    app.commandLine.appendSwitch(name, existing ? `${existing},${value}` : value);
+  }
+}
+
 const log = (message: string): void => console.log(`[pet-xiaobai-app] ${message}`);
 if (migratedData === 'migrated') log(`已把数据迁到 ${dataRoot}（旧目录保留）`);
 
