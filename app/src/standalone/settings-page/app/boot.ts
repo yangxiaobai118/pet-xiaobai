@@ -8,7 +8,7 @@
  */
 
 import { byId, callApi, setStatus, state } from './core.ts';
-import { aiRequest, populateAi, setAiSelects, wireAiPanel } from './ai.ts';
+import { aiRequest, onServicePicked as aiOnServicePicked, populateAi, setAiSelects, wireAiPanel } from './ai.ts';
 import { loadAutostart } from './autostart.ts';
 import { renderPetPackCards } from './pet-pack.ts';
 import { loadPlugins, setPluginChangeHook } from './plugin-host.ts';
@@ -103,17 +103,10 @@ function mountServiceSelect(): void {
   setAiSelects({ service: select });
 }
 
-/** 服务商被选中：重新读一遍设置并整份重画（与旧片段同一口径）。 */
-async function onServicePicked(picked: string): Promise<void> {
-  // 先按本地草稿回填，再拉服务端成品校正（服务端才是真相）。
-  const status = byId('status');
-  try {
-    populateAi(await aiRequest('GET'));
-    setStatus(status, '');
-  } catch (error) {
-    setStatus(status, error instanceof Error ? error.message : String(error), 'error');
-  }
-  void picked;
+/** 服务商被选中：按该家自己的 profile 回填表单（旧片段同一口径）。 */
+function onServicePicked(picked: string): void {
+  // 只改本地草稿：切过去还不算保存，要点「保存」才写盘。
+  aiOnServicePicked(picked);
 }
 
 /** 协议下拉。 */
