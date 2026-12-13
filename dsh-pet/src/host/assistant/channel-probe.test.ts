@@ -165,7 +165,9 @@ describe('probeChannel：Telegram', () => {
     const some = await probeChannel(entry, { fetchImpl: mentioned.fetchImpl, apiBase: 'https://tg.test' });
     assert.equal(some.ok, true);
     assert.match(some.message, /隐私模式开/);
-    assert.match(some.message, /@它 或回复它的消息/);
+    assert.match(some.message, /真 mention/);
+    assert.match(some.message, /手打的纯文本不算/);
+    assert.match(some.message, /群管理员/);
   });
 
   test('token 无效 → 失败并带上 Telegram 的原话；缺 token 不发请求', async () => {
