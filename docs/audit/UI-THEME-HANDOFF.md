@@ -1,7 +1,7 @@
 # 外观主题交接（UI-THEME HANDOFF）
 
-> 交接时刻：2026-12-13 21:03。分支 `independent-main`，HEAD `4bcf271`；
-> 工作树 **1 个未提交文件**（M2 的 CSS 打磨：`dsh-pet/src/standalone/settings-page/style.ts`，+11 / −1）。
+> 交接时刻：2026-12-13 21:03（21:10 更新：M2 已提交）。分支 `independent-main`，HEAD `4308b72`；
+> 工作树干净（M2 的 CSS 打磨已提交，见第二节）。
 > 读法：**先读这一页**（现状 / 改动 / 验收 / 坑 / 下一步）；设计规格回 `UI-THEME.md`；
 > 环境类坑（打包要换盘符、`ELECTRON_RUN_AS_NODE`、只能用 pnpm）见 `HANDOFF.md` 第二节。
 
@@ -10,10 +10,10 @@
 | 里程碑 | 状态 | 证据 |
 | --- | --- | --- |
 | **M1** 四套外观 + 设置页「外观」卡 + 右键「外观 ▸」+ 首屏注入 | ✅ 完成、已提交、已实测 | 5 个提交（见第二节）；`bash docs/audit/gate.sh` full 全绿；`E:\verify` 打包版实点四套外观 + 四套菜单（`shots/theme-menu-*.png`） |
-| **M2** iOS / macOS 细节 + 对话面板跟主题 | 🟡 代码完成，**未提交、未打包** | 未提交的 `style.ts` diff（见第五节）；截图 `shots/m2-*.png`；单测与门禁已绿 |
+| **M2** iOS / macOS 细节 + 对话面板跟主题 | 🟡 已提交，**未打包** | `style.ts` 改动（`4308b72`，见第五节）；截图 `shots/m2-*.png`；单测与门禁已绿；`E:\verify` 里跑的还是 pre-M2 包 |
 | **M3** 玻璃（含 `@supports` 降级）+ 菜单三套 + 打包实测 + 掉帧 | 🟡 部分 | 玻璃降级已提交（`4bcf271`，含单测）、菜单主题已提交（`f59dc90`）；**M2 之后的打包版复测与玻璃掉帧读数未做** |
 
-接手第一件事：**提交 M2 的 CSS → 重新打包覆盖 `E:\verify` → 复测一遍**；M3 只剩「玻璃下的掉帧读数」。
+接手第一件事：**重新打包覆盖 `E:\verify` 并复测**；M3 只剩「玻璃下的掉帧读数」。
 
 ## 二、这条线上已有的提交（按时间）
 
@@ -24,6 +24,7 @@
 | `0d00baa` | 右键「外观 ▸」子菜单 + 持久化（方案 A：`GET /config` → `PUT { pets, appearance }`） |
 | `ca11cd2` | 设置页首屏服务端注入 `data-appearance`，消除「先经典后变色」的闪屏 |
 | `4bcf271` | 菜单液态玻璃在无 `backdrop-filter` 时退成纯色（含 `css.test.ts`） |
+| `4308b72` | M2 视觉打磨：iOS 分组与分隔线缩进、macOS 侧栏分组、三个面板令牌跟主题（见第五节） |
 
 ## 三、30 秒看懂实现
 
@@ -57,7 +58,7 @@
 | `src/standalone/settings-page.ts`、`server/listener.ts`、`src/app/router.ts` | 首屏注入 `data-appearance`（**两个入口各一处，别只改一处**） |
 | `scripts/dev/settings-shot.mjs` | `--appearance <name>` 离屏截图（临时数据根，不碰真实配置） |
 
-## 五、M2 这轮改了什么（就是那个未提交 diff）
+## 五、M2 这轮改了什么（提交 `4308b72`）
 
 只动 `settings-page/style.ts`：三个主题各补三个令牌 + 少量结构规则；**经典主题零改动**。
 
@@ -135,8 +136,7 @@ MSYS2_ARG_CONV_EXCL='*' robocopy dist-app\\win-unpacked E:\\verify /E
 
 ## 八、下一步（按顺序，做完打勾）
 
-- [ ] 1. 提交 M2：`git add dsh-pet/src/standalone/settings-page/style.ts`，提交信息建议
-      `style(theme): M2 打磨——iOS 分组与分隔线缩进、macOS 侧栏分组、气泡跟主题`
+- [x] 1. ~~提交 M2~~ **已完成**（`4308b72`）
 - [ ] 2. `pnpm run bundle && node scripts/build-desktop-core.mjs && pnpm run dist`
 - [ ] 3. 退出 `E:\verify\pet-xiaobai.exe` → robocopy（保留 `data/`）→ 重启应用
 - [ ] 4. 打包版复测：首屏注入 / 四套外观 / 四套菜单（各留一张截图）

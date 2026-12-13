@@ -776,15 +776,15 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 
 # 八、外观主题（UI-THEME）交接
 
-> 2026-12-13 交接。分支 `independent-main`，HEAD `4bcf271`；**工作树有 1 个未提交文件**
-> （M2 的 CSS 打磨：`dsh-pet/src/standalone/settings-page/style.ts`）。
+> 2026-12-13 交接。分支 `independent-main`，HEAD `4308b72`；工作树干净（M2 的 CSS 打磨已提交）。
 > 完整交接在 **`docs/audit/UI-THEME-HANDOFF.md`** —— 现状表、文件地图、M2 改动明细、
 > 验收命令、10 个坑与下一步都在那里；这里只留指针与三句话。
 
 - **做完了什么**：M1 全部收口并实测（配置字段 / 设置页「外观」卡 / 服务端首屏注入 / 右键「外观 ▸」/
-  四套 CSS / 菜单玻璃降级），`gate.sh` 11 项全绿，`E:\verify` 打包版实点过四套外观与四套菜单。
-- **没做完什么**：M2 的视觉打磨**已改好但没提交、没打包**（`E:\verify` 里跑的还是 20:48 打的 pre-M2 包，
-  配置 `appearance: "glass"`）；M3 只剩「玻璃下的掉帧读数」；M1 还缺一张经典主题叠图证据。
-- **接手第一件事**：提交那个 `style.ts` → `pnpm run bundle && node scripts/build-desktop-core.mjs && pnpm run dist`
+  四套 CSS / 菜单玻璃降级），`gate.sh` 11 项全绿，`E:\verify` 打包版实点过四套外观与四套菜单；
+  M2 的视觉打磨已提交（`4308b72`）。
+- **没做完什么**：M2 **还没打包**（`E:\verify` 里跑的还是 20:48 打的 pre-M2 包，配置 `appearance: "glass"`）；
+  M3 只剩「玻璃下的掉帧读数」；M1 还缺一张经典主题叠图证据。
+- **接手第一件事**：`pnpm run bundle && node scripts/build-desktop-core.mjs && pnpm run dist`
   → 退出 `E:\verify\pet-xiaobai.exe` → `MSYS2_ARG_CONV_EXCL='*' robocopy dist-app\win-unpacked E:\verify /E`
-  （**不加 `/MIR`，`data/` 是用户数据**）→ 重启复测。
+  （**不加 `/MIR`，`data/` 是用户数据**）→ 重启复测首屏注入 / 四套外观 / 四套菜单。
