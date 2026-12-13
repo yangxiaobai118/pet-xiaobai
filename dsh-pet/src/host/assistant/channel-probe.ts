@@ -76,7 +76,7 @@ export async function probeChannel(
       const response = await limitedFetch(apiBase + '/bot' + entry.botToken + '/getMe');
       const payload = (await response.json().catch(() => null)) as {
         ok?: unknown;
-        result?: { username?: unknown };
+        result?: { username?: unknown; can_read_all_group_messages?: unknown };
         description?: unknown;
       } | null;
       if (!response.ok || payload === null || payload.ok !== true) {
@@ -85,7 +85,13 @@ export async function probeChannel(
         return done(false, 'Bot token 无效：' + why);
       }
       const username = payload.result && typeof payload.result.username === 'string' ? payload.result.username : '';
-      return done(true, '机器人' + (username === '' ? '' : ' @' + username) + ' 就绪（保存后自动开始长轮询）');
+      // 隐私模式（BotFather → /setprivacy）决定「群里不 @ 它 会不会收到」。用户看到「没 @ 也回了」
+      // 就是这里为 true；把它说出来，省得以为是代码在做全群播报。
+      const readAll = payload.result?.can_read_all_group_messages === true;
+      const group = readAll
+        ? '；群里能读到所有消息（隐私模式关 → 不 @ 也会回）'
+        : '；群里只收到 @它 或回复它的消息（隐私模式开）';
+      return done(true, '机器人' + (username === '' ? '' : ' @' + username) + ' 就绪（保存后自动开始长轮询）' + group);
     } catch (error) {
       return done(false, error instanceof Error ? error.message : String(error));
     }

@@ -133,6 +133,41 @@ describe('probeChannel：Telegram', () => {
     );
   });
 
+  test('把隐私模式说出来：能读群里所有消息 vs 只收到 @ 它的', async () => {
+    // 用户看到「群里没 @ 也回了」，就是 getMe 的 can_read_all_group_messages=true（隐私模式关）。
+    const entry = {
+      id: 'telegram',
+      type: 'telegram' as const,
+      enabled: true,
+      botToken: '123:abc',
+      allowedSenders: ['42'],
+      allowedChats: [],
+    };
+    const readAll = harness(
+      () =>
+        new Response(
+          JSON.stringify({ ok: true, result: { id: 1, username: 'xiaobai_bot', can_read_all_group_messages: true } }),
+          { status: 200 },
+        ),
+    );
+    const all = await probeChannel(entry, { fetchImpl: readAll.fetchImpl, apiBase: 'https://tg.test' });
+    assert.equal(all.ok, true);
+    assert.match(all.message, /隐私模式关/);
+    assert.match(all.message, /不 @ 也会回/);
+
+    const mentioned = harness(
+      () =>
+        new Response(
+          JSON.stringify({ ok: true, result: { id: 1, username: 'xiaobai_bot', can_read_all_group_messages: false } }),
+          { status: 200 },
+        ),
+    );
+    const some = await probeChannel(entry, { fetchImpl: mentioned.fetchImpl, apiBase: 'https://tg.test' });
+    assert.equal(some.ok, true);
+    assert.match(some.message, /隐私模式开/);
+    assert.match(some.message, /@它 或回复它的消息/);
+  });
+
   test('token 无效 → 失败并带上 Telegram 的原话；缺 token 不发请求', async () => {
     const h = harness(() => new Response(JSON.stringify({ ok: false, description: 'Unauthorized' }), { status: 401 }));
     const entry = {
