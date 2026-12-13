@@ -276,6 +276,8 @@ export function approvalsNode(h: ChatPanelRuntime['h'], t: ChatPanelRuntime['t']
     'aria-label': t('approvalsTitle'),
     children: state.approvals.map((one) =>
       h('div', {
+        // React 列表必须有稳定 key：审批卡片是并发出现的，缺 key 会在控制台刷警告并让节点复用错位
+        key: one.id,
         className: 'pet-chat-approval',
         // 到期时刻挂在属性上：样式之外的调试与将来的倒计时都能读，不必再存一份状态
         'data-expires-at': String(one.expiresAt),

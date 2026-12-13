@@ -236,64 +236,150 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 /* ============ 外观主题（见 docs/audit/UI-THEME.md） ============
    属性挂在 <html data-appearance="…">；**classic 一条覆盖都不写**，所以「经典」= 上面那套原样式，
    「升级后不会突然变样」是结构性保证，不靠对流像素。
-   三套主题只做两件事：覆盖同名 --dsw-* 令牌（颜色/圆角/阴影），再加少量结构性规则。 */
-/* ---- macOS 系统设置：内嵌圆角侧栏、选中项白底浮起、细边浅阴影卡片 ---- */
+   三套主题做两件事：① 覆盖同名 --dsw-* 令牌（颜色/圆角/阴影）；② 按各自系统的排版重写尺寸、层级与
+   控件形态——只改样式，不动 DOM 与字段 id，所以行为与测试口径完全不变：
+   macos = 系统设置（内嵌侧栏、选中项强调色填充、白卡片 10px 圆角、26px 小控件、右侧滑动开关）；
+   ios   = 设置列表（大标题、分组白卡、44px 行高、内缩分隔线、系统蓝 + 绿色开关）；
+   glass = 液态玻璃（彩色光晕底 + 真背景模糊 + 内高光；不支持 backdrop-filter 时退成高不透明度纯色）。 */
+/* ---- macOS 系统设置 ---- */
 [data-appearance=macos]{
-  --dsw-alias-bg-base:#f5f5f7;--dsw-alias-bg-layer-2:#fff;
-  --dsw-static-neutral-bluish-50:#f5f5f7;--dsw-static-neutral-bluish-75:#ececee;--dsw-static-neutral-bluish-100:#e3e3e6;
+  --dsw-alias-bg-base:#f2f2f7;--dsw-alias-bg-layer-2:#fff;
+  --dsw-static-neutral-bluish-50:#f2f2f7;--dsw-static-neutral-bluish-75:#ececee;--dsw-static-neutral-bluish-100:#e3e3e6;
   --dsw-alias-border-l1:#00000008;--dsw-alias-border-l2:#00000012;--dsw-alias-border-l3:#00000018;--dsw-alias-border-l4:#0000001f;
-  --dsw-alias-settings-card-fill:#fff;--dsw-alias-settings-card-stroke:#00000010;
+  --dsw-alias-settings-card-fill:#fff;--dsw-alias-settings-card-stroke:#0000000f;
+  --dsw-alias-label-primary:#1d1d1f;--dsw-alias-label-secondary:#3c3c43;--dsw-alias-label-tertiary:#8a8a8e;
   --dsw-alias-interactive-bg-hover:#0000000a;--dsw-alias-interactive-bg-active:#00000014;
-  --dsw-specific-sidebar-nav-item-active:#fff;
+  --dsw-specific-sidebar-nav-item-active:#0a84ff;
   --dsw-specific-bubble:#0071e31a;--dsw-alias-bg-module-platform:#f2f2f7;--dsw-alias-bg-multi-select:#0071e31a;
   --dsw-static-blue-500:#0071e3;--dsw-alias-state-business-primary:#0071e3;
   --dsw-alias-button-info-fill:#0071e3;--dsw-alias-button-info-hover:#0068cf;
   --dsw-elevation-prominent:0 0 0 .5px #00000014,0 1px 2px #0000000f,0 10px 30px #0000000f;
-  --dsw-radius-sm:7px;--dsw-radius-md:10px;--dsw-radius-lg:12px;--dsw-radius-xl:16px;
+  --dsw-radius-sm:6px;--dsw-radius-md:9px;--dsw-radius-lg:10px;--dsw-radius-xl:14px;
+  --dsh-content-width:720px;
 }
-[data-appearance=macos] .side{background:#ececee;border-right-color:#00000010}
-[data-appearance=macos] .navCell{height:34px;border-radius:8px;color:#3c3c43}
-[data-appearance=macos] .navCell[aria-selected=true]{background:#fff;box-shadow:0 1px 2px #00000014;color:#0f1115;font-weight:600}
+[data-appearance=macos] .shell{background:var(--dsw-alias-bg-base)}
+[data-appearance=macos] .side{background:linear-gradient(180deg,#f0f0f4,#e7e7ec);border-right:1px solid #00000010;padding:12px 8px 8px}
+[data-appearance=macos] .brand{padding:2px 6px 12px;font-size:13px;font-weight:600}
+[data-appearance=macos] .navList{gap:1px}
+[data-appearance=macos] .navCell{height:28px;padding:0 8px;gap:8px;border-radius:6px;font-size:13px;color:#3c3c43}
+[data-appearance=macos] .navCell:hover:not([aria-selected=true]){background:#00000008}
+/* 选中项 = 强调色填充 + 白字；图标是 currentColor 的内联 svg，跟着一起变白 */
+[data-appearance=macos] .navCell[aria-selected=true]{background:#0a84ff;color:#fff;font-weight:500;box-shadow:0 1px 2px #0a84ff40}
 [data-appearance=macos] .navCell:nth-child(2),[data-appearance=macos] .navCell:nth-child(6){margin-bottom:8px}
-[data-appearance=macos] .chip[aria-pressed=true]{background:#0071e3;border-color:transparent;color:#fff}
-[data-appearance=macos] .topbar{background:#f5f5f7}
-[data-appearance=macos] .pageTitle{font-size:13px;color:#3c3c43}
-[data-appearance=macos] .card{box-shadow:0 1px 2px #0000000a}
-[data-appearance=macos] .cardTitle{font-size:13px}
-[data-appearance=macos] .btn.primary{background:#0071e3;color:#fff}
-[data-appearance=macos] .heroCard{background:linear-gradient(135deg,#0a84ff,#0071e3)}
-[data-appearance=macos] .heroCard .btn{color:#0071e3}
-/* ---- iOS 列表：大圆角分组、松行高、系统蓝强调 ---- */
+[data-appearance=macos] .sideFoot{border-top-color:#00000010;color:#8a8a8e}
+[data-appearance=macos] .topbar{position:relative;justify-content:center;height:52px;background:#f2f2f7;border-bottom:1px solid #00000010}
+[data-appearance=macos] .pageTitle{font-size:13px;font-weight:600;color:#1d1d1f}
+[data-appearance=macos] .dirty{position:absolute;right:22px;top:50%;transform:translateY(-50%);font-size:11px}
+[data-appearance=macos] .scroll{padding:20px 28px 4px}
+[data-appearance=macos] .card{padding:16px 18px;margin-bottom:20px;border-radius:10px;background:#fff;border:1px solid #0000000f;box-shadow:0 1px 2px #0000000a}
+[data-appearance=macos] .cardTitle{font-size:13px;font-weight:600;color:#1d1d1f}
+[data-appearance=macos] .cardHint{margin-bottom:10px;font-size:11px;color:#8a8a8e}
+[data-appearance=macos] .field{margin-top:10px}
+[data-appearance=macos] .field>label,[data-appearance=macos] .fieldLabel{margin-bottom:4px;font-size:12px;font-weight:500;color:#48484a}
+[data-appearance=macos] .fieldHint{font-size:11px;color:#8a8a8e}
+[data-appearance=macos] input[type=text],[data-appearance=macos] input[type=url],[data-appearance=macos] input[type=password],[data-appearance=macos] input[type=number],[data-appearance=macos] select,[data-appearance=macos] textarea{min-height:26px;padding:3px 8px;font-size:13px;border-radius:6px;border:1px solid #0000001f;background:#fff;box-shadow:inset 0 1px 1px #00000008}
+[data-appearance=macos] .selectTrigger{min-height:26px;padding:3px 8px;font-size:13px;border-radius:6px;border:1px solid #0000001f;background:#fff;box-shadow:inset 0 1px 1px #00000008}
+[data-appearance=macos] .selectMenu{padding:4px;border-radius:8px;border-color:#0000001a;background:#ffffffdd;backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%)}
+[data-appearance=macos] .selectItem{padding:5px 8px;border-radius:5px;font-size:13px}
+[data-appearance=macos] .selectItem[aria-selected=true]{background:#0a84ff;color:#fff}
+[data-appearance=macos] .btn{height:26px;padding:0 12px;border-radius:6px;font-size:12px;background:linear-gradient(#fff,#f5f5f8);border:1px solid #0000001f;box-shadow:0 1px 1px #0000000f}
+[data-appearance=macos] .btn.primary{background:linear-gradient(#2f96ff,#0a7dff);border-color:#0a7dff;color:#fff}
+[data-appearance=macos] .btn.danger{background:linear-gradient(#ff6a6a,#f4332a);border-color:#f4332a}
+[data-appearance=macos] .tab{height:26px;border-radius:6px;font-size:12px}
+[data-appearance=macos] .chip{height:26px;border-radius:6px;font-size:12px;background:#fff}
+[data-appearance=macos] .chip[aria-pressed=true]{background:#0a84ff;border-color:transparent;color:#fff}
+[data-appearance=macos] .badge{height:20px;border-radius:6px;font-size:11px}
+[data-appearance=macos] .rowItem{padding:10px 0}
+[data-appearance=macos] .rowIcon{width:28px;height:28px;border-radius:7px;background:#f0f0f4}
+[data-appearance=macos] .rowTitle{font-size:12.5px}
+[data-appearance=macos] .rowDesc{font-size:11.5px;color:#8a8a8e}
+[data-appearance=macos] .note{border-radius:6px;font-size:11.5px}
+[data-appearance=macos] .statCard{padding:14px 16px}
+[data-appearance=macos] .statValue{font-size:16px}
+[data-appearance=macos] .heroCard{border-radius:12px;background:linear-gradient(135deg,#0a84ff,#0060df)}
+[data-appearance=macos] .heroCard .btn{color:#0a7dff}
+[data-appearance=macos] .avatarImg{border-radius:10px}
+[data-appearance=macos] .dialog{border-radius:12px}
+/* 开/关行：文字在左、开关在右（macOS 的滑动开关 38×22，开启为强调色） */
+[data-appearance=macos] .rowCheck{align-items:center;padding:9px 0;border-top-color:#0000000f}
+[data-appearance=macos] .rowCheckText{flex:1;min-width:0}
+[data-appearance=macos] .rowCheck input{appearance:none;-webkit-appearance:none;order:2;flex:none;position:relative;width:38px;height:22px;margin:0 0 0 12px;border-radius:999px;background:#d8d8de;box-shadow:inset 0 0 0 1px #0000000f;cursor:pointer;transition:background .18s var(--ds-ease-in-out)}
+[data-appearance=macos] .rowCheck input::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #00000033,0 0 0 .5px #00000012;transition:transform .18s var(--ds-ease-in-out)}
+[data-appearance=macos] .rowCheck input:checked{background:#0a84ff}
+[data-appearance=macos] .rowCheck input:checked::after{transform:translateX(16px)}
+[data-appearance=macos] .rowCheck input:focus-visible{outline:2px solid #0a84ff;outline-offset:2px}
+[data-appearance=macos] .rowCheck input:disabled{opacity:.45;cursor:not-allowed}
+[data-appearance=macos] .rowCheckTitle{font-size:12.5px}
+[data-appearance=macos] .rowCheckHint{font-size:11.5px;color:#8a8a8e}
+/* ---- iOS 设置列表 ---- */
 [data-appearance=ios]{
   --dsw-alias-bg-base:#f2f2f7;--dsw-alias-bg-layer-2:#fff;
-  --dsw-static-neutral-bluish-50:#f2f2f7;--dsw-static-neutral-bluish-75:#f2f2f7;
+  --dsw-static-neutral-bluish-50:#f2f2f7;--dsw-static-neutral-bluish-75:#f2f2f7;--dsw-static-neutral-bluish-100:#e5e5ea;
   --dsw-alias-border-l1:#0000000f;--dsw-alias-border-l2:#00000012;--dsw-alias-border-l4:#0000001a;
   --dsw-alias-settings-card-fill:#fff;--dsw-alias-settings-card-stroke:#0000000f;
+  --dsw-alias-label-primary:#000;--dsw-alias-label-secondary:#3c3c43;--dsw-alias-label-tertiary:#8e8e93;
   --dsw-alias-interactive-bg-hover:#00000008;--dsw-alias-interactive-bg-active:#00000010;
   --dsw-specific-sidebar-nav-item-active:#007aff14;
   --dsw-specific-bubble:#007aff1f;--dsw-alias-bg-module-platform:#f2f2f7;--dsw-alias-bg-multi-select:#007aff1f;
   --dsw-static-blue-500:#007aff;--dsw-alias-state-business-primary:#007aff;
   --dsw-alias-button-info-fill:#007aff;--dsw-alias-button-info-hover:#006ae0;
   --dsw-radius-sm:8px;--dsw-radius-md:10px;--dsw-radius-lg:10px;--dsw-radius-xl:14px;
+  --dsh-content-width:680px;
 }
-[data-appearance=ios] .side{background:#f2f2f7;border-right-color:#0000000f}
-[data-appearance=ios] .navCell{height:40px;border-radius:10px;font-size:14px;color:#007aff}
+[data-appearance=ios] .side{background:#f2f2f7;border-right-color:#0000000f;padding:14px 10px 10px}
+[data-appearance=ios] .brand{font-size:15px;font-weight:700}
+[data-appearance=ios] .navCell{height:38px;border-radius:9px;font-size:14px;color:#007aff}
 [data-appearance=ios] .navCell[aria-selected=true]{background:#007aff14;color:#007aff;font-weight:600}
 [data-appearance=ios] .navCell:nth-child(2),[data-appearance=ios] .navCell:nth-child(6){margin-bottom:8px}
-[data-appearance=ios] .chip[aria-pressed=true]{background:#007aff;border-color:transparent;color:#fff}
-[data-appearance=ios] .topbar{background:#f2f2f7;border-bottom-color:#0000000f}
-[data-appearance=ios] .pageTitle{font-size:20px;font-weight:700}
-[data-appearance=ios] .card{border:0;box-shadow:none;padding:14px 16px;margin-bottom:22px}
-[data-appearance=ios] .cardTitle{font-size:13px;color:#6c6c70}
-[data-appearance=ios] .cardHint{color:#8e8e93}
-[data-appearance=ios] .rowItem{position:relative;padding:13px 0;border-top:0}
-[data-appearance=ios] .rowItem::before{content:'';position:absolute;left:44px;right:0;top:0;border-top:1px solid #0000000f;pointer-events:none}
-[data-appearance=ios] .rowItem:first-child::before{display:none}
+[data-appearance=ios] .sideFoot{border-top-color:#0000000f;color:#8e8e93}
+/* 大标题：iOS 的设置页标题是 34pt 粗体、和内容一起滚动；这里放在顶栏里保证不挡操作 */
+[data-appearance=ios] .topbar{height:64px;padding:0 20px;background:transparent;border-bottom:0}
+[data-appearance=ios] .pageTitle{font-size:26px;font-weight:700;letter-spacing:-.02em;color:#000}
+[data-appearance=ios] .scroll{padding:6px 20px 4px}
+[data-appearance=ios] .card{padding:14px 16px;margin-bottom:24px;border:0;border-radius:10px;background:#fff;box-shadow:none}
+[data-appearance=ios] .cardTitle{font-size:13px;font-weight:600;color:#000}
+[data-appearance=ios] .cardHint{margin-bottom:10px;font-size:12px;color:#8e8e93}
+[data-appearance=ios] .field{margin-top:12px}
+[data-appearance=ios] .field>label,[data-appearance=ios] .fieldLabel{margin-bottom:5px;font-size:13px;color:#3c3c43}
+[data-appearance=ios] .fieldHint{font-size:12px;color:#8e8e93}
+[data-appearance=ios] input[type=text],[data-appearance=ios] input[type=url],[data-appearance=ios] input[type=password],[data-appearance=ios] input[type=number],[data-appearance=ios] select,[data-appearance=ios] textarea{min-height:40px;padding:9px 12px;font-size:15px;border:0;border-radius:10px;background:#f2f2f7}
+[data-appearance=ios] .selectTrigger{min-height:40px;padding:9px 12px;font-size:15px;border:0;border-radius:10px;background:#f2f2f7}
+[data-appearance=ios] .selectMenu{padding:4px;border:0;border-radius:12px;background:#fff}
+[data-appearance=ios] .selectItem{padding:10px 10px;border-radius:8px;font-size:15px}
+[data-appearance=ios] .selectItem[aria-selected=true]{background:#007aff14;color:#007aff;font-weight:600}
+[data-appearance=ios] .btn{height:36px;padding:0 16px;border:0;border-radius:10px;font-size:14px;background:#f2f2f7;color:#007aff}
 [data-appearance=ios] .btn.primary{background:#007aff;color:#fff}
-[data-appearance=ios] .btn{border-radius:10px;height:34px}
-[data-appearance=ios] .heroCard{background:linear-gradient(135deg,#0a84ff,#007aff)}
+[data-appearance=ios] .btn.danger{background:#ff3b30;color:#fff}
+[data-appearance=ios] .btn.ghost{background:transparent;color:#8e8e93}
+[data-appearance=ios] .tab{height:32px;border-radius:8px;font-size:13px}
+[data-appearance=ios] .tab[aria-selected=true]{background:#007aff14;color:#007aff}
+[data-appearance=ios] .chip{height:30px;border:0;border-radius:999px;background:#f2f2f7;font-size:12.5px;color:#007aff}
+[data-appearance=ios] .chip[aria-pressed=true]{background:#007aff;border-color:transparent;color:#fff}
+[data-appearance=ios] .rowItem{position:relative;padding:13px 0;border-top:0;min-height:44px}
+[data-appearance=ios] .rowItem::before{content:'';position:absolute;left:36px;right:0;top:0;border-top:1px solid #0000000f;pointer-events:none}
+[data-appearance=ios] .rowItem:first-child::before{display:none}
+[data-appearance=ios] .rowIcon{width:28px;height:28px;border-radius:7px;background:#f2f2f7}
+[data-appearance=ios] .rowTitle{font-size:15px}
+[data-appearance=ios] .rowDesc{font-size:12.5px;color:#8e8e93}
+[data-appearance=ios] .note{border-radius:10px;background:#f2f2f7;font-size:12.5px}
+[data-appearance=ios] .badge{height:22px;border-radius:999px;font-size:12px}
+[data-appearance=ios] .statCard{padding:14px 16px}
+[data-appearance=ios] .heroCard{border-radius:12px;background:linear-gradient(135deg,#0a84ff,#007aff)}
 [data-appearance=ios] .heroCard .btn{color:#007aff}
-/* ---- 液态玻璃：半透明 + 背景模糊 + 内高光；不支持 backdrop-filter 时退成高不透明度纯色 ---- */
+[data-appearance=ios] .dialog{border-radius:14px}
+[data-appearance=ios] .dialogActions .btn{flex:1}
+/* 开/关行：文字在左、绿色滑动开关在右（51×31） */
+[data-appearance=ios] .rowCheck{align-items:center;padding:13px 0;border-top:0}
+[data-appearance=ios] .rowCheckText{flex:1;min-width:0}
+[data-appearance=ios] .rowCheck input{appearance:none;-webkit-appearance:none;order:2;flex:none;position:relative;width:51px;height:31px;margin:0 0 0 12px;border-radius:999px;background:#e5e5ea;cursor:pointer;transition:background .2s var(--ds-ease-in-out)}
+[data-appearance=ios] .rowCheck input::after{content:'';position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px #00000030;transition:transform .2s var(--ds-ease-in-out)}
+[data-appearance=ios] .rowCheck input:checked{background:#34c759}
+[data-appearance=ios] .rowCheck input:checked::after{transform:translateX(20px)}
+[data-appearance=ios] .rowCheck input:focus-visible{outline:2px solid #007aff;outline-offset:2px}
+[data-appearance=ios] .rowCheck input:disabled{opacity:.45;cursor:not-allowed}
+[data-appearance=ios] .rowCheckTitle{font-size:15px;font-weight:400}
+[data-appearance=ios] .rowCheckHint{font-size:12.5px;color:#8e8e93}
+/* ---- 液态玻璃 ---- */
 [data-appearance=glass]{
   --dsw-alias-bg-base:#eef1f7;--dsw-alias-bg-layer-2:#ffffff8c;
   --dsw-static-neutral-bluish-50:#eef1f7;--dsw-static-neutral-bluish-75:#ffffffb3;
@@ -306,19 +392,34 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
   --dsw-static-blue-500:#0a84ff;--dsw-alias-state-business-primary:#0a84ff;
   --dsw-alias-button-info-fill:#0a84ff;--dsw-alias-button-info-hover:#0b78e0;
   --dsw-elevation-prominent:0 10px 32px #1b2a4a1f,inset 0 1px 0 #ffffffcc;
-  --dsw-radius-sm:10px;--dsw-radius-md:14px;--dsw-radius-lg:20px;--dsw-radius-xl:24px;
+  --dsw-radius-sm:10px;--dsw-radius-md:14px;--dsw-radius-lg:18px;--dsw-radius-xl:24px;
+  --dsh-content-width:860px;
 }
+/* 关键：.shell 默认用 base 铺满窗口，会把 body 上的光晕整块盖住，玻璃看起来就和纯白一样——
+   这里让 shell 透明，光晕才透得出来（正是「液态」的底色） */
+[data-appearance=glass] .shell{background:transparent}
 [data-appearance=glass] body{background:radial-gradient(1200px 620px at 8% -12%,#cfe0ff,transparent 62%),radial-gradient(900px 520px at 100% 0%,#ffd9e6,transparent 58%),radial-gradient(820px 620px at 50% 120%,#d9fff2,transparent 62%),#eef1f7;background-attachment:fixed}
-[data-appearance=glass] .side,[data-appearance=glass] .topbar{background:#ffffff59;backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%)}
-[data-appearance=glass] .card{backdrop-filter:blur(18px) saturate(170%);-webkit-backdrop-filter:blur(18px) saturate(170%);box-shadow:0 10px 30px #1b2a4a14,inset 0 1px 0 #ffffffcc}
-[data-appearance=glass] .navCell[aria-selected=true]{background:#ffffffcc;box-shadow:0 1px 2px #1b2a4a14}
+[data-appearance=glass] .side,[data-appearance=glass] .topbar{background:#ffffff47;backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);border-color:#ffffff8c}
+[data-appearance=glass] .card{background:linear-gradient(180deg,#ffffff9e,#ffffff6e);border:1px solid #ffffffb5;backdrop-filter:blur(22px) saturate(170%);-webkit-backdrop-filter:blur(22px) saturate(170%);box-shadow:0 10px 30px #1b2a4a14,inset 0 1px 0 #ffffffd9}
+[data-appearance=glass] .cardTitle{font-weight:600;letter-spacing:.01em}
+[data-appearance=glass] input[type=text],[data-appearance=glass] input[type=url],[data-appearance=glass] input[type=password],[data-appearance=glass] input[type=number],[data-appearance=glass] select,[data-appearance=glass] textarea,[data-appearance=glass] .selectTrigger{background:#ffffffa6;border-color:#ffffffcc;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 #ffffffd9}
+[data-appearance=glass] input:focus,[data-appearance=glass] textarea:focus,[data-appearance=glass] .selectTrigger:focus-visible{border-color:#0a84ff;box-shadow:0 0 0 3px #0a84ff2e}
+[data-appearance=glass] .btn{background:#ffffffa6;border-color:#ffffffcc;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+[data-appearance=glass] .btn.primary{background:linear-gradient(180deg,#3d9bff,#0a7cff);border-color:#ffffff5e;color:#fff;box-shadow:0 4px 14px #0a84ff3d,inset 0 1px 0 #ffffff47}
+[data-appearance=glass] .selectMenu{background:#ffffffd9;border-color:#ffffffd9;backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%)}
+[data-appearance=glass] .selectItem[aria-selected=true]{background:#0a84ff1f;color:#0a5fd6;font-weight:500}
+[data-appearance=glass] .navCell[aria-selected=true]{background:#ffffffcc;box-shadow:0 1px 2px #1b2a4a1f,inset 0 1px 0 #fff}
 [data-appearance=glass] .chip[aria-pressed=true]{background:#0a84ff;border-color:transparent;color:#fff}
-[data-appearance=glass] .btn.primary{background:#0a84ff;color:#fff}
-[data-appearance=glass] .heroCard{background:linear-gradient(135deg,#5ea8ffcc,#0a84ffcc);border:1px solid #ffffff8c}
+[data-appearance=glass] .rowIcon{background:#ffffffb3;box-shadow:inset 0 1px 0 #fff}
+[data-appearance=glass] .badge{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+[data-appearance=glass] .note{background:#ffffff8c;border:1px solid #ffffffb5}
+[data-appearance=glass] .dialog{background:#ffffffd9;backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%)}
+[data-appearance=glass] .heroCard{background:linear-gradient(135deg,#3f93ff,#0a6ce0);border:1px solid #ffffff8c;box-shadow:0 12px 34px #0a84ff33,inset 0 1px 0 #ffffff59}
 [data-appearance=glass] .heroCard .btn{color:#0a84ff}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   [data-appearance=glass] .side,[data-appearance=glass] .topbar{background:#ffffffd9}
   [data-appearance=glass] .card{background:#ffffffee}
+  [data-appearance=glass] .selectMenu{background:#fff}
 }
 ${PANEL_CSS}
 `;

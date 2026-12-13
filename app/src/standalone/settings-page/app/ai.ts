@@ -207,11 +207,11 @@ export function populateAi(data: AiSettings): void {
     broken.textContent =
       names.length === 0
         ? ''
-        : '检测到 ' +
+        : '有 ' +
           String(names.length) +
-          ' 个无法解密的旧密钥文件：' +
+          ' 个旧密钥文件解不开（' +
           names.join('、') +
-          '（已改名保留，内容无法恢复）。请重新填写下面的密钥。';
+          '）：多半是本机加密口令变了，内容无法恢复。请在下面重新填写密钥；这些文件已改名保留在数据目录，确认不需要可以手动删除。';
   }
 }
 

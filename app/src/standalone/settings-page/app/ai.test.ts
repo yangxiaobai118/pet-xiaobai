@@ -135,7 +135,7 @@ test('populateAi：回填表单、密钥状态、区域与坏文件提示', () =
   assert.equal(nodes.get('azure-key-state')?.textContent, '尚未设置');
   assert.equal(nodes.get('azureSpeechRegion')?.value, 'eastasia');
   assert.equal(nodes.get('key-broken')?.hidden, false);
-  assert.match(nodes.get('key-broken')?.textContent ?? '', /1 个无法解密的旧密钥文件/);
+  assert.match(nodes.get('key-broken')?.textContent ?? '', /1 个旧密钥文件解不开/);
 });
 
 test('onServicePicked：切到自定义时禁用余额按钮、清空余额结果、置脏', () => {

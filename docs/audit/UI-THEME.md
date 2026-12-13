@@ -16,6 +16,9 @@
 
 ## 二、做法：一个属性 + 令牌覆盖（不重写布局）
 
+> M4（第十节）之后，`macos`/`ios`/`glass` 除了覆盖令牌，还按各自系统重写了控件尺寸与层级；
+> 本节与第三节写的是 M1–M3 的形态，作为演进记录保留。**经典主题始终零覆盖**，这条没变。
+
 设置页的 `:root` 里其实已经写死了整套 `--dsw-*` 令牌的值（[style.ts](../src/standalone/settings-page/style.ts)），
 所以换肤不需要重构那 235 行布局：
 
@@ -28,17 +31,17 @@
 
 ## 三、四套主题的规格
 
-| | 经典（默认） | macOS 系统设置 | 液态玻璃 | iOS 列表 |
-| --- | --- | --- | --- | --- |
-| 页面底 | `#f9fafb` | `#f5f5f7` | 三色径向渐变 + 半透明层 | `#f2f2f7` |
-| 卡片 | 白 / 1px `#00000029` / r16 | 白 / 0.5px / r12 / 阴影 `0 1px 2px` | `#ffffff5e` + `blur(18px) saturate(170%)` + 内高光 / r20 | 白 / 无边框 / r10，组间 22px |
-| 侧栏 | 白 + 右边框 | `#ececee`，选中项白底 + 微阴影 | 半透明 + `blur(20px)` | `#f2f2f7`，选中项浅蓝底 |
-| 顶栏 | 白 | `#f5f5f7`（与页面同色） | 半透明 + 模糊 | `#f2f2f7` |
-| 主按钮 | 近黑 `#0f1115` | `#0071e3` | `#0a84ff` | `#007aff` |
-| 强调色 | `#3b82f6` | `#0071e3` | `#0a84ff` | `#007aff` |
-| 圆角 | 4/8/12/16 | 7/10/12/16 | 10/14/20/24 | 8/10/10/14 |
-| 菜单面板 | 白 98% / r8 / 阴影 `0 8px 28px` | `#f6f6f6f2` + `blur(24px)` / r10 | `#ffffff70` + `blur(22px)` / r16 + 内高光 | 白 97% / r14 / 大阴影 |
-| 菜单行 | hover `rgba(43,99,255,.14)` | hover 纯 `#0071e3` + 白字 | hover `#ffffffb3` | 行高 15px 字号、r10、hover 浅蓝 |
+|          | 经典（默认）                    | macOS 系统设置                      | 液态玻璃                                                 | iOS 列表                        |
+| -------- | ------------------------------- | ----------------------------------- | -------------------------------------------------------- | ------------------------------- |
+| 页面底   | `#f9fafb`                       | `#f5f5f7`                           | 三色径向渐变 + 半透明层                                  | `#f2f2f7`                       |
+| 卡片     | 白 / 1px `#00000029` / r16      | 白 / 0.5px / r12 / 阴影 `0 1px 2px` | `#ffffff5e` + `blur(18px) saturate(170%)` + 内高光 / r20 | 白 / 无边框 / r10，组间 22px    |
+| 侧栏     | 白 + 右边框                     | `#ececee`，选中项白底 + 微阴影      | 半透明 + `blur(20px)`                                    | `#f2f2f7`，选中项浅蓝底         |
+| 顶栏     | 白                              | `#f5f5f7`（与页面同色）             | 半透明 + 模糊                                            | `#f2f2f7`                       |
+| 主按钮   | 近黑 `#0f1115`                  | `#0071e3`                           | `#0a84ff`                                                | `#007aff`                       |
+| 强调色   | `#3b82f6`                       | `#0071e3`                           | `#0a84ff`                                                | `#007aff`                       |
+| 圆角     | 4/8/12/16                       | 7/10/12/16                          | 10/14/20/24                                              | 8/10/10/14                      |
+| 菜单面板 | 白 98% / r8 / 阴影 `0 8px 28px` | `#f6f6f6f2` + `blur(24px)` / r10    | `#ffffff70` + `blur(22px)` / r16 + 内高光                | 白 97% / r14 / 大阴影           |
+| 菜单行   | hover `rgba(43,99,255,.14)`     | hover 纯 `#0071e3` + 白字           | hover `#ffffffb3`                                        | 行高 15px 字号、r10、hover 浅蓝 |
 
 玻璃主题的降级：`@supports not (backdrop-filter:…)` 时整体退成高不透明度纯色（`#ffffffd9` / `#ffffffee`），
 不会出现"半透明但没模糊"的脏效果。
@@ -54,11 +57,11 @@
 
 ## 五、里程碑与验收
 
-| 里程碑 | 内容 | 验收 |
-| --- | --- | --- |
-| **M1** | `shared/appearance.ts` + 三套主题 CSS 块（设置页 + 菜单）+ `main.appearance` 配置 + 服务端注入 + 「外观」卡 + 右键「外观 ▸」 | 四套可切换、可保存；**经典与现在逐像素一致**（叠图对比：0 差异）；`gate.sh` 11 项绿 |
-| **M2** | iOS / macOS 主题细节打磨（行高、分隔线缩进、侧栏分组）+ 对话面板跟主题 | 同上 + 助理/模型/聊天三页截图 |
-| **M3** | 液态玻璃（含 `@supports` 降级）+ 菜单三套主题 + 打包版实测 | `E:\verify` 里实点四套 + 菜单变形；掉帧 ≤ 当前基线 —— 实测玻璃下 163.8 fps（基线 164.4），达标 |
+| 里程碑 | 内容                                                                                                                         | 验收                                                                                           |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **M1** | `shared/appearance.ts` + 三套主题 CSS 块（设置页 + 菜单）+ `main.appearance` 配置 + 服务端注入 + 「外观」卡 + 右键「外观 ▸」 | 四套可切换、可保存；**经典与现在逐像素一致**（叠图对比：0 差异）；`gate.sh` 11 项绿            |
+| **M2** | iOS / macOS 主题细节打磨（行高、分隔线缩进、侧栏分组）+ 对话面板跟主题                                                       | 同上 + 助理/模型/聊天三页截图                                                                  |
+| **M3** | 液态玻璃（含 `@supports` 降级）+ 菜单三套主题 + 打包版实测                                                                   | `E:\verify` 里实点四套 + 菜单变形；掉帧 ≤ 当前基线 —— 实测玻璃下 163.8 fps（基线 164.4），达标 |
 
 截图工具：`node scripts/dev/settings-shot.mjs --tab dash --appearance macos --out shots/theme-macos.png`
 （`--appearance` 参数在 M1 里加）。
@@ -87,17 +90,17 @@
 已完成并提交（`f59dc90` 方案 + 三套 CSS、`6c8f88d` 配置与设置页接线）：`main.appearance` 全链路、
 设置页「外观」卡、四套主题 CSS（设置页 + 菜单）。**剩右键「外观 ▸」子菜单**，按下面 7 步（选方案 A：复用 `PUT /config`，不新增端点、不动 openapi）：
 
-| # | 文件 | 改什么 |
-| --- | --- | --- |
-| 1 | `src/shared/types.ts` | `Pet` 接口加 `appearance?: Appearance`（类型从 `shared/appearance.ts` 导入） |
-| 2 | `src/shared/config.ts` | `flattenConfigPets()` 返回值加 `appearance: conf.appearance as Appearance \| undefined`（条目级字段，与 `physics/font` 同类，必须拍平出来） |
-| 3 | `src/shared/menu/types.ts` | action 联合加 `'set-appearance'`；`MenuLeaf` 加 `appearance?: Appearance`；`MenuBranchId` 加 `'appearance'` |
-| 4 | `src/shared/menu/catalog.ts` | `MENU_ORDER` 在 `'display'` 前插 `'appearance'`；`MENU_LABELS` 加 `appearance: '外观'` |
-| 5 | `src/client/pet/card/entry.ts`（`openMenu` 的 `tail` 数组，约 L410） | 在 `displayMenuBranch()` 前插 `appearanceMenuBranch(cfgRef.current.appearance)`；新函数出四个叶子：`{ label: APPEARANCE_LABELS[x], action: 'set-appearance', appearance: x, hint: x === 当前 ? '当前' : undefined }` |
-| 6 | `src/client/pet/menu-actions.ts`（与 `set-display` 分支并列，约 L194） | 新分支：先 `GET /config` 拿 `main.pets`（**不能直接拿拍平后的 pets**，否则会把文件宠物当 main 写回），再 `PUT /config { pets, appearance }`；失败只 `deps.warn` 不抛 |
-| 7 | 菜单挂载处（`shared/menu.ts` 只做 re-export，实现在 `shared/menu/*`） | 给菜单根节点写 `el.dataset.appearance = 当前外观`——`f59dc90` 里的 `[data-appearance=…] .pet-xiaobai-menu-*` 规则就等这个属性 |
-| 8 | 测试 | `host/config/validate.test.ts` 加三例（`macos` 合法 / `nope` 非法 / `1` 非法）；`client/pet/menu-actions.test.ts` 加一条（点 `set-appearance` 后 `PUT /config` 体里带新值）；`src/standalone/settings.test.ts` 若断言 `PUT /config` 体则补 `appearance: 'classic'` |
-| 9 | 开发工具 | `scripts/dev/settings-shot.mjs` 加 `--appearance <name>`（写进临时数据根的 `main-config.jsonc`），拍四套 × 首页/助理/模型 |
+| #   | 文件                                                                   | 改什么                                                                                                                                                                                                                                                             |
+| --- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | `src/shared/types.ts`                                                  | `Pet` 接口加 `appearance?: Appearance`（类型从 `shared/appearance.ts` 导入）                                                                                                                                                                                       |
+| 2   | `src/shared/config.ts`                                                 | `flattenConfigPets()` 返回值加 `appearance: conf.appearance as Appearance \| undefined`（条目级字段，与 `physics/font` 同类，必须拍平出来）                                                                                                                        |
+| 3   | `src/shared/menu/types.ts`                                             | action 联合加 `'set-appearance'`；`MenuLeaf` 加 `appearance?: Appearance`；`MenuBranchId` 加 `'appearance'`                                                                                                                                                        |
+| 4   | `src/shared/menu/catalog.ts`                                           | `MENU_ORDER` 在 `'display'` 前插 `'appearance'`；`MENU_LABELS` 加 `appearance: '外观'`                                                                                                                                                                             |
+| 5   | `src/client/pet/card/entry.ts`（`openMenu` 的 `tail` 数组，约 L410）   | 在 `displayMenuBranch()` 前插 `appearanceMenuBranch(cfgRef.current.appearance)`；新函数出四个叶子：`{ label: APPEARANCE_LABELS[x], action: 'set-appearance', appearance: x, hint: x === 当前 ? '当前' : undefined }`                                               |
+| 6   | `src/client/pet/menu-actions.ts`（与 `set-display` 分支并列，约 L194） | 新分支：先 `GET /config` 拿 `main.pets`（**不能直接拿拍平后的 pets**，否则会把文件宠物当 main 写回），再 `PUT /config { pets, appearance }`；失败只 `deps.warn` 不抛                                                                                               |
+| 7   | 菜单挂载处（`shared/menu.ts` 只做 re-export，实现在 `shared/menu/*`）  | 给菜单根节点写 `el.dataset.appearance = 当前外观`——`f59dc90` 里的 `[data-appearance=…] .pet-xiaobai-menu-*` 规则就等这个属性                                                                                                                                       |
+| 8   | 测试                                                                   | `host/config/validate.test.ts` 加三例（`macos` 合法 / `nope` 非法 / `1` 非法）；`client/pet/menu-actions.test.ts` 加一条（点 `set-appearance` 后 `PUT /config` 体里带新值）；`src/standalone/settings.test.ts` 若断言 `PUT /config` 体则补 `appearance: 'classic'` |
+| 9   | 开发工具                                                               | `scripts/dev/settings-shot.mjs` 加 `--appearance <name>`（写进临时数据根的 `main-config.jsonc`），拍四套 × 首页/助理/模型                                                                                                                                          |
 
 验收：`pnpm run format && node scripts/check-secrets.mjs --all` 后跑
 `typecheck / lint / format:check / check:cycles / check:runtime / check:openapi / check:i18n / test / test:scripts / bundle`
@@ -125,3 +128,74 @@
       结构侧 `[data-appearance=classic]` 仍为 **0 条**
 
 > 外观这条线（M1/M2/M3）已全部收口。详细证据、命令与踩过的坑见 `UI-THEME-HANDOFF.md` 第六节。
+
+## 十、M4：观感加深（用户反馈「界面风格还是和以前一样」之后的第二轮）
+
+### 10.1 起因与定性
+
+A1 是**纯结构改造**（19 个字符串生成器 → 真模块），承诺零视觉变化，所以「看起来一样」当时是对的。
+但用户看的是**观感**：三套主题 M1–M3 只换了颜色/圆角/阴影令牌，布局骨架、控件高度、分组方式仍是经典那套，
+于是 `macos` 落成了「换了苹果灰的同一页」，`ios` 落成了「换了系统蓝的同一页」。
+
+### 10.2 本轮改了什么（只改 CSS，不动 DOM 与字段 id）
+
+|        | macOS 设置                                                                 | iOS 列表                                          | 液态玻璃                                                |
+| ------ | -------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------- |
+| 标题   | 顶栏居中 13px 半粗（系统设置工具栏）                                       | 26px 粗体大标题 + 64px 顶栏                       | 原样                                                    |
+| 侧栏   | 竖向渐晕 + 选中项**强调色填充白字**（内联 svg 用 `currentColor` 自动反白） | 32–38px 行高、系统蓝文字                          | 26px 模糊 + 半透明白                                    |
+| 卡片   | 白 / r10 / 0.5px 边 / `0 1px 2px`                                          | 白 / r10 / 无边框 / 24px 组间距 / 分隔线内缩 36px | 半透明渐变 + `blur(22px) saturate(170%)` + 内高光 / r18 |
+| 控件   | 26px 高 / r6 / 内阴影                                                      | 40px 高 / r10 / 灰底无边框                        | 半透明白 + `blur(10px)` + 聚焦蓝色光晕                  |
+| 开关   | **38×22 滑动开关**（`appearance:none` + `::after` 滑块），开启 `#0a84ff`   | **51×31 绿色开关**，开启 `#34c759`                | 保持方框 + 蓝色 accent                                  |
+| 主按钮 | 渐变蓝 `#2f96ff→#0a7dff`                                                   | 系统蓝实心                                        | 渐变蓝 + 蓝色外发光                                     |
+| 内容宽 | 720px                                                                      | 680px                                             | 860px                                                   |
+
+**顺带修掉的真 bug**：`.shell` 默认用 `--dsw-alias-bg-base` 铺满窗口，把 `body` 上的三色光晕整块盖住，
+玻璃主题因此和「纯白 + 半透明卡」没区别（M3 的截图里就是这个样子）。改成 `[data-appearance=glass] .shell{background:transparent}`
+后光晕才透出来——这是「液体」感的底色，不是装饰。
+
+### 10.3 经典主题零覆盖的复核
+
+`[data-appearance=classic]` 仍然 **0 条**：本轮所有新增规则都挂在 `[data-appearance=macos|ios|glass]` 下，
+经典主题取到的仍是第二节那套原始样式，逐像素不变（M1 的叠图基线仍然有效）。
+
+### 10.4 证据
+
+- 截图（`pnpm run bundle` 后 `node scripts/dev/settings-shot.mjs`）：
+  `shots/new-model-{macos,glass,ios}.png`、`shots/new-settings-{macos,ios}.png`、`shots/new-assistant-macos.png`、`shots/new-dash-glass.png`；
+  改前对照 `shots/probe-model-{classic,macos,glass}.png`。
+- 打包版：`E:erify` 覆盖后在同一份真实数据上实点（见 10.5）。
+- 门禁：`gate.sh` 11 项全绿；单测口径与交接一致。
+
+### 10.5 功能冒烟：`pnpm run smoke:settings`
+
+「界面好看了但功能别坏」需要可重跑的证据，所以这一轮补了一个交互冒烟脚本
+（`app/scripts/dev/settings-smoke.mjs` + `-main.cjs`，临时数据根 + 离屏 Electron，不碰用户真实配置）：
+
+| 步骤        | 断言                                                                                                             |
+| ----------- | ---------------------------------------------------------------------------------------------------------------- |
+| `boot`      | 9 个分区点得开、标题与选中态跟着变、面板有内容；渲染器 `level>=2` 的控制台报错为空                               |
+| `model`     | 服务商下拉 4 项；选「DeepSeek 官方」后 `#key-label` 与 `#baseUrl` 都跟着换                                       |
+| `settings`  | 四套外观切一遍 `data-appearance` 与 `aria-pressed` 都对；开关翻转；autostart **只读**校验（不点，会写 HKCU Run） |
+| `memory`    | 预置一轮 → 界面「删这一轮」→ 确认 → 概览计数与 `memory.json` 都真的少了那一轮                                    |
+| `pets`      | 「新增」后下拉多一只 → 「删除」+ 确认后回到一只（只改草稿）                                                      |
+| `mcp`       | 新增 stdio 服务出现在清单 → 行内删除；不保存，`mcp.json` 不变                                                    |
+| `assistant` | 新增「通用 webhook」通道 0→1 行 → 删除回到 0 行；不保存                                                          |
+| `chat`      | 对话面板挂载成功（输入框 + 发送按钮），不发消息                                                                  |
+
+退出码：全过 0 / 有失败 1 / 起不来 2 / 超时 3。实测 **8/8 通过**。
+控制台白名单只有 Electron CSP 警告与一条已知欠债（见 10.6），别的一律判红。
+
+### 10.6 已知欠债：对话面板的 React key
+
+`client/chat/view-node.ts` 里多处静态 `children: [...]` 没写 `key`，React 18 dev 构建会对每个组件类型各报一次
+`Each child in a list should have a unique "key" prop`。**不是功能故障**（生产构建不报，界面也正常），
+但属于同一类遗留（本轮已顺手补了 `approvals` 列表的 `key: one.id`）。要根治得把 `client/chat` 里所有静态
+`children: [...]` 改成变参调用或补 key，属于独立的一批活；在那之前冒烟只把这一条原文登记进白名单，
+新增的列表缺 key 依旧会让 `boot` 判红。
+
+### 10.7 同一轮修的两个小问题
+
+1. 「旧密钥解不开」提示从红色错误行（`fieldHint[data-error=true]`）改成琥珀色警告块（`.note.warn`）：
+   密钥确实要重填，但这不是页面出错，红字会让人以为功能坏了。
+2. `PetChatPanel` 的审批卡片列表缺 React `key`（控制台一直刷 `Each child in a list should have a unique "key"`），
+   补成 `key: one.id`——审批是并发出现的，缺 key 会让节点复用错位。
