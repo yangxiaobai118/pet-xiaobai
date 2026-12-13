@@ -72,7 +72,17 @@
 - `app/assistant.ts` 数据层（993 行的前半段：草稿/提交体/保存/删除/测试/审批回应/测试消息）✅ —— 9 条用例：文案助手、白名单解析、按类型的提交体（密钥留空不提交、allowedChats 只给 IM）、状态四档、白名单采纳、增删与展开、保存的 issues+needOverwrite+pending 回执、删除已有通道的写回与回滚、测试消息前置校验；卡片与重画在 `assistant-cards`（下一步），用 `setAssistantRenderer` 反向注册
 - `app/assistant-cards.ts` 通道配置卡 ✅ —— 6 条用例（摘要行、展开后的四个密钥框+白名单、环境变量覆盖只读、未生效/测试结果/最近消息/被拒一键采纳、按类型加通道、problem 警告）；分区重画在 `assistant-render.ts`（下一步）
 - `app/assistant-render.ts` 分区重画 ✅ —— 五张卡（通道 / 未启用 / 会话映射 / 出站队列 / 待确认审批 / 测试消息）+ 自定义注册重画钩子
-- `app/boot.ts`(198) + `app/index.ts` ⬜ 下一步（装配：注册面板、接线 chrome、首屏加载）
+- `app/boot.ts` + `app/index.ts` ✅ —— 分区切换（数据类分区进来刷新）、两个 AI 下拉挂载、Chrome 静态表单接线（两套保存、聊天两视图、脏标记离开提醒）、首屏加载顺序（目录 → 配置 → 概览 → 记忆明细）、面板注册表登记；**还没迁完的三个面板走 `setBootExtras` 注入**（记忆 / 宠物实例卡 / 宠物包），迁完那天它们自己注册一次即可
+
+### 剩余（切换前的最后一批）
+
+| 步骤 | 内容 |
+| --- | --- |
+| ① 三个面板 | `memory`(173) / `pet-card`(150) / `pet-pack`(187) —— 迁完并各自 `setBootExtras` 注册 |
+| ② tsdown entry | `app/index.ts` → `lib/settings-page.js`（IIFE）；服务端「读产物 + `window.__settingsBoot` 前导」 |
+| ③ 切开关 | 删旧 `script/*.ts` 与 `settingsScript` |
+| ④ 验收 | `settings.test.ts` 的 vm 用例迁成模块单测；九分区 × 四外观像素 diff |
+
 
 之后是收尾：
 | ⑪ 收尾：`assistant`(993) / `mcp`(682) / `boot`(198) + `app/index.ts` | ⬜ | boot 是装配入口，最后迁 |
