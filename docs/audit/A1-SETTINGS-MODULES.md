@@ -8,7 +8,7 @@
 
 | 项 | 数字 |
 | --- | --- |
-| 模块数 | **19** 个（已迁 8 个：core / overlay / widgets / rows / autostart / history / avatar / model-picker）（`script/*.ts`，另有 3 个测试文件） |
+| 模块数 | **19** 个（已迁 9 个：core / overlay / widgets / rows / autostart / history / avatar / model-picker / plugin-host）（`script/*.ts`，另有 3 个测试文件） |
 | 代码行数 | **5233** 行（其中生产代码 ≈ 4800） |
 | 服务端插值 | **16 处**，全在 `core.ts`（10）、`globals.ts`（4）、`avatar.ts`（2） |
 | 装配方式 | `settings-page.ts` 把 19 段字符串 `join('\n')`，包一层 `(function () { … boot(); })();` |
@@ -56,12 +56,13 @@
 | ⑤ 共用行/卡部件 `app/rows.ts`（badge / rowItem / statCard / mount / cardWith / sinceText / nameIn） | ✅ | 从 `overview.ts` 顶部拆出；`panels-rows.test.ts` 3 条用例。**发现**：所谓「叶子面板」其实都依赖这层，所以先迁它 |
 | ⑥ 面板 `app/autostart.ts` + `app/history.ts` | ✅ | autostart 3 条用例（状态→开关/位置、不支持态禁用、失败态状态行）；history 2 条用例（倒序/工具行与审批行徽标/空态/失败态/切视图 aria） |
 | ⑦ `app/avatar.ts` + `app/model-picker.ts` | ✅ | avatar 5 条用例（logo 地址/缩放/带令牌 fetch→blob/上传后版本号自增/内置条目禁上传）；model-picker 4 条用例（显示名、请求体、拉取→弹菜单→填入、空候选/403/失败）。`protocolSelect` 全局改成 `protocolOf()` 注入 |
-| ⑧ 剩余叶子：`memory`(173) / `pet-card`(150) / `pet-pack`(187) / `plugin-host`(212) | ⬜ 下一步 | 逐个迁；`pet-card` 里 `renderPetsPanel` 是 hub，迁的时候改成由 pets 注入 |
-| ⑨ **hub 一组**：`pets`(336) / `globals`(317) / `ai`(363) / `overview`(205) / `dash`(138) | ⬜ | **必须一起迁**：`pets` 直接调 `petCard`/`petAreaCards`/`settingsAreaCards`/`modelAreaCards`/`memoryAreaCards`；`overview` 直接调 `renderDash`/`renderAssistant`/`renderModelStatus`/`renderMemory`/`renderMcp`；`dash` 用 `overview` 的数据层 + `dashPet` + `loadAvatar` + `selectTab`。切法是给 hub 引入**面板注册表**（`PanelRenderers`/`registerPanels`），正好是 A2 想做的事，提前落一小步 |
-| ⑩ 收尾：`assistant`(993) / `mcp`(682) / `boot`(198) + `app/index.ts` | ⬜ | boot 是装配入口，最后迁 |
-| ⑪ 三个大面板（assistant 993 / mcp 682 / boot 198）+ 入口 `app/index.ts` | ⬜ | |
-| ⑫ tsdown entry + 服务端读产物 + 删旧路径 | ⬜ | 切换前先拍九分区 × 四外观基线图 |
-| ⑬ `settings.test.ts` 迁移 | ⬜ | |
+| ⑧ `app/plugin-host.ts` | ✅ | 6 条用例（清单与三类徽标、启用/禁用/重启/安装的请求、空目录前置校验、失败不清空清单、加载态）。刷新后的「概览刷新」改成注入钩子 `setPluginChangeHook` |
+| ⑨ 其余三个「叶子」其实都挂在 hub 上 | ⬜ 并入 ⑩ | `memory` 用 `overview` 数据 + `loadOverview` + `currentPets`；`pet-card` 用 `renderPetsPanel`/`addPet`/`removePet`；`pet-pack` 用 `loadPets`。三者都改成注入钩子即可，但**最优做法是在 hub 组里一次改完** |
+| ⑩ **hub 一组**：`pets`(336) / `globals`(317) / `ai`(363) / `overview`(205) / `dash`(138) | ⬜ | **必须一起迁**：`pets` 直接调 `petCard`/`petAreaCards`/`settingsAreaCards`/`modelAreaCards`/`memoryAreaCards`；`overview` 直接调 `renderDash`/`renderAssistant`/`renderModelStatus`/`renderMemory`/`renderMcp`；`dash` 用 `overview` 的数据层 + `dashPet` + `loadAvatar` + `selectTab`。切法是给 hub 引入**面板注册表**（`PanelRenderers`/`registerPanels`），正好是 A2 想做的事，提前落一小步 |
+| ⑪ 收尾：`assistant`(993) / `mcp`(682) / `boot`(198) + `app/index.ts` | ⬜ | boot 是装配入口，最后迁 |
+| ⑫ 三个大面板（assistant 993 / mcp 682 / boot 198）+ 入口 `app/index.ts` | ⬜ | |
+| ⑬ tsdown entry + 服务端读产物 + 删旧路径 | ⬜ | 切换前先拍九分区 × 四外观基线图 |
+| ⑭ `settings.test.ts` 迁移 | ⬜ | |
 
-> 旧的 `script/*.ts` 在 ⑫ 之前**一行都不删**：迁移期两套并存，页面只跑旧的那套，新模块由 `tsc` 与单测覆盖。
+> 旧的 `script/*.ts` 在 ⑬ 之前**一行都不删**：迁移期两套并存，页面只跑旧的那套，新模块由 `tsc` 与单测覆盖。
 > 这样任何一步中断，页面都还是能用的。
