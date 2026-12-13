@@ -26,6 +26,8 @@ export interface SettingsBoot {
   readonly logoUrl: string;
   /** 头像长边上限（`client/settings/avatar-upload.ts` 的 AVATAR_MAX_SIDE）。 */
   readonly avatarMaxSide: number;
+  /** 只在 DSH 宿主里可用的语音识别实现 id（独立模式不列出来）。 */
+  readonly hiddenSpeechIds: readonly string[];
   readonly voices: readonly VoiceOption[];
   readonly defaultVoice: string;
   readonly fonts: readonly string[];

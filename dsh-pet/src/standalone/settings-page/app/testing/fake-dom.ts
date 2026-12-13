@@ -177,6 +177,7 @@ export const DEFAULT_BOOT = {
   routePath: '/pet-xiaobai',
   logoUrl: '/pet-xiaobai/logo',
   avatarMaxSide: 512,
+  hiddenSpeechIds: ['dsh'],
   voices: [{ id: 'azure/x', name: '音色', tag: '', provider: 'Azure' }],
   defaultVoice: 'azure/x',
   fonts: ['f1'],

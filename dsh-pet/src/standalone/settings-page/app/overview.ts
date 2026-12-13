@@ -40,6 +40,11 @@ export interface OverviewData {
 /** 最近一次拉到的只读数据；null = 还没拉过。 */
 export let overview: OverviewData | null = null;
 
+/** 写入只读数据（`loadOverview` 与单测共用；模块内 `let` 不能从外部直接赋值）。 */
+export function setOverviewData(next: OverviewData | null): void {
+  overview = next;
+}
+
 /** 在途的那次加载（并发点击复用同一个）。 */
 let overviewLoading: Promise<OverviewData> | null = null;
 
@@ -115,7 +120,7 @@ export function loadOverview(): Promise<OverviewData> {
       callApi<unknown>('GET', '/llm-latency').catch(() => null),
       callApi<unknown>('GET', '/agent/mcp').catch(() => null),
     ]);
-    overview = {
+    const data: OverviewData = {
       runs,
       approvals,
       stats,
@@ -134,9 +139,10 @@ export function loadOverview(): Promise<OverviewData> {
       latency,
       mcp,
     };
+    setOverviewData(data);
     overviewLoading = null;
     renderReadOnlySections();
-    return overview;
+    return data;
   })();
   return overviewLoading;
 }
