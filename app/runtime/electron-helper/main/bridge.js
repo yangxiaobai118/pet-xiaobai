@@ -70,7 +70,7 @@ function createBridge({ isBridge, prefix, origin, token, callbackToken, onQuit }
       // （否则 Windows 通知区会留下「鼠标划过才消失」的幽灵图标，重启几次就多几个）。
       // 令牌不匹配一律 403：本机任何进程都能连 127.0.0.1，不能让它们随手关掉桌宠。
       if (req.method === 'POST' && req.url === '/quit') {
-        if (!tokenMatches(req.headers['x-dsh-pet-helper-token'], callbackToken)) {
+        if (!tokenMatches(req.headers['x-pet-xiaobai-helper-token'], callbackToken)) {
           res.writeHead(403, { 'content-type': 'text/plain' });
           res.end('dsh-pet: forbidden');
           return;
@@ -79,7 +79,7 @@ function createBridge({ isBridge, prefix, origin, token, callbackToken, onQuit }
         res.writeHead(200, { 'content-type': 'text/plain' });
         res.end('ok');
         // 受理了才打：这一行是「请退到了没有」的唯一证据；403 不打，避免误调刷屏
-        console.error('[dsh-pet-desktop-helper] quit requested, exiting');
+        console.error('[pet-xiaobai-desktop-helper] quit requested, exiting');
         if (typeof onQuit === 'function') setTimeout(() => onQuit(), QUIT_FLUSH_DELAY_MS);
         return;
       }
@@ -106,19 +106,22 @@ function createBridge({ isBridge, prefix, origin, token, callbackToken, onQuit }
       });
     });
     server.on('error', (e) => {
-      console.error('[dsh-pet-desktop-helper] bridge callback server error:', String(e && e.message ? e.message : e));
+      console.error(
+        '[pet-xiaobai-desktop-helper] bridge callback server error:',
+        String(e && e.message ? e.message : e),
+      );
     });
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
       bridgeCallbackUrl = 'http://127.0.0.1:' + (addr && typeof addr === 'object' ? addr.port : 0) + '/respond';
-      console.error('[dsh-pet-desktop-helper] bridge callback: ' + bridgeCallbackUrl);
+      console.error('[pet-xiaobai-desktop-helper] bridge callback: ' + bridgeCallbackUrl);
     });
     return server;
   }
 
   /** 处理一个渲染端请求：拼宿主请求行 → 等应答 → 组装 Response（素材读盘） */
   async function handleBridgeRequest(request) {
-    const url = new URL(request.url); // dsh-pet-bridge://app/pet-xiaobai/...
+    const url = new URL(request.url); // pet-xiaobai-bridge://app/pet-xiaobai/...
     const method = request.method || 'GET';
     let body;
     // PATCH 也带体（待办的部分更新）：漏读会让宿主收到空体，把一次正常修改当成坏 JSON。
@@ -157,7 +160,7 @@ function createBridge({ isBridge, prefix, origin, token, callbackToken, onQuit }
           headers: { ...headers, 'content-length': String(data.length), 'accept-ranges': 'bytes' },
         });
       } catch (e) {
-        console.error('[dsh-pet-desktop-helper] bridge file read failed:', resp.file, e);
+        console.error('[pet-xiaobai-desktop-helper] bridge file read failed:', resp.file, e);
         return new Response('dsh-pet: asset read failed', { status: 500, headers });
       }
     }

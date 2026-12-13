@@ -45,7 +45,7 @@ function dispatch(
         rejectRequest(res, 405, '仅支持 GET');
         return;
       }
-      sendJson(res, 200, options.status?.() ?? { name: 'dsh-pet-standalone' }, true);
+      sendJson(res, 200, options.status?.() ?? { name: 'pet-xiaobai-standalone' }, true);
       return;
     }
     if (pathname === '/shutdown') {
@@ -142,7 +142,7 @@ function dispatch(
     if (!route) {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
       res.end(
-        `dsh-pet-standalone: 没有匹配的路由（已注册：${options.routes.map((item) => item.path).join(', ') || '无'}）`,
+        `pet-xiaobai-standalone: 没有匹配的路由（已注册：${options.routes.map((item) => item.path).join(', ') || '无'}）`,
       );
       return;
     }

@@ -180,7 +180,7 @@ test('createDpi.dpiProbeArgs：透传主进程的 --ozone-platform 与 --no-sand
   const probeArgs = (sw: Record<string, string | boolean>): string[] => {
     const getSwitchValue = (k: string) => (typeof sw[k] === 'string' ? sw[k] : '');
     const commandLine = { hasSwitch: (k: string) => Boolean(sw[k]), getSwitchValue, appendSwitch: () => {} };
-    return createDpi({ app: { getPath: () => '/nonexistent-dsh-pet-test', commandLine }, ...base }).dpiProbeArgs();
+    return createDpi({ app: { getPath: () => '/nonexistent-pet-xiaobai-test', commandLine }, ...base }).dpiProbeArgs();
   };
   assert.deepEqual(probeArgs({ 'ozone-platform': 'x11' }), ['--ozone-platform=x11']);
   assert.deepEqual(probeArgs({ 'no-sandbox': true, 'ozone-platform': 'x11' }), [

@@ -10,7 +10,7 @@ import { CFG } from './constants.ts';
 import type { Transport } from './transport.ts';
 
 /** sessionStorage 里记锁号的键前缀（按宠物分开）。 */
-const LOCK_KEY = 'dsh-pet-baifan/lock/';
+const LOCK_KEY = 'pet-xiaobai-baifan/lock/';
 
 /** 锁被撤掉的原因：用户拖走 / 过期 / 被别的插件抢。 */
 export type LockLoss = 'lock-lost' | 'lock-required' | null;

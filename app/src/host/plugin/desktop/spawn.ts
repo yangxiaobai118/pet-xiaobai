@@ -129,7 +129,7 @@ export function createDesktopSpawn(deps: DesktopSpawnInput) {
           //   web        = dsh web → DSH 站点
           DSH_PET_OPEN_TARGET: resolveOpenTarget(siteUrl, isDesktopHost()),
           DSH_PET_SCALE: '1',
-          // 打开 bridge 协议：main.js 注册 dsh-pet-bridge scheme，把渲染端请求经管道转给宿主
+          // 打开 bridge 协议：main.js 注册 pet-xiaobai-bridge scheme，把渲染端请求经管道转给宿主
           DSH_PET_BRIDGE: '1',
           // 每只桌面宠物一个局部小窗口：透传宠物列表（[{id,size}]）
           DSH_PET_PETS: JSON.stringify(desktopPetList()),

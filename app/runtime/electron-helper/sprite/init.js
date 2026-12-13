@@ -155,8 +155,8 @@ Object.assign(PetSprite.prototype, {
     this.el.style.setProperty('--pet-size', this.size + 'px');
     // 字号（配置 font）：按本宠物尺寸算好最终 px 注入，气泡与提示的 CSS 读这两个变量
     const fontPx = S.resolveFontPx(this.font, this.size);
-    this.el.style.setProperty('--dsh-pet-font-bubble', fontPx.bubble + 'px');
-    this.el.style.setProperty('--dsh-pet-font-tip', fontPx.tip + 'px');
+    this.el.style.setProperty('--pet-xiaobai-font-bubble', fontPx.bubble + 'px');
+    this.el.style.setProperty('--pet-xiaobai-font-tip', fontPx.tip + 'px');
     const stage = document.createElement('div');
     stage.className = 'pet-stage';
     // 位移恒定：拖拽中也不取消，否则视频会相对光标上跳、抓取点全程偏移 bottomPad。

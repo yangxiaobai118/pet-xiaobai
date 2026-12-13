@@ -238,7 +238,7 @@ export class HelperProcess {
     return child;
   }
 
-  /** stdout 按行缓冲：`dsh-pet-bridge:` 前缀整行 = 协议请求，其余 = 日志行。 */
+  /** stdout 按行缓冲：`pet-xiaobai-bridge:` 前缀整行 = 协议请求，其余 = 日志行。 */
   private onStdoutChunk(chunk: string): void {
     this.stdoutBuffer += chunk;
     let nl: number;

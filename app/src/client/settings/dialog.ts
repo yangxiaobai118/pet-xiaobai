@@ -106,7 +106,7 @@ export function makeDialog(rt: SettingsRuntime): FunctionComponent<DialogProps> 
                       key: 'ok',
                       type: 'button',
                       onClick: props.onDismiss,
-                      className: 'dsh-pet-cfg__btn is-primary',
+                      className: 'pet-xiaobai-cfg__btn is-primary',
                       children: t('ok'),
                     }),
                   ]
@@ -115,7 +115,7 @@ export function makeDialog(rt: SettingsRuntime): FunctionComponent<DialogProps> 
                       key: 'cancel',
                       type: 'button',
                       onClick: props.onDismiss,
-                      className: 'dsh-pet-cfg__btn',
+                      className: 'pet-xiaobai-cfg__btn',
                       children: t('cancel'),
                     }),
                     h('button', {
@@ -124,7 +124,7 @@ export function makeDialog(rt: SettingsRuntime): FunctionComponent<DialogProps> 
                       onClick: props.onConfirm,
                       // 删除与强行重建带破坏性，用危险色；同步与恢复默认是主色。
                       className:
-                        'dsh-pet-cfg__btn ' +
+                        'pet-xiaobai-cfg__btn ' +
                         (confirmable.kind === 'remove' || confirmable.kind === 'corrupt' ? 'is-danger' : 'is-primary'),
                       children: confirmLabel(confirmable.kind, t),
                     }),

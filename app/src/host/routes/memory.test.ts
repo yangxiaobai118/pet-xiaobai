@@ -23,7 +23,7 @@ import {
 let dir = '';
 
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), 'dsh-pet-memory-'));
+  dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-memory-'));
 });
 
 after(() => {

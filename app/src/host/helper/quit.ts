@@ -44,7 +44,7 @@ export async function requestHelperQuit(options: HelperQuitOptions): Promise<boo
   try {
     const resp = await (fetchImpl ?? fetch)(quitUrlOf(callbackUrl), {
       method: 'POST',
-      headers: { 'x-dsh-pet-helper-token': token },
+      headers: { 'x-pet-xiaobai-helper-token': token },
       signal: AbortSignal.timeout(timeoutMs),
     });
     return resp.ok;

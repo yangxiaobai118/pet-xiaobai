@@ -14,7 +14,7 @@
 const STYLE_TAG = 'app/nav-icon.css';
 
 /** 打在目标行 `<button>` 上的标记属性：React 从不 diff 它，重渲染 / 切语言都不会掉。 */
-const MARK = 'data-dsh-pet-nav';
+const MARK = 'data-pet-xiaobai-nav';
 
 /** 设置面板根节点：shell 用 `createPortal` 挂到 body 上。 */
 const PANEL_SELECTOR = '[data-shortcut-modal="settings"]';

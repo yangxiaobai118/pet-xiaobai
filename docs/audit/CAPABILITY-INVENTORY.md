@@ -16,7 +16,7 @@
 | 包类型 | ESM（`"type": "module"`） | `app/package.json:43` |
 | 宿主半侧入口 | `main: lib/index.js`，Cordis 插件（`name` / `inject` / `apply`） | `app/package.json:44`；`app/src/host/index.ts:48-58` |
 | 浏览器半侧入口 | `exports["./client"] → lib/client.js`，经 `window.__ModuleLoader__.load` 注入 | `app/package.json:53-56`；`app/src/client/index.ts:17-19` |
-| 独立模式入口 | `bin.dsh-pet-standalone → lib/standalone.js` | `app/package.json:45-47` |
+| 独立模式入口 | `bin.pet-xiaobai-standalone → lib/standalone.js` | `app/package.json:45-47` |
 | src 总量 | 741 文件：app 5 / client 237 / host 272 / shared 161 / standalone 66 | 基线事实；`standalone` 66 已用 `glob` 复核 |
 | 桌面运行壳 | `runtime/electron-helper/` 36 文件 + `runtime/bootstrap.mjs` | `glob app/runtime/**` |
 | 构建/脚本链 | `scripts/`（prepare/build-desktop-core/dist/publish/prepack-check/check-openapi/tests…） | `app/package.json:76-101` |

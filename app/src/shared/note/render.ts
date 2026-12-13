@@ -128,22 +128,22 @@ function noteRowOf(
   todoTitles: ReadonlyMap<string, string>,
   handlers: NoteListHandlers,
 ): HTMLLIElement {
-  const row = element('li', 'dsh-pet-note-row');
+  const row = element('li', 'pet-xiaobai-note-row');
   row.dataset.id = note.id;
   row.setAttribute('role', 'button');
   row.tabIndex = 0;
 
-  const pin = element('span', 'dsh-pet-note-pin', note.isPinned ? '📌' : '');
+  const pin = element('span', 'pet-xiaobai-note-pin', note.isPinned ? '📌' : '');
   if (!note.isPinned) pin.setAttribute('aria-hidden', 'true');
 
-  const main = element('div', 'dsh-pet-note-row-main');
-  const title = element('div', 'dsh-pet-note-row-title', note.title);
-  const meta = element('div', 'dsh-pet-note-row-meta');
-  if (note.category !== null) meta.append(element('span', 'dsh-pet-note-tag', note.category));
+  const main = element('div', 'pet-xiaobai-note-row-main');
+  const title = element('div', 'pet-xiaobai-note-row-title', note.title);
+  const meta = element('div', 'pet-xiaobai-note-row-meta');
+  if (note.category !== null) meta.append(element('span', 'pet-xiaobai-note-tag', note.category));
   meta.append(element('span', '', relativeTime(note.updatedAt, now)));
   const todoTitle = note.todoId === null ? undefined : todoTitles.get(note.todoId);
   if (todoTitle !== undefined) {
-    const linked = element('span', 'dsh-pet-note-row-todo', `· ${todoTitle}`);
+    const linked = element('span', 'pet-xiaobai-note-row-todo', `· ${todoTitle}`);
     meta.append(linked);
   } else if (note.body !== '') {
     // 没有关联待办时用正文摘要补位：行内信息不浪费在一行空白上。
@@ -211,7 +211,7 @@ export function renderNoteDetail(view: NoteDetailView): void {
   } else {
     parts.preview.textContent = '';
     if (note.body.trim() === '') {
-      parts.preview.appendChild(element('p', 'dsh-pet-note-p', '（还没有正文）'));
+      parts.preview.appendChild(element('p', 'pet-xiaobai-note-p', '（还没有正文）'));
     } else {
       appendMarkdown(parts.preview, parseMarkdown(note.body));
     }
@@ -360,7 +360,7 @@ export function openNoteMenu(parts: NotePanelParts, anchor: HTMLElement, entries
   menu.textContent = '';
   for (const entry of entries) {
     if (entry.separator === true) {
-      menu.append(element('div', 'dsh-pet-note-menu-sep'));
+      menu.append(element('div', 'pet-xiaobai-note-menu-sep'));
       continue;
     }
     const item = buttonOf(entry);
@@ -394,7 +394,7 @@ export function openNoteMenu(parts: NotePanelParts, anchor: HTMLElement, entries
  * @returns 尚未挂进菜单的按钮。
  */
 function buttonOf(entry: NoteMenuEntry): HTMLButtonElement {
-  const node = element('button', 'dsh-pet-note-menu-item' + (entry.active === true ? ' is-on' : ''), entry.label);
+  const node = element('button', 'pet-xiaobai-note-menu-item' + (entry.active === true ? ' is-on' : ''), entry.label);
   node.type = 'button';
   node.setAttribute('aria-label', entry.label);
   if (entry.danger === true) node.classList.add('is-danger');

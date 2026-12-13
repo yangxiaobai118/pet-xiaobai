@@ -33,7 +33,7 @@ const previousHome = process.env.DSH_HOME;
 const previousInProcess = process.env.DSH_PET_IN_PROCESS;
 
 before(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'dsh-pet-config-concurrency-'));
+  dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-config-concurrency-'));
   const pkg = join(dir, 'package');
   mkdirSync(join(pkg, 'assets'), { recursive: true });
   copyFileSync(new URL('../../assets/config.jsonc', import.meta.url), join(pkg, 'assets/config.jsonc'));

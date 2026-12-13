@@ -45,7 +45,7 @@ const DEFAULTS = { ...PHYSICS };
 
 /** 找到标题行右侧动作组里的那个按钮。 */
 function resetButton(tree: unknown): Node {
-  const acts = flatten(tree).find((node) => node.props?.className === 'dsh-pet-cfg__cardActs');
+  const acts = flatten(tree).find((node) => node.props?.className === 'pet-xiaobai-cfg__cardActs');
   assert.ok(acts, '标题行应有一个右侧动作组');
   const button = flatten(acts).find((node) => node.tag === 'button');
   assert.ok(button, '动作组里应有一个按钮');

@@ -54,7 +54,7 @@ export function makeTodoBubble(rt: TodoBubbleRuntime) {
       const panel = createTodoPanel({
         onClose: () => closeRef.current(),
         // 点宠物本体不收起：拖它走是常见需求，收起就没法一边看清单一边挪位置。
-        keepOpenOn: (target) => target instanceof Element && target.closest('.dsh-pet-hit') !== null,
+        keepOpenOn: (target) => target instanceof Element && target.closest('.pet-xiaobai-hit') !== null,
         onOpenNotesForTodo: (todoId) => openNoteRef.current?.(todoId),
         onOpenNotes: () => openNotesRef.current?.(),
       });
@@ -64,7 +64,7 @@ export function makeTodoBubble(rt: TodoBubbleRuntime) {
 
     return h('div', {
       ref: hostRef,
-      className: 'dsh-pet-bubble dsh-pet-todo-bubble' + (on ? ' is-on' : ''),
+      className: 'pet-xiaobai-bubble pet-xiaobai-todo-bubble' + (on ? ' is-on' : ''),
     });
   };
 }

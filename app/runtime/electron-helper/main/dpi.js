@@ -61,7 +61,7 @@ function createDpi({ app, screen, mainPath, linuxPointer, dpiProbe, dpiMark, for
       writeFileSync(dpiCacheFile(), JSON.stringify({ scaleFactor: value }), 'utf8');
       return true;
     } catch (e) {
-      console.error('[dsh-pet-desktop-helper] write dpi cache failed:', String(e && e.message ? e.message : e));
+      console.error('[pet-xiaobai-desktop-helper] write dpi cache failed:', String(e && e.message ? e.message : e));
       return false;
     }
   }
@@ -103,7 +103,7 @@ function createDpi({ app, screen, mainPath, linuxPointer, dpiProbe, dpiMark, for
   function probePrimaryScale() {
     let out = '';
     try {
-      out = execFileSync(process.execPath, [...dpiProbeArgs(), mainPath, '--dsh-pet-dpi-probe'], dpiProbeOptions());
+      out = execFileSync(process.execPath, [...dpiProbeArgs(), mainPath, '--pet-xiaobai-dpi-probe'], dpiProbeOptions());
     } catch (e) {
       // 只认 stdout，不认退出码：不开窗口的 Electron 进程调 app.exit() 在 Windows 上偶发
       // 0xC0000005（退出期访问违例），但那时值早就写出来了，丢掉它纯属浪费一次冷启动。
@@ -116,7 +116,7 @@ function createDpi({ app, screen, mainPath, linuxPointer, dpiProbe, dpiMark, for
           .filter(Boolean)
           .join(' ');
         console.error(
-          '[dsh-pet-desktop-helper] dpi probe failed:',
+          '[pet-xiaobai-desktop-helper] dpi probe failed:',
           String(e && e.message ? e.message : e).split('\n')[0],
           detail,
         );
@@ -143,17 +143,17 @@ function createDpi({ app, screen, mainPath, linuxPointer, dpiProbe, dpiMark, for
         const value = parseProbeOutput(stdout);
         if (!(value > 0) && error) {
           console.error(
-            '[dsh-pet-desktop-helper] dpi probe failed:',
+            '[pet-xiaobai-desktop-helper] dpi probe failed:',
             String(error && error.message ? error.message : error).split('\n')[0],
           );
         }
         resolve(value);
       };
       try {
-        execFile(process.execPath, [...dpiProbeArgs(), mainPath, '--dsh-pet-dpi-probe'], dpiProbeOptions(), done);
+        execFile(process.execPath, [...dpiProbeArgs(), mainPath, '--pet-xiaobai-dpi-probe'], dpiProbeOptions(), done);
       } catch (error) {
         console.error(
-          '[dsh-pet-desktop-helper] dpi probe failed:',
+          '[pet-xiaobai-desktop-helper] dpi probe failed:',
           String(error && error.message ? error.message : error).split('\n')[0],
         );
         resolve(0);
@@ -177,7 +177,7 @@ function createDpi({ app, screen, mainPath, linuxPointer, dpiProbe, dpiMark, for
       }
     } catch (error) {
       console.error(
-        '[dsh-pet-desktop-helper] dpi 探测失败，按不补偿继续:',
+        '[pet-xiaobai-desktop-helper] dpi 探测失败，按不补偿继续:',
         String(error && error.message ? error.message : error),
       );
       PRIMARY_SCALE = 0;

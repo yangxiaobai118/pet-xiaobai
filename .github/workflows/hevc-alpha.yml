@@ -98,7 +98,7 @@ jobs:
           set -euo pipefail
           # 输出到仓库根（$(pwd) = GITHUB_WORKSPACE）下的 app/assets/；
           # 用 python3 zipfile 打包（macOS 自带 zip 的退出码在中文文件名下不稳定，绕开）
-          zip_path="$(pwd)/app/assets/dsh-pet-mov-${{ steps.release.outputs.tag }}.zip"
+          zip_path="$(pwd)/app/assets/pet-xiaobai-mov-${{ steps.release.outputs.tag }}.zip"
           python3 - "$zip_path" <<'EOF'
           import sys, zipfile, glob
           zp = sys.argv[1]
@@ -133,5 +133,5 @@ jobs:
             - 解压后文件名与 webm 一一对应，放入素材目录即可
 
             由 hevc-alpha 流水线自动生成。固定 tag，每次运行同名重建（指向最新提交）。
-          files: ${{ github.workspace }}/app/assets/dsh-pet-mov-${{ steps.release.outputs.tag }}.zip
+          files: ${{ github.workspace }}/app/assets/pet-xiaobai-mov-${{ steps.release.outputs.tag }}.zip
           fail_on_unmatched_files: true

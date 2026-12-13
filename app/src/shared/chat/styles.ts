@@ -12,56 +12,56 @@ export const CHAT_INPUT_MIN_H = 38;
  *  初始 160px，随输入增宽、封顶 340px 后折行，达到可用高度后滚动；回车发送，Esc 或点外关闭。
  *  宽度由 JS 按文本测量覆盖根元素宽度。 */
 export const CHAT_CSS = [
-  '.dsh-pet-chat{position:fixed;z-index:2147483001;width:160px;max-width:80vw;',
+  '.pet-xiaobai-chat{position:fixed;z-index:2147483001;width:160px;max-width:80vw;',
   'background:rgba(255,255,255,.98);border:1px solid rgba(0,0,0,.12);border-radius:10px;',
   'box-shadow:0 10px 32px rgba(0,0,0,.22);color:#2b2b2b;font-size:14px;line-height:1.5;',
   // 字体与桌宠气泡同款（上首软糖体，两端均已注入 @font-face），风格一致不显正式。
-  // 字体族走全局配置变量 --dsh-pet-font-family：弹窗挂在 body 下、继承不到宠物根容器，由两端注入在 documentElement。
+  // 字体族走全局配置变量 --pet-xiaobai-font-family：弹窗挂在 body 下、继承不到宠物根容器，由两端注入在 documentElement。
   // 字号保持固定 14px：配置里的 font.size 只作用于气泡与悬浮提示。
-  "font-family:var(--dsh-pet-font-family,'ShangshouSoftCandy','Yuanti SC','YouYuan','幼圆','Comic Sans MS','PingFang SC','Microsoft YaHei',sans-serif);",
+  "font-family:var(--pet-xiaobai-font-family,'ShangshouSoftCandy','Yuanti SC','YouYuan','幼圆','Comic Sans MS','PingFang SC','Microsoft YaHei',sans-serif);",
   'box-sizing:border-box;user-select:none;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain}',
-  '.dsh-pet-chat *{box-sizing:border-box}',
+  '.pet-xiaobai-chat *{box-sizing:border-box}',
   // 滚动条：根容器（弹窗位置溢出）与输入框（超过 220px）都会滚。Chromium 系走 ::-webkit-scrollbar，
   // Firefox 走 scrollbar-width/scrollbar-color；thumb 用 border + background-clip 内缩留白，
   // 与右键菜单同一套观感，避免桌面端露出原生黑白滚动条。
-  '.dsh-pet-chat,.dsh-pet-chat-input{scrollbar-width:thin;scrollbar-color:rgba(0,0,0,.22) transparent}',
-  '.dsh-pet-chat::-webkit-scrollbar,.dsh-pet-chat-input::-webkit-scrollbar{width:8px;height:8px}',
-  '.dsh-pet-chat::-webkit-scrollbar-track,.dsh-pet-chat-input::-webkit-scrollbar-track{background:transparent}',
-  '.dsh-pet-chat::-webkit-scrollbar-thumb,.dsh-pet-chat-input::-webkit-scrollbar-thumb{background:rgba(0,0,0,.16);border-radius:4px;',
+  '.pet-xiaobai-chat,.pet-xiaobai-chat-input{scrollbar-width:thin;scrollbar-color:rgba(0,0,0,.22) transparent}',
+  '.pet-xiaobai-chat::-webkit-scrollbar,.pet-xiaobai-chat-input::-webkit-scrollbar{width:8px;height:8px}',
+  '.pet-xiaobai-chat::-webkit-scrollbar-track,.pet-xiaobai-chat-input::-webkit-scrollbar-track{background:transparent}',
+  '.pet-xiaobai-chat::-webkit-scrollbar-thumb,.pet-xiaobai-chat-input::-webkit-scrollbar-thumb{background:rgba(0,0,0,.16);border-radius:4px;',
   'border:2px solid transparent;background-clip:content-box}',
-  '.dsh-pet-chat::-webkit-scrollbar-thumb:hover,.dsh-pet-chat-input::-webkit-scrollbar-thumb:hover{background:rgba(43,99,255,.4);',
+  '.pet-xiaobai-chat::-webkit-scrollbar-thumb:hover,.pet-xiaobai-chat-input::-webkit-scrollbar-thumb:hover{background:rgba(43,99,255,.4);',
   'border:2px solid transparent;background-clip:content-box}',
-  '.dsh-pet-chat::-webkit-scrollbar-corner,.dsh-pet-chat-input::-webkit-scrollbar-corner{background:transparent}',
-  '.dsh-pet-chat-input{display:block;width:100%;border:none;outline:none;background:transparent;',
+  '.pet-xiaobai-chat::-webkit-scrollbar-corner,.pet-xiaobai-chat-input::-webkit-scrollbar-corner{background:transparent}',
+  '.pet-xiaobai-chat-input{display:block;width:100%;border:none;outline:none;background:transparent;',
   'padding:8px 11px 9px;font-size:14px;line-height:1.45;color:#2b2b2b;font-family:inherit;',
   `resize:none;flex:0 1 auto;min-height:${CHAT_INPUT_MIN_H}px;max-height:220px;overflow-x:hidden;overflow-y:auto;`,
   'user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}',
-  '.dsh-pet-chat-actions,.dsh-pet-chat-limit,.dsh-pet-chat-hint,.dsh-pet-chat-err{flex-shrink:0}',
-  '.dsh-pet-chat-input::placeholder{color:rgba(43,43,43,.45)}',
-  '.dsh-pet-chat-input:disabled{opacity:.55}',
+  '.pet-xiaobai-chat-actions,.pet-xiaobai-chat-limit,.pet-xiaobai-chat-hint,.pet-xiaobai-chat-err{flex-shrink:0}',
+  '.pet-xiaobai-chat-input::placeholder{color:rgba(43,43,43,.45)}',
+  '.pet-xiaobai-chat-input:disabled{opacity:.55}',
   // 操作行：上传 / 截屏 / 按住说话三枚图标按钮（无边框、悬停才显底）
-  '.dsh-pet-chat-actions{display:flex;align-items:center;gap:6px;padding:0 8px 7px}',
-  '.dsh-pet-chat-btn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;',
+  '.pet-xiaobai-chat-actions{display:flex;align-items:center;gap:6px;padding:0 8px 7px}',
+  '.pet-xiaobai-chat-btn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;',
   'border:none;border-radius:6px;background:transparent;color:rgba(43,43,43,.62);font-size:14px;line-height:1;',
   'cursor:pointer;transition:background .15s,color .15s}',
-  '.dsh-pet-chat-btn:hover{background:rgba(0,0,0,.06);color:rgba(43,43,43,.9)}',
-  '.dsh-pet-chat-btn:disabled{opacity:.45;cursor:default}',
-  '.dsh-pet-chat-btn svg{display:block}',
+  '.pet-xiaobai-chat-btn:hover{background:rgba(0,0,0,.06);color:rgba(43,43,43,.9)}',
+  '.pet-xiaobai-chat-btn:disabled{opacity:.45;cursor:default}',
+  '.pet-xiaobai-chat-btn svg{display:block}',
   // 话筒：录音中常亮红底 + 呼吸，告诉用户「正在听」。状态由 dom 写在 data-hear 上。
-  '.dsh-pet-chat-btn[data-hear="recording"]{color:#e5484d;background:rgba(229,72,77,.14)}',
-  '.dsh-pet-chat-btn[data-hear="recording"]:hover{background:rgba(229,72,77,.2);color:#e5484d}',
-  '.dsh-pet-chat-btn[data-hear="recording"] svg{animation:dsh-pet-hear-pulse 1s ease-in-out infinite}',
-  '@keyframes dsh-pet-hear-pulse{0%,100%{opacity:1}50%{opacity:.4}}',
+  '.pet-xiaobai-chat-btn[data-hear="recording"]{color:#e5484d;background:rgba(229,72,77,.14)}',
+  '.pet-xiaobai-chat-btn[data-hear="recording"]:hover{background:rgba(229,72,77,.2);color:#e5484d}',
+  '.pet-xiaobai-chat-btn[data-hear="recording"] svg{animation:pet-xiaobai-hear-pulse 1s ease-in-out infinite}',
+  '@keyframes pet-xiaobai-hear-pulse{0%,100%{opacity:1}50%{opacity:.4}}',
   // 已选图片：跟在两枚按钮右侧的一枚小图，不占额外一行
-  '.dsh-pet-chat-attach{display:none;align-items:center;gap:4px;margin-left:2px}',
-  '.dsh-pet-chat-attach[data-on="1"]{display:inline-flex}',
-  '.dsh-pet-chat-thumb{width:24px;height:24px;object-fit:cover;border-radius:4px;',
+  '.pet-xiaobai-chat-attach{display:none;align-items:center;gap:4px;margin-left:2px}',
+  '.pet-xiaobai-chat-attach[data-on="1"]{display:inline-flex}',
+  '.pet-xiaobai-chat-thumb{width:24px;height:24px;object-fit:cover;border-radius:4px;',
   'border:1px solid rgba(0,0,0,.1);flex:0 0 auto;background:rgba(0,0,0,.06)}',
-  '.dsh-pet-chat-attach-x{border:none;background:transparent;color:rgba(43,43,43,.45);cursor:pointer;',
+  '.pet-xiaobai-chat-attach-x{border:none;background:transparent;color:rgba(43,43,43,.45);cursor:pointer;',
   'font-size:12px;line-height:1;padding:2px 3px;border-radius:4px}',
-  '.dsh-pet-chat-attach-x:hover{background:rgba(0,0,0,.08);color:rgba(43,43,43,.85)}',
-  '.dsh-pet-chat-hint{display:none;color:rgba(43,43,43,.55);font-size:12px;padding:0 12px 8px}',
-  '.dsh-pet-chat-err,.dsh-pet-chat-limit{color:#d94f3d;font-size:12px;padding:0 12px 8px;white-space:pre-wrap;overflow-wrap:anywhere}',
+  '.pet-xiaobai-chat-attach-x:hover{background:rgba(0,0,0,.08);color:rgba(43,43,43,.85)}',
+  '.pet-xiaobai-chat-hint{display:none;color:rgba(43,43,43,.55);font-size:12px;padding:0 12px 8px}',
+  '.pet-xiaobai-chat-err,.pet-xiaobai-chat-limit{color:#d94f3d;font-size:12px;padding:0 12px 8px;white-space:pre-wrap;overflow-wrap:anywhere}',
 ].join('');
 
 /** 输入框宽度自适应参数：初始小宽，随文本增宽，封顶后折行增高。 */

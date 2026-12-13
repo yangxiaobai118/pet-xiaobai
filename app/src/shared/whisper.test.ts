@@ -36,8 +36,8 @@ describe('memeImageUrl —— 表情包图片地址', () => {
   test('base 语义 = 已含 /pet-xiaobai 的宿主基址（与视频 assetBase 一致）', () => {
     // 桌面 bridge 模式：传 BASE 本身（它已含 /pet-xiaobai），不得再拼一次
     assert.equal(
-      memeImageUrl('可爱', 'dsh-pet-bridge://app/pet-xiaobai'),
-      'dsh-pet-bridge://app/pet-xiaobai/pic/memes/' + encodeURIComponent('可爱') + '.png',
+      memeImageUrl('可爱', 'pet-xiaobai-bridge://app/pet-xiaobai'),
+      'pet-xiaobai-bridge://app/pet-xiaobai/pic/memes/' + encodeURIComponent('可爱') + '.png',
     );
     // 桌面 HTTP 直连模式：同上
     assert.equal(
@@ -49,7 +49,7 @@ describe('memeImageUrl —— 表情包图片地址', () => {
   });
 
   test('不得出现重复的 /pet-xiaobai 段（桌面端图裂的成因）', () => {
-    for (const base of ['dsh-pet-bridge://app/pet-xiaobai', 'http://127.0.0.1:8080/pet-xiaobai']) {
+    for (const base of ['pet-xiaobai-bridge://app/pet-xiaobai', 'http://127.0.0.1:8080/pet-xiaobai']) {
       const url = memeImageUrl('可爱', base);
       assert.equal(url.split('/pet-xiaobai').length - 1, 1, url);
     }
@@ -202,8 +202,8 @@ describe('createMemeImage —— 两端共用的配图节点', () => {
   test('两端选择器/变量都写在 shared 里（避免浏览器与桌面各写一份走样）', () => {
     assert.ok(MEME_BUBBLE_CSS.includes('.' + MEME_IMG_CLASS));
     assert.ok(MEME_BUBBLE_CSS.includes('.' + MEME_BUBBLE_CLASS));
-    // 尺寸同时兼容两端变量名：浏览器 --dsh-pet-size、桌面 --pet-size
-    assert.ok(MEME_BUBBLE_CSS.includes('--dsh-pet-size'));
+    // 尺寸同时兼容两端变量名：浏览器 --pet-xiaobai-size、桌面 --pet-size
+    assert.ok(MEME_BUBBLE_CSS.includes('--pet-xiaobai-size'));
     assert.ok(MEME_BUBBLE_CSS.includes('--pet-size'));
   });
 });

@@ -37,7 +37,7 @@ export function writeStandaloneRuntime(home: string, details: RuntimeDetails): (
   const file = join(directory, 'standalone-runtime.json');
   try {
     writePrivateJson(file, {
-      name: 'dsh-pet-standalone',
+      name: 'pet-xiaobai-standalone',
       pid: process.pid,
       startedAt: new Date().toISOString(),
       ...details,

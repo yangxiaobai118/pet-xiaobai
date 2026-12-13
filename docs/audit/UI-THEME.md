@@ -21,7 +21,7 @@
 
 - 主题 = `[data-appearance="macos|glass|ios"]` 下**覆盖同名令牌**（颜色/圆角/阴影/字体），
   再加少量结构性覆盖（侧栏分组、行高、卡片阴影、主按钮配色）。
-- 属性挂在 `<html>`（设置页）与右键菜单根节点 `.dsh-pet-menu`（浮层）上：
+- 属性挂在 `<html>`（设置页）与右键菜单根节点 `.pet-xiaobai-menu`（浮层）上：
   - 设置页：`<html data-appearance="…">`，由服务端拼进 HTML（**首屏不闪**）；
   - 菜单：渲染菜单时把配置值写成根节点的 `data-appearance`，只影响自家节点、不污染宿主页面。
 - 经典主题 = **零覆盖**（一条规则都不加），因此"经典和现在一模一样"是结构性保证，不是靠对齐像素。
@@ -95,7 +95,7 @@
 | 4 | `src/shared/menu/catalog.ts` | `MENU_ORDER` 在 `'display'` 前插 `'appearance'`；`MENU_LABELS` 加 `appearance: '外观'` |
 | 5 | `src/client/pet/card/entry.ts`（`openMenu` 的 `tail` 数组，约 L410） | 在 `displayMenuBranch()` 前插 `appearanceMenuBranch(cfgRef.current.appearance)`；新函数出四个叶子：`{ label: APPEARANCE_LABELS[x], action: 'set-appearance', appearance: x, hint: x === 当前 ? '当前' : undefined }` |
 | 6 | `src/client/pet/menu-actions.ts`（与 `set-display` 分支并列，约 L194） | 新分支：先 `GET /config` 拿 `main.pets`（**不能直接拿拍平后的 pets**，否则会把文件宠物当 main 写回），再 `PUT /config { pets, appearance }`；失败只 `deps.warn` 不抛 |
-| 7 | 菜单挂载处（`shared/menu.ts` 只做 re-export，实现在 `shared/menu/*`） | 给菜单根节点写 `el.dataset.appearance = 当前外观`——`f59dc90` 里的 `[data-appearance=…] .dsh-pet-menu-*` 规则就等这个属性 |
+| 7 | 菜单挂载处（`shared/menu.ts` 只做 re-export，实现在 `shared/menu/*`） | 给菜单根节点写 `el.dataset.appearance = 当前外观`——`f59dc90` 里的 `[data-appearance=…] .pet-xiaobai-menu-*` 规则就等这个属性 |
 | 8 | 测试 | `host/config/validate.test.ts` 加三例（`macos` 合法 / `nope` 非法 / `1` 非法）；`client/pet/menu-actions.test.ts` 加一条（点 `set-appearance` 后 `PUT /config` 体里带新值）；`src/standalone/settings.test.ts` 若断言 `PUT /config` 体则补 `appearance: 'classic'` |
 | 9 | 开发工具 | `scripts/dev/settings-shot.mjs` 加 `--appearance <name>`（写进临时数据根的 `main-config.jsonc`），拍四套 × 首页/助理/模型 |
 

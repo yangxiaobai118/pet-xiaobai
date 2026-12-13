@@ -10,7 +10,7 @@
 export const ROUTE = '/pet-xiaobai';
 
 /** 菜单 owner：与原扩展同名，装过老扩展的用户升级后不会多出一份重复项。 */
-export const OWNER = 'dsh-pet-baifan';
+export const OWNER = 'pet-xiaobai-baifan';
 
 /** 菜单项文案；宿主按文案回传点击，属于协议的一部分。 */
 export const LABEL = '吃白饭';
@@ -75,12 +75,12 @@ export const LINES = {
 } as const;
 
 /** 样式表去重标记（与 dsh-pet 的 data-plugin-css 约定一致）。 */
-export const STYLE_TAG = 'dsh-pet-baifan/baifan.css';
+export const STYLE_TAG = 'pet-xiaobai-baifan/baifan.css';
 
 /** 覆盖层根节点 id，重复挂载时按它摘掉旧的。 */
-export const ROOT_ID = 'dsh-pet-baifan-root';
+export const ROOT_ID = 'pet-xiaobai-baifan-root';
 
-/** 覆盖层压在桌宠之上（桌宠 `.dsh-pet-root` 是 z-index:40）；只保证这一层关系。 */
+/** 覆盖层压在桌宠之上（桌宠 `.pet-xiaobai-root` 是 z-index:40）；只保证这一层关系。 */
 const Z_INDEX = 50;
 
 /** 覆盖层与米饭、分数的样式。 */
@@ -89,7 +89,7 @@ export const CSS = [
   // 直接子级：宿主给 macOS 写的 body > :not(#root){no-drag} 命中不到它，所以这里不声明
   // -webkit-app-region——那条声明会在 Windows 上生成一块铺满全窗的 no-drag 排除区，
   // 把标题栏拖拽带整条挖掉（#323 / #324）。
-  '#dsh-pet-baifan-root{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:' + Z_INDEX + '}',
+  '#pet-xiaobai-baifan-root{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:' + Z_INDEX + '}',
   '.bf-rice{position:absolute;transform-origin:50% 100%;will-change:transform,opacity;',
   'user-select:none;-webkit-user-drag:none;pointer-events:none}',
   '.bf-score{position:absolute;display:flex;align-items:center;gap:6px;',

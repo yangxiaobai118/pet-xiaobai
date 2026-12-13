@@ -96,7 +96,7 @@ describe('spawnOpener —— 只看 spawn 事件', () => {
 
   test('命令不存在时给出 spawn-failed 而不是抛异常', async () => {
     const rec = recordingLogger();
-    const outcome = await spawnOpener({ command: 'dsh-pet-no-such-command-xyz', args: [] }, rec.logger);
+    const outcome = await spawnOpener({ command: 'pet-xiaobai-no-such-command-xyz', args: [] }, rec.logger);
     assert.equal(outcome.revealed, false);
     if (!outcome.revealed) assert.equal(outcome.reason, 'spawn-failed');
     assert.equal(rec.warn.length, 1);

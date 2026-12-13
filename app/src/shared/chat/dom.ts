@@ -50,7 +50,7 @@ export interface ChatDom {
 function iconButton(title: string, icon: SVGElement): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'dsh-pet-chat-btn';
+  btn.className = 'pet-xiaobai-chat-btn';
   btn.title = title;
   btn.setAttribute('aria-label', title);
   btn.appendChild(icon);
@@ -87,17 +87,17 @@ function enableAutoResize(input: HTMLTextAreaElement, root: HTMLElement, updateL
  */
 export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hearUrl?: string } = {}): ChatDom {
   const root = document.createElement('div');
-  root.className = 'dsh-pet-chat';
+  root.className = 'pet-xiaobai-chat';
 
   const input = document.createElement('textarea');
-  input.className = 'dsh-pet-chat-input';
+  input.className = 'pet-xiaobai-chat-input';
   input.placeholder = '说点什么…';
   input.setAttribute('aria-label', '桌宠对话消息');
   input.title = '回车发送 · Shift + 回车换行';
   input.rows = 1;
 
   const limit = document.createElement('div');
-  limit.className = 'dsh-pet-chat-limit';
+  limit.className = 'pet-xiaobai-chat-limit';
   limit.setAttribute('role', 'status');
   const validateLength = (): boolean => {
     const tooLong = isChatMessageTooLong(input.value);
@@ -110,11 +110,11 @@ export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hea
   };
 
   const err = document.createElement('div');
-  err.className = 'dsh-pet-chat-err';
+  err.className = 'pet-xiaobai-chat-err';
   err.style.display = 'none';
 
   const hint = document.createElement('div');
-  hint.className = 'dsh-pet-chat-hint';
+  hint.className = 'pet-xiaobai-chat-hint';
   let hintTimer = 0;
   /** 常驻提示：录音与识别期间一直显示，由调用点自己收。 */
   const showHint = (text: string): void => {
@@ -141,20 +141,20 @@ export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hea
   fileInput.style.display = 'none';
 
   const attach = document.createElement('div');
-  attach.className = 'dsh-pet-chat-attach';
+  attach.className = 'pet-xiaobai-chat-attach';
   const thumb = document.createElement('img');
-  thumb.className = 'dsh-pet-chat-thumb';
+  thumb.className = 'pet-xiaobai-chat-thumb';
   thumb.alt = '已选图片';
   const attachX = document.createElement('button');
   attachX.type = 'button';
-  attachX.className = 'dsh-pet-chat-attach-x';
+  attachX.className = 'pet-xiaobai-chat-attach-x';
   attachX.textContent = '✕';
   attachX.title = '移除图片';
   attachX.setAttribute('aria-label', '移除图片');
   attach.append(thumb, attachX);
 
   const actions = document.createElement('div');
-  actions.className = 'dsh-pet-chat-actions';
+  actions.className = 'pet-xiaobai-chat-actions';
   actions.append(pickBtn, shotBtn, micBtn, fileInput, attach);
 
   root.append(input, limit, actions, hint, err);

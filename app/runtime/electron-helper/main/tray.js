@@ -80,7 +80,10 @@ function createTray({
         fs.rmSync(dataLocationMarker, { force: true });
       }
     } catch (e) {
-      console.error('[dsh-pet-desktop-helper] data location switch failed:', String(e && e.message ? e.message : e));
+      console.error(
+        '[pet-xiaobai-desktop-helper] data location switch failed:',
+        String(e && e.message ? e.message : e),
+      );
       return;
     }
     // 切换是「下次启动按新目录跑」：把提示写进新目录，等重启后的实例弹气泡说明。
@@ -93,7 +96,10 @@ function createTray({
           'utf8',
         );
       } catch (e) {
-        console.error('[dsh-pet-desktop-helper] write switch notice failed:', String(e && e.message ? e.message : e));
+        console.error(
+          '[pet-xiaobai-desktop-helper] write switch notice failed:',
+          String(e && e.message ? e.message : e),
+        );
       }
     }
     if (appMode) {
@@ -110,9 +116,9 @@ function createTray({
     try {
       fs.mkdirSync(currentDataRoot, { recursive: true });
       const error = await shell.openPath(currentDataRoot);
-      if (error) console.error('[dsh-pet-desktop-helper] open data folder failed:', String(error));
+      if (error) console.error('[pet-xiaobai-desktop-helper] open data folder failed:', String(error));
     } catch (e) {
-      console.error('[dsh-pet-desktop-helper] open data folder failed:', String(e && e.message ? e.message : e));
+      console.error('[pet-xiaobai-desktop-helper] open data folder failed:', String(e && e.message ? e.message : e));
     }
   }
 
@@ -124,7 +130,7 @@ function createTray({
       const icon = balloonIcon();
       tray.displayBalloon(icon === undefined ? { title, content } : { title, content, icon });
     } catch (e) {
-      console.error('[dsh-pet-desktop-helper] tray balloon failed:', String(e && e.message ? e.message : e));
+      console.error('[pet-xiaobai-desktop-helper] tray balloon failed:', String(e && e.message ? e.message : e));
     }
   }
 
@@ -138,7 +144,7 @@ function createTray({
       text = fs.readFileSync(file, 'utf8').trim();
       fs.rmSync(file, { force: true });
     } catch (e) {
-      console.error('[dsh-pet-desktop-helper] read switch notice failed:', String(e && e.message ? e.message : e));
+      console.error('[pet-xiaobai-desktop-helper] read switch notice failed:', String(e && e.message ? e.message : e));
       return;
     }
     showBalloon('配置位置已切换', text || '现在使用：' + currentDataRoot);
@@ -147,7 +153,7 @@ function createTray({
   /** 写回某只宠物的 display：宿主写完配置会重启本进程，响应可能永远不回（同 sprite.js 的 setPetDisplay） */
   function traySetPetDisplay(id, display) {
     hostRequest('POST', petRoute + '/pet-display', JSON.stringify({ id, display })).catch((e) => {
-      console.error('[dsh-pet-desktop-helper] tray pet-display failed:', String(e && e.message ? e.message : e));
+      console.error('[pet-xiaobai-desktop-helper] tray pet-display failed:', String(e && e.message ? e.message : e));
     });
   }
 
@@ -157,7 +163,7 @@ function createTray({
     let img = nativeImage.createFromPath(file);
     if (img.isEmpty()) {
       // 读不到图标 = 托盘不可见但菜单逻辑照跑，最难查的一种坏法：必须留下能定位的日志
-      console.error('[dsh-pet-desktop-helper] tray icon missing or unreadable: ' + file);
+      console.error('[pet-xiaobai-desktop-helper] tray icon missing or unreadable: ' + file);
       return img;
     }
     img = img.resize({ width: 16, height: 16 });
@@ -190,7 +196,10 @@ function createTray({
     try {
       return JSON.parse((await hostRequest('GET', petRoute + '/quit')).body || '{}').canQuit === true;
     } catch (e) {
-      console.error('[dsh-pet-desktop-helper] quit capability probe failed:', String(e && e.message ? e.message : e));
+      console.error(
+        '[pet-xiaobai-desktop-helper] quit capability probe failed:',
+        String(e && e.message ? e.message : e),
+      );
       return false;
     }
   }
@@ -205,7 +214,7 @@ function createTray({
     try {
       return app.getLoginItemSettings().openAtLogin === true;
     } catch (e) {
-      console.error('[dsh-pet-desktop-helper] read login item failed:', String(e && e.message ? e.message : e));
+      console.error('[pet-xiaobai-desktop-helper] read login item failed:', String(e && e.message ? e.message : e));
       return false;
     }
   }
@@ -220,7 +229,10 @@ function createTray({
       try {
         autostart.setEnabled(!isAutostartOn());
       } catch (e) {
-        console.error('[dsh-pet-desktop-helper] write autostart entry failed:', String(e && e.message ? e.message : e));
+        console.error(
+          '[pet-xiaobai-desktop-helper] write autostart entry failed:',
+          String(e && e.message ? e.message : e),
+        );
       }
       await refreshTray();
       return;
@@ -228,7 +240,7 @@ function createTray({
     try {
       app.setLoginItemSettings({ openAtLogin: !isAutostartOn() });
     } catch (e) {
-      console.error('[dsh-pet-desktop-helper] set login item failed:', String(e && e.message ? e.message : e));
+      console.error('[pet-xiaobai-desktop-helper] set login item failed:', String(e && e.message ? e.message : e));
     }
     await refreshTray();
   }
@@ -270,7 +282,7 @@ function createTray({
       }
       // 交给宿主停机：它会先停本进程再退，所以这条请求不用等结果
       hostRequest('POST', petRoute + '/quit').catch((e) => {
-        console.error('[dsh-pet-desktop-helper] tray quit failed:', String(e && e.message ? e.message : e));
+        console.error('[pet-xiaobai-desktop-helper] tray quit failed:', String(e && e.message ? e.message : e));
       });
     };
     // 宠物勾选是「每只宠物显示在哪」，自启与退出是应用级动作：靠一条分隔线把两类分开，
@@ -333,7 +345,7 @@ function createTray({
       if (platform.leftClickPopsMenu) tray.on('click', () => tray.popUpContextMenu());
       announceSwitch();
     } catch (e) {
-      console.error('[dsh-pet-desktop-helper] tray init failed:', String(e && e.message ? e.message : e));
+      console.error('[pet-xiaobai-desktop-helper] tray init failed:', String(e && e.message ? e.message : e));
     }
   }
 
@@ -344,7 +356,7 @@ function createTray({
       const menu = await buildMenu();
       if (menu !== null) tray.setContextMenu(menu);
     } catch (e) {
-      console.error('[dsh-pet-desktop-helper] tray refresh failed:', String(e && e.message ? e.message : e));
+      console.error('[pet-xiaobai-desktop-helper] tray refresh failed:', String(e && e.message ? e.message : e));
     }
   }
 
@@ -357,7 +369,7 @@ function createTray({
       try {
         tray.destroy();
       } catch (e) {
-        console.error('[dsh-pet-desktop-helper] tray destroy failed:', String(e && e.message ? e.message : e));
+        console.error('[pet-xiaobai-desktop-helper] tray destroy failed:', String(e && e.message ? e.message : e));
       }
       tray = null;
     },

@@ -9,7 +9,7 @@
 | 路径 | 职责（依据） | 规模 / 关键文件 |
 | --- | --- | --- |
 | `app/` | 插件包根，可独立 npm 发布；全部可执行代码在此（`app/package.json:1-101`） | 见第 2 节 |
-| `assets/screenshots/` | 仅供 README 展示的运行截图，不含任何运行时代码（`README.md:98-107` 引用 8 张 png；`glob` 实测仅 `dsh-pet-running-1..8.png`） | 8 个 png |
+| `assets/screenshots/` | 仅供 README 展示的运行截图，不含任何运行时代码（`README.md:98-107` 引用 8 张 png；`glob` 实测仅 `pet-xiaobai-running-1..8.png`） | 8 个 png |
 | `scripts/` | 素材生成链（源视频 → 透明动画），Python / zsh / Swift，与插件运行时无关（各文件头） | 11 个文件，见下表 |
 | `prompts/` | 动画生成提示词配方（绿幕规范 + 按秒分解），README 称「① 提示词（配方）」 | 3 个 md：`桌面宠物 10 秒动作提示词.md`、`睡觉动作提示词.md`、`系统通知图标 AI 生成提示词.md` |
 | `tools/` | 开发工具：HTTP 接口调试页 + Cordis 客户端探针 + DPI 探针 + 透明 webm 预览页 | `api-tester.cjs`（同源代理 + CORS 补齐，`tools/api-tester.cjs:1-14`）、`api-tester.html`、`preview.html`（透明 WebM 预览）、`probe-dpi.cjs`（多屏异构 DPI 探针，`tools/probe-dpi.cjs:1-14`）、`cordis-probe/`（同页客户端插件示例 + mock 服务商，含 `test/*.test.mjs`） |
@@ -19,7 +19,7 @@
 | `.gitignore` / `.gitattributes` | 忽略 `step01..step04`、`pr/`、`prproj/`、`video/*.mp4`、`.tools/`、`app/lib/`、`app/runtime/electron-helper/shared-core.js`、`app/dist-app/`、`app/data/`（`.gitignore:1-46`） | — |
 | 根文档 | `README.md`、`INSTALL.md`、`FEATURES.md`、`CONFIG.md`、`API.md`、`CORDIS.md`、`CORDIS-API.md`、`MAKE-YOUR-OWN-PET.md`、`openapi.yaml`（OpenAPI 3.1 契约，由 `app/scripts/check-openapi.mjs` 校验）、`LICENSE`（MIT） | `glob pet-xiaobai/*.*` 实测 11 项 + `LICENSE` |
 | `docs/` | 本次审计新建的文档目录，仓库此前不存在（`glob pet-xiaobai/docs/**` 无命中） | 本文件所在目录 |
-| `.agents/` | 仓库自带的开发规范技能：`skills/{dsh-pet-dev,dsh-plugin-comment-spec,dsh-plugin-standards,git-commit,npm-release,task-guardrails}/SKILL.md`（`find .agents -type f` 实测 6 个文件）。**注意：`glob` 工具不匹配隐藏目录，用 `find` 复核才发现** | 6 个 SKILL.md |
+| `.agents/` | 仓库自带的开发规范技能：`skills/{pet-xiaobai-dev,dsh-plugin-comment-spec,dsh-plugin-standards,git-commit,npm-release,task-guardrails}/SKILL.md`（`find .agents -type f` 实测 6 个文件）。**注意：`glob` 工具不匹配隐藏目录，用 `find` 复核才发现** | 6 个 SKILL.md |
 
 仓库根 `scripts/`（素材链）11 个脚本，逐个依据文件头确认：
 
@@ -65,7 +65,7 @@
 | --- | --- | --- |
 | `type` | `module` | 本包是 ESM |
 | `main` | `lib/index.js` | 宿主半侧入口（Cordis 插件：`name` / `inject` / `apply`，见 `src/host/index.ts:48-58`） |
-| `bin` | `dsh-pet-standalone` → `lib/standalone.js` | 独立模式 CLI（`src/standalone/cli.ts`） |
+| `bin` | `pet-xiaobai-standalone` → `lib/standalone.js` | 独立模式 CLI（`src/standalone/cli.ts`） |
 | `exports["."]` | types `./lib/types/index.d.ts`，default `./lib/index.js` | 宿主半侧 |
 | `exports["./client"]` | types `./lib/types/client/index.d.ts`，default `./lib/client.js` | 浏览器半侧，DSH 模块系统据此提供 `/plugins/app/client.js`（`app/package.json:30`） |
 | `exports["./src/*"]`、`./cordis.patch.yml`、`./package.json` | 源码与 patch 直通导出 | — |

@@ -65,7 +65,7 @@ export function makeMotionCard(rt: SettingsRuntime): FunctionComponent<MotionCar
       }),
     );
     return h('div', {
-      className: 'dsh-pet-cfg__card',
+      className: 'pet-xiaobai-cfg__card',
       children: [
         cardHead(
           t('motionTitle'),
@@ -77,7 +77,7 @@ export function makeMotionCard(rt: SettingsRuntime): FunctionComponent<MotionCar
             busy || defaults === null,
           ),
         ),
-        h('div', { className: 'dsh-pet-cfg__grid4', children: [...weightFields, actionField] }),
+        h('div', { className: 'pet-xiaobai-cfg__grid4', children: [...weightFields, actionField] }),
       ],
     });
   };

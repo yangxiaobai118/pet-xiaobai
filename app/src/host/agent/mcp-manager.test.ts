@@ -32,7 +32,7 @@ function harness(
     hold?: Promise<void>;
   } = {},
 ) {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-pet-mcp-manager-'));
+  const dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-mcp-manager-'));
   const runtime = createPetToolRuntime({ root: dir });
   const file = join(dir, 'mcp.json');
   const warns: string[] = [];

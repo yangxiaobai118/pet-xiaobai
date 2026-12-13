@@ -56,7 +56,7 @@
          0.4% 不透明度合成，浅色底上就是一层淡灰矩形；扣掉一档即精确归零。开关是共享常量
          PET_ALPHA_FIX_ENABLED——静态样式表读不到它，由 renderer.js 挂 class。 */
       html.pet-alpha-fix video.pet-video {
-        filter: url(#dsh-pet-alpha-fix);
+        filter: url(#pet-xiaobai-alpha-fix);
       }
       video.pet-video.is-front {
         opacity: 1;
@@ -95,7 +95,7 @@
         /* 字体族走全局配置变量（renderer.js 注入到 documentElement）：对话窗/得分弹窗挂在 body 下、
            继承不到宠物根容器，气泡也统一从这里取；回退参数是变量未注入时的默认字体栈 */
         font-family: var(
-          --dsh-pet-font-family,
+          --pet-xiaobai-font-family,
           'ShangshouSoftCandy',
           'Yuanti SC',
           'YouYuan',
@@ -105,9 +105,9 @@
           'Microsoft YaHei',
           sans-serif
         );
-        /* 字号：正文取 --dsh-pet-font-bubble（sprite.js 按本宠物尺寸算好注入）；--f0 是收起态的字号，
+        /* 字号：正文取 --pet-xiaobai-font-bubble（sprite.js 按本宠物尺寸算好注入）；--f0 是收起态的字号，
            --f 是当前生效值（展开态在 .is-expanded 里按 --f0 折算 60%），气泡内其余层级都从 --f 派生 */
-        --f0: var(--dsh-pet-font-bubble, calc(var(--pet-size, 462px) * 0.0455));
+        --f0: var(--pet-xiaobai-font-bubble, calc(var(--pet-size, 462px) * 0.0455));
         --f: var(--f0);
         font-size: var(--f);
         line-height: 1.6;
@@ -428,7 +428,7 @@
     <!-- alpha 修正滤镜：见 video.pet-video 的 filter 注释 -->
     <svg width="0" height="0" aria-hidden="true">
       <defs>
-        <filter id="dsh-pet-alpha-fix">
+        <filter id="pet-xiaobai-alpha-fix">
           <feComponentTransfer>
             <feFuncA type="linear" slope="1" intercept="-0.0039215686" />
           </feComponentTransfer>

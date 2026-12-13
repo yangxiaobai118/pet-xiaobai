@@ -119,7 +119,7 @@ function stubBrowser(options: { volumes?: number[]; autoEnd?: boolean; playFails
       else this.onpause?.();
     }
   };
-  URL.createObjectURL = () => 'blob:dsh-pet-test';
+  URL.createObjectURL = () => 'blob:pet-xiaobai-test';
   URL.revokeObjectURL = () => undefined;
   return {
     audios,

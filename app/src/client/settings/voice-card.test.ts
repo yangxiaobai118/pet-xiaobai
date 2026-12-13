@@ -29,7 +29,7 @@ function flatten(node: unknown): Node[] {
 
 /** 标题行右侧动作组里的按钮。 */
 function resetButton(tree: unknown): Node {
-  const acts = flatten(tree).find((node) => node.props?.className === 'dsh-pet-cfg__cardActs');
+  const acts = flatten(tree).find((node) => node.props?.className === 'pet-xiaobai-cfg__cardActs');
   assert.ok(acts, '标题行应有右侧动作组');
   const button = flatten(acts).find((node) => node.tag === 'button');
   assert.ok(button, '动作组里应有一个按钮');

@@ -72,7 +72,7 @@ export function makePhysicsCard(rt: SettingsRuntime): FunctionComponent<PhysicsC
       );
 
     return h('div', {
-      className: 'dsh-pet-cfg__card',
+      className: 'pet-xiaobai-cfg__card',
       children: [
         cardHead(
           t('physicsTitle'),
@@ -85,7 +85,7 @@ export function makePhysicsCard(rt: SettingsRuntime): FunctionComponent<PhysicsC
           ),
         ),
         h('div', {
-          className: 'dsh-pet-cfg__grid4',
+          className: 'pet-xiaobai-cfg__grid4',
           children: [
             physField('gravity', '50', '0'),
             physField('restitution', '0.01', '0'),
@@ -94,7 +94,7 @@ export function makePhysicsCard(rt: SettingsRuntime): FunctionComponent<PhysicsC
           ],
         }),
         h('div', {
-          className: 'dsh-pet-cfg__grid3',
+          className: 'pet-xiaobai-cfg__grid3',
           children: [
             toggleCell('physicsCeilingBounce', physics.ceilingBounce, busy, (v) =>
               props.onChange({ ceilingBounce: v }),

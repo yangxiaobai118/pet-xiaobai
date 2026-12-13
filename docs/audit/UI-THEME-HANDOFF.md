@@ -40,7 +40,7 @@
 1. **一个枚举**：`src/shared/appearance.ts` —— `APPEARANCES = classic | macos | glass | ios`，默认 `classic`，
    脏值由 `normalizeAppearance` 回退。设置页、菜单、配置校验都只从这里取，别再写第二份。
 2. **两处挂载点**：设置页 `<html data-appearance="…">`（服务端拼进 HTML，首屏就有，不闪）；
-   菜单根节点 `.dsh-pet-menu[data-appearance]`（`shared/menu/mount.ts` 写 `dataset`）。
+   菜单根节点 `.pet-xiaobai-menu[data-appearance]`（`shared/menu/mount.ts` 写 `dataset`）。
 3. **三处消费**：设置页 `settings-page/style.ts` 覆盖同名 `--dsw-*` 令牌；右键菜单 `shared/menu/css.ts`；
    设置页里的对话面板复用同一组令牌（`client/chat/panel-css.ts`、`view-message.ts`）。
 4. **两个切换入口**：设置页「设置 → 外观」卡（点一下只改 `documentElement.dataset`，即时预览；

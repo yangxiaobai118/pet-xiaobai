@@ -25,7 +25,7 @@ const nativeImage = {
 
 /** 一次托盘环境：假 app / Tray / Menu / shell + 临时数据根。 */
 function harness({ appMode = true, marker = false } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-pet-tray-'));
+  const root = mkdtempSync(join(tmpdir(), 'pet-xiaobai-tray-'));
   const local = join(root, 'local');
   const product = join(root, 'product');
   const app = {

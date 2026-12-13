@@ -94,7 +94,7 @@ describe('storageEntries —— 逐平台路径推导', () => {
   });
 
   test('exists 由磁盘即时判定（真实存在的目录为 true，未创建的为 false）', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'dsh-pet-storage-test-'));
+    const dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-storage-test-'));
     try {
       const mk = () =>
         storageEntries({

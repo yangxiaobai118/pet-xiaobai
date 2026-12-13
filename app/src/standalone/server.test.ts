@@ -136,12 +136,12 @@ describe('createRequestListener —— 转交给插件路由', () => {
       routes: [],
       logger: silent,
       security,
-      status: () => ({ name: 'dsh-pet-standalone', port: 3080 }),
+      status: () => ({ name: 'pet-xiaobai-standalone', port: 3080 }),
     });
     for (const path of ['/', '/health']) {
       const res = call(listener, path);
       assert.equal(res.status, 200);
-      assert.deepEqual(JSON.parse(res.body()), { name: 'dsh-pet-standalone', port: 3080 });
+      assert.deepEqual(JSON.parse(res.body()), { name: 'pet-xiaobai-standalone', port: 3080 });
       assert.equal(res.headers['access-control-allow-origin'], '*');
     }
   });
@@ -242,7 +242,7 @@ describe('listenStandaloneServer —— 端口与关闭', () => {
     const response = await fetch(`http://127.0.0.1:${server.port}/`);
     assert.equal(response.status, 200);
     const body = (await response.json()) as { name?: string };
-    assert.equal(body.name, 'dsh-pet-standalone');
+    assert.equal(body.name, 'pet-xiaobai-standalone');
 
     const port = server.port;
     await server.close();

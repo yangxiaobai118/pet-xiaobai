@@ -98,7 +98,7 @@ export function makeMenuCard(rt: SettingsRuntime): FunctionComponent<MenuCardPro
       ? h('div', {
           key: 'p',
           ref: panelRef,
-          className: 'dsh-pet-cfg__menuPanel',
+          className: 'pet-xiaobai-cfg__menuPanel',
           role: 'dialog',
           'aria-label': t('menuTitle'),
           style:
@@ -119,27 +119,27 @@ export function makeMenuCard(rt: SettingsRuntime): FunctionComponent<MenuCardPro
       : null;
 
     return h('div', {
-      className: 'dsh-pet-cfg__card',
+      className: 'pet-xiaobai-cfg__card',
       children: [
         h('div', {
           key: 'head',
-          className: 'dsh-pet-cfg__menuHead',
+          className: 'pet-xiaobai-cfg__menuHead',
           children: [
-            h('span', { key: 't', className: 'dsh-pet-cfg__cardTitle', children: t('menuTitle') }),
+            h('span', { key: 't', className: 'pet-xiaobai-cfg__cardTitle', children: t('menuTitle') }),
             q(t('menuHint')),
-            h('span', { key: 's', className: 'dsh-pet-cfg__menuSpacer' }),
+            h('span', { key: 's', className: 'pet-xiaobai-cfg__menuSpacer' }),
             h('button', {
               key: 'b',
               ref: buttonRef,
               type: 'button',
-              className: 'dsh-pet-cfg__btn is-sm dsh-pet-cfg__menuSummary',
+              className: 'pet-xiaobai-cfg__btn is-sm pet-xiaobai-cfg__menuSummary',
               'aria-expanded': open,
               'aria-haspopup': 'dialog',
               disabled: props.busy,
               onClick: toggle,
               children: [
                 h('span', { key: 'c', children: t('menuSummary').replace('{n}', String(shown.length)) }),
-                h('span', { key: 'a', className: 'dsh-pet-cfg__menuCaret', children: '▾' }),
+                h('span', { key: 'a', className: 'pet-xiaobai-cfg__menuCaret', children: '▾' }),
               ],
             }),
           ],

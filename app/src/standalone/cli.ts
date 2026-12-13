@@ -73,7 +73,7 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
     security,
     ai,
     status: () => ({
-      name: 'dsh-pet-standalone',
+      name: 'pet-xiaobai-standalone',
       pid: process.pid,
       pluginRoot: packageRoot,
       plugin: { root: packageRoot, version: packageVersion(packageRoot) },
@@ -181,7 +181,7 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
 async function main(): Promise<number> {
   const parsed = parseArgs(process.argv.slice(2));
   if ('error' in parsed) {
-    console.error(`dsh-pet-standalone: ${parsed.error}\n`);
+    console.error(`pet-xiaobai-standalone: ${parsed.error}\n`);
     console.error(USAGE);
     return 2;
   }
@@ -220,7 +220,7 @@ main()
   .catch((error: unknown) => {
     defaultLog(
       'error',
-      `dsh-pet-standalone: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+      `pet-xiaobai-standalone: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
     );
     process.exit(1);
   });

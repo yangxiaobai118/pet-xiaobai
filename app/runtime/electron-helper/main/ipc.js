@@ -85,7 +85,7 @@ function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute, hostReq
     const petId = [...petWindows.state.windows.keys()].find((id) => petWindows.state.windows.get(id) === win);
     const body = JSON.stringify({ fps, petId: petId ?? '' });
     void Promise.resolve(hostRequest('POST', petRoute + '/fps', body)).catch((e) => {
-      console.error('[dsh-pet-desktop-helper] fps report failed:', String(e && e.message ? e.message : e));
+      console.error('[pet-xiaobai-desktop-helper] fps report failed:', String(e && e.message ? e.message : e));
     });
   });
 
@@ -169,7 +169,7 @@ function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute, hostReq
       }
     }
     shell.openExternal(target).catch((error) => {
-      console.error('[dsh-pet-desktop-helper] openExternal failed:', error);
+      console.error('[pet-xiaobai-desktop-helper] openExternal failed:', error);
     });
   };
 
@@ -192,7 +192,7 @@ function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute, hostReq
       const scheme = payload && typeof payload === 'object' ? payload.scheme : undefined;
       // 协议未注册（绿色版 / 注册表被清）时回落成打开站点，至少不是"点了没反应"
       focusDesktopApp(scheme).catch((error) => {
-        console.error('[dsh-pet-desktop-helper] open reveal protocol failed, falling back to site:', error);
+        console.error('[pet-xiaobai-desktop-helper] open reveal protocol failed, falling back to site:', error);
         openSite(url);
       });
       return;
@@ -212,7 +212,7 @@ function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute, hostReq
     if (openTarget !== 'desktop') return;
     const scheme = payload && typeof payload === 'object' ? payload.scheme : undefined;
     focusDesktopApp(scheme).catch((error) => {
-      console.warn('[dsh-pet-desktop-helper] focus host failed:', error && error.message);
+      console.warn('[pet-xiaobai-desktop-helper] focus host failed:', error && error.message);
     });
   });
 

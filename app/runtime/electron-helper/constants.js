@@ -166,7 +166,7 @@ applyDeskGeometry({
 });
 const ORIGIN = new URL(CONFIG.configUrl).origin;
 /** 宿主 /pet-xiaobai 前缀：bridge 走自定义 scheme（主进程转发），否则 HTTP 直连宿主 */
-const BASE = BRIDGE ? 'dsh-pet-bridge://app/pet-xiaobai' : ORIGIN + '/pet-xiaobai';
+const BASE = BRIDGE ? 'pet-xiaobai-bridge://app/pet-xiaobai' : ORIGIN + '/pet-xiaobai';
 const STATE_URL = BASE + '/state'; // 轮询统一状态 S：前端 1s 轮询的唯一数据源（余额/工作状态/通知/说话）
 const BALANCE_URL = BASE + '/balance'; // 余额刷新动作（POST，写 S；数据本身从 /state 读）
 const ENVIRONMENT_URL = BASE + '/environment'; // 环境查询动作（POST，强制刷新并写 sections.env）

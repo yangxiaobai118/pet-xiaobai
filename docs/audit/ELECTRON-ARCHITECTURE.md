@@ -11,7 +11,7 @@
 **形态 A：DSH 插件 + 双进程（`dsh web` / 桌面应用宿主内）**
 - 宿主半侧（`lib/index.js`，Cordis 插件）用 `child_process.spawn` 拉起 Electron 子进程执行 `runtime/electron-helper/main.js`；spawn 是唯一入口，环境经 `helperSpawnEnv()` 构造，会删掉 `ELECTRON_RUN_AS_NODE`、注入 `DSH_PET_HOST_PID` 与每次新生成的 `DSH_PET_CALLBACK_TOKEN`（`app/src/host/helper/child.ts:163-178`）。
 - 父子通道是 **bridge 模式**（`DSH_PET_BRIDGE=1` 时）：渲染端每个请求写成一行 JSON 到子进程 stdout 上送，宿主应答不走近 0 号管道（Electron 主进程在 Windows 上收不到 piped stdin），改由 Helper 开 `127.0.0.1` 随机端口 HTTP 回调，按 id 唤醒等待中的请求（`app/runtime/electron-helper/main.js:199-202`、`app/runtime/electron-helper/main/bridge.js:1-8`、`41-45`）。
-- 自定义 scheme `dsh-pet-bridge` 承担渲染端全部请求，注册为 `standard/secure/supportFetchAPI/stream/bypassCSP/corsEnabled`（`main.js:184-196`）。
+- 自定义 scheme `pet-xiaobai-bridge` 承担渲染端全部请求，注册为 `standard/secure/supportFetchAPI/stream/bypassCSP/corsEnabled`（`main.js:184-196`）。
 
 **形态 B：独立应用 / 打包绿色包（单进程）**
 - 一个 Electron 进程里同时装「本机 HTTP 服务 + 插件宿主半边 + 桌面 Helper」：`src/app/main.ts` 先 `startRouter()` 拿到端口，再 `apply(context.ctx)`，最后 `createRequire(...)(helperMain)` 把 Helper 同进程加载（`app/src/app/main.ts:152-197`）。
@@ -20,7 +20,7 @@
 
 **形态 C：DPI 探测臂**
 - 打包应用的真正入口是 `runtime/bootstrap.mjs`（`electron-builder.yml:16-19` 的 `extraMetadata.main`）：按 `DSH_PET_DPI_PROBE === '1'` 分叉——探测臂 `require('./electron-helper/main.js')`，应用臂 `await import('../lib/app.js')`；任何异常都写一行 stderr 后 `exit(1)`（打包应用无控制台，否则只剩「双击没反应」，`app/runtime/bootstrap.mjs:13-28`）。
-- **为什么 main 不能直接指向 `lib/app.js`：** 探测子进程是用 `process.execPath` 重新拉起同一份入口并带 `--dsh-pet-dpi-probe` 的（`app/runtime/electron-helper/main/dpi.js:106`、`153`）。若入口是 `lib/app.js`，探测进程会先执行 `requestSingleInstanceLock()` 并被父进程持有的锁挡掉、直接 `app.exit(0)`（`src/app/main.ts:94-99`），拿不到 `dsh-pet-primary-scale:` 那一行输出，父进程只能空等超时。`bootstrap.mjs` 把分叉提前到 `lib/app.js` 被求值之前，正是为了这条路（`electron-builder.yml:16-19` 的注释与 `main.js:273-279` 的探测臂一致）。
+- **为什么 main 不能直接指向 `lib/app.js`：** 探测子进程是用 `process.execPath` 重新拉起同一份入口并带 `--pet-xiaobai-dpi-probe` 的（`app/runtime/electron-helper/main/dpi.js:106`、`153`）。若入口是 `lib/app.js`，探测进程会先执行 `requestSingleInstanceLock()` 并被父进程持有的锁挡掉、直接 `app.exit(0)`（`src/app/main.ts:94-99`），拿不到 `pet-xiaobai-primary-scale:` 那一行输出，父进程只能空等超时。`bootstrap.mjs` 把分叉提前到 `lib/app.js` 被求值之前，正是为了这条路（`electron-builder.yml:16-19` 的注释与 `main.js:273-279` 的探测臂一致）。
 
 **preload**
 - 每个宠物窗口一个 preload：`runtime/electron-helper/preload.js`，只做 IPC 转发、不持状态、不做判定（`preload.js:1-9`）。`ipcRenderer` 在整个 `runtime/` 里只出现在这一个文件（grep 实测），渲染端脚本通过 `window.petBridge` 访问。
@@ -84,7 +84,7 @@
 **DPI 线性化**
 - 纯判定在 `dpi-linearization.js`：探测子进程不做、`DSH_PET_FORCE_DSF=0` 关闭、darwin 一律不启用（`dpi-linearization.js:19-24`）；强制值优先取排障覆盖，否则探测到真实主屏缩放才锁死 **1**，探测失败返回 0（宁可退回逐屏 DIP 也不做无补偿缩放，`36-40`）。
 - 生效方式：`app.commandLine.appendSwitch('force-device-scale-factor', ...)` 必须在 ready 之前（`main/dpi.js:175`，装配点在 `main.js:157-167`）；代价是尺寸单位变成物理像素，靠探测到的 scaleFactor 乘进 `CONFIG.scale` 抵掉（`main.js:153-156`）。
-- 探测两条路：启动时同步 `execFileSync(process.execPath, [...probeArgs, mainPath, '--dsh-pet-dpi-probe'])`（`dpi.js:106`），运行期异步版本用于自查（`dpi.js:153`）；结果缓存进 `userData`（`dpi.js:39-40`），`displays.js` 在建窗后与显示器事件后各校对一次，不一致则回写缓存 + `setPrimaryScale` + 重建窗口（`displays.js:11-13`、`32-40`）。
+- 探测两条路：启动时同步 `execFileSync(process.execPath, [...probeArgs, mainPath, '--pet-xiaobai-dpi-probe'])`（`dpi.js:106`），运行期异步版本用于自查（`dpi.js:153`）；结果缓存进 `userData`（`dpi.js:39-40`），`displays.js` 在建窗后与显示器事件后各校对一次，不一致则回写缓存 + `setPrimaryScale` + 重建窗口（`displays.js:11-13`、`32-40`）。
 - 平台差异：Windows 的 DIP↔物理是逐显示器仿射变换，骑缝会横跳，这是本机制的动因（`dpi-linearization.js:1-7`）。
 
 **多屏**
@@ -101,7 +101,7 @@
 
 ## 5. 素材加载路径（asar 内 `assets/webm` 如何被读取）
 
-1. 渲染端不直接读文件，统一拼 URL：`BASE = BRIDGE ? 'dsh-pet-bridge://app/dsh-pet-7340' : ORIGIN + '/dsh-pet-7340'`（`runtime/electron-helper/constants.js:167-169`）。
+1. 渲染端不直接读文件，统一拼 URL：`BASE = BRIDGE ? 'pet-xiaobai-bridge://app/dsh-pet-7340' : ORIGIN + '/dsh-pet-7340'`（`runtime/electron-helper/constants.js:167-169`）。
 2. 动画地址 = `assetBase + 文件名 + '.webm'`，`assetBase = BASE + '/thumb/' + 素材根 + '/'`（`sprite.js:98-100`、`sprite/playback.js:39`）。
 3. 该 URL 落到宿主半侧的 `/thumb` 路由：`src/host/routes/assets.ts` 先拆 scope，再按「用户层优先、包内兜底」的固定次序查文件，扩展名只允许 `.webm`/`.mov`，否则 400（`assets.ts:22-27`、`125-126`、`136`、`146-153`）。
 4. 路径守卫与流式应答在 `src/host/http.ts`：`resolveAsset()` 把相对路径限定在给定根内（`http.ts:76`、`5`），命中后 `createReadStream` 输出，并支持单段 `Range`（视频中途补数据必须支持，`http.ts:8`、`105`、`134-168`）。

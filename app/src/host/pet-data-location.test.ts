@@ -20,7 +20,7 @@ import {
 
 /** 建一个临时目录并在结束时删除。 */
 function withTempDir(run: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-pet-location-'));
+  const dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-location-'));
   try {
     run(dir);
   } finally {

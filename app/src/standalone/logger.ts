@@ -25,7 +25,7 @@ export function createStandaloneLogger(options: StandaloneLoggerOptions = {}): S
   }
   const stamp = (): string => new Date().toISOString().replace('T', ' ').slice(0, 19);
   const write = (level: string, message: string): void => {
-    console.log(`[dsh-pet-standalone ${stamp()}] ${level} ${message}`);
+    console.log(`[pet-xiaobai-standalone ${stamp()}] ${level} ${message}`);
   };
   return {
     info: (message) => write('INFO ', message),

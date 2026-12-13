@@ -37,7 +37,7 @@ let savedHome: string | undefined;
 let savedElectron: string | undefined;
 
 before(async () => {
-  home = mkdtempSync(join(tmpdir(), 'dsh-pet-standalone-'));
+  home = mkdtempSync(join(tmpdir(), 'pet-xiaobai-standalone-'));
   savedHome = process.env.DSH_HOME;
   savedElectron = process.env.DSH_PET_ELECTRON_PATH;
   process.env.DSH_HOME = home;
@@ -52,7 +52,7 @@ before(async () => {
     logger: silent,
     port: 0,
     // 与 CLI 同一个运维信息形状（这条断言顺带钉住 CLI 用的字段名）
-    status: () => ({ name: 'dsh-pet-standalone', plugin: { root: packageRoot } }),
+    status: () => ({ name: 'pet-xiaobai-standalone', plugin: { root: packageRoot } }),
   });
   // 顺序与 CLI 完全一致：先监听拿到端口，再 apply —— 插件的 launchHelper 依赖 port > 0
   portRef.value = listening.port;
@@ -225,7 +225,7 @@ describe('独立服务自己的端点', () => {
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('access-control-allow-origin'), '*');
     const body = (await response.json()) as { name: string; plugin: { root: string } };
-    assert.equal(body.name, 'dsh-pet-standalone');
+    assert.equal(body.name, 'pet-xiaobai-standalone');
     assert.equal(body.plugin.root, packageRoot);
   });
 

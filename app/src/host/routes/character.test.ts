@@ -44,7 +44,7 @@ function putCharacter(assetRoot: string, ext: string): string {
 }
 
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), 'dsh-pet-character-'));
+  dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-character-'));
 });
 
 beforeEach(() => {

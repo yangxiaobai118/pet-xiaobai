@@ -80,7 +80,7 @@ export function makeEnvironmentCard(rt: SettingsRuntime): FunctionComponent<Envi
     };
 
     return h('div', {
-      className: 'dsh-pet-cfg__card',
+      className: 'pet-xiaobai-cfg__card',
       children: [
         cardHead(
           t('environmentTitle'),
@@ -95,7 +95,7 @@ export function makeEnvironmentCard(rt: SettingsRuntime): FunctionComponent<Envi
         field(
           t('environmentCityLabel'),
           h('div', {
-            className: 'dsh-pet-cfg__row',
+            className: 'pet-xiaobai-cfg__row',
             children: [
               h('input', {
                 key: 'i',
@@ -113,7 +113,7 @@ export function makeEnvironmentCard(rt: SettingsRuntime): FunctionComponent<Envi
               h('button', {
                 key: 'b',
                 type: 'button',
-                className: 'dsh-pet-cfg__btn is-sm',
+                className: 'pet-xiaobai-cfg__btn is-sm',
                 disabled: props.busy || detecting,
                 onClick: detect,
                 children: t('environmentDetect'),
@@ -124,7 +124,7 @@ export function makeEnvironmentCard(rt: SettingsRuntime): FunctionComponent<Envi
         ),
         feedback.text
           ? h('span', {
-              className: 'dsh-pet-cfg__msg' + (feedback.kind === 'err' ? ' is-err' : ''),
+              className: 'pet-xiaobai-cfg__msg' + (feedback.kind === 'err' ? ' is-err' : ''),
               children: feedback.text,
             })
           : null,

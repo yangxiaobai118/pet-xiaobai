@@ -127,7 +127,7 @@ function setup(): Harness {
 }
 
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), 'dsh-pet-workstatus-'));
+  dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-workstatus-'));
   savedHome = process.env.DSH_HOME;
   savedElectron = process.env.DSH_PET_ELECTRON_PATH;
   process.env.DSH_HOME = join(dir, 'home');

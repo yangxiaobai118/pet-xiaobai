@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 启动门禁：一条命令跑完全部门禁项（对齐 .agents/skills/dsh-pet-dev 第 5 步 + M2 的 i18n 项）。
+# 启动门禁：一条命令跑完全部门禁项（对齐 .agents/skills/pet-xiaobai-dev 第 5 步 + M2 的 i18n 项）。
 #
 # 用法（在仓库根或任意目录均可）：
 #   bash docs/audit/gate.sh           # 全量 9 项

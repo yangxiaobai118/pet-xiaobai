@@ -15,6 +15,6 @@ describe('MENU_CSS —— 液态玻璃降级', () => {
       MENU_CSS,
       /@supports not \(\(backdrop-filter:blur\(1px\)\) or \(-webkit-backdrop-filter:blur\(1px\)\)\)/,
     );
-    assert.match(MENU_CSS, /\[data-appearance=glass\] \.dsh-pet-menu-column\{background:#ffffffd9\}/);
+    assert.match(MENU_CSS, /\[data-appearance=glass\] \.pet-xiaobai-menu-column\{background:#ffffffd9\}/);
   });
 });

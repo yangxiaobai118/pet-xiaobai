@@ -37,7 +37,7 @@ const ACTIVE_WINDOW_ATOM = '_NET_ACTIVE_WINDOW';
 /** 窗口所属进程 pid 的属性名（EWMH）。 */
 const WM_PID_ATOM = '_NET_WM_PID';
 /** 固定脚本名：每次先卸载再加载，KWin 里始终只留一份。 */
-const KWIN_PLUGIN_NAME = 'dsh-pet-activate';
+const KWIN_PLUGIN_NAME = 'pet-xiaobai-activate';
 
 /**
  * 浏览器主进程的 comm 前缀。
@@ -247,7 +247,7 @@ async function callKwin(method, args) {
  * @returns 脚本加载并启动成功时为 true。
  */
 async function activateKwin() {
-  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'dsh-pet-activate-'));
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pet-xiaobai-activate-'));
   const scriptPath = path.join(dir, `${KWIN_PLUGIN_NAME}.js`);
   await fs.promises.writeFile(scriptPath, KWIN_SCRIPT, 'utf8');
   try {

@@ -45,7 +45,7 @@ function backupsOf(): string[] {
 }
 
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), 'dsh-pet-note-'));
+  dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-note-'));
 });
 
 beforeEach(() => {

@@ -232,7 +232,7 @@ function appendInline(parent: HTMLElement, nodes: readonly MdInline[]): void {
       continue;
     }
     if (node.kind === 'link') {
-      const anchor = element('a', 'dsh-pet-note-link');
+      const anchor = element('a', 'pet-xiaobai-note-link');
       anchor.href = node.href;
       anchor.target = '_blank';
       anchor.rel = 'noopener noreferrer';
@@ -240,10 +240,10 @@ function appendInline(parent: HTMLElement, nodes: readonly MdInline[]): void {
       parent.appendChild(anchor);
       continue;
     }
-    // 行内代码用独立 class：`dsh-pet-note-code` 是围栏块的外框（pre），
+    // 行内代码用独立 class：`pet-xiaobai-note-code` 是围栏块的外框（pre），
     // 两者共用会让行内代码继承整块的 margin/padding，在正文里凸出一块。
     const tag = node.kind === 'code' ? 'code' : node.kind === 'strong' ? 'strong' : 'em';
-    const className = node.kind === 'code' ? 'dsh-pet-note-inline' : `dsh-pet-note-${node.kind}`;
+    const className = node.kind === 'code' ? 'pet-xiaobai-note-inline' : `pet-xiaobai-note-${node.kind}`;
     const wrapped = element(tag, className);
     wrapped.textContent = node.text;
     parent.appendChild(wrapped);
@@ -266,7 +266,7 @@ export function headingTagFor(level: number): 'h3' | 'h4' | 'h5' | 'h6' {
 
 /** 段落元素的唯一构造函数：正常段落与「不认识的块」的兜底都走它。 */
 function paragraphOf(content: readonly MdInline[]): HTMLElement {
-  const paragraph = element('p', 'dsh-pet-note-p');
+  const paragraph = element('p', 'pet-xiaobai-note-p');
   appendInline(paragraph, content);
   return paragraph;
 }
@@ -283,29 +283,29 @@ function paragraphOf(content: readonly MdInline[]): HTMLElement {
 function blockElement(block: MdBlock): HTMLElement {
   switch (block.kind) {
     case 'code': {
-      const pre = element('pre', 'dsh-pet-note-code' + (block.lang === '' ? '' : ' is-lang'));
+      const pre = element('pre', 'pet-xiaobai-note-code' + (block.lang === '' ? '' : ' is-lang'));
       if (block.lang !== '') pre.dataset.lang = block.lang;
-      const code = element('code', 'dsh-pet-note-code-body');
+      const code = element('code', 'pet-xiaobai-note-code-body');
       code.textContent = block.text;
       pre.appendChild(code);
       return pre;
     }
     case 'heading': {
-      const heading = element(headingTagFor(block.level), 'dsh-pet-note-h');
+      const heading = element(headingTagFor(block.level), 'pet-xiaobai-note-h');
       appendInline(heading, block.content);
       return heading;
     }
     case 'list': {
-      const list = element(block.ordered ? 'ol' : 'ul', 'dsh-pet-note-list');
+      const list = element(block.ordered ? 'ol' : 'ul', 'pet-xiaobai-note-list');
       for (const item of block.items) {
-        const li = element('li', 'dsh-pet-note-li');
+        const li = element('li', 'pet-xiaobai-note-li');
         appendInline(li, item);
         list.appendChild(li);
       }
       return list;
     }
     case 'quote': {
-      const quote = element('blockquote', 'dsh-pet-note-quote');
+      const quote = element('blockquote', 'pet-xiaobai-note-quote');
       appendInline(quote, block.content);
       return quote;
     }

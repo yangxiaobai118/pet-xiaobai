@@ -16,7 +16,7 @@ import type { McpServerConfig } from './mcp-config.ts';
 
 /** 造一个临时工作区 + 工具运行时。 */
 function runtime(): { rt: ReturnType<typeof createPetToolRuntime>; dir: string } {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-pet-mcp-'));
+  const dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-mcp-'));
   return { rt: createPetToolRuntime({ root: dir }), dir };
 }
 

@@ -67,7 +67,7 @@ class FakeRes extends Writable {
 }
 
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), 'dsh-pet-quit-'));
+  dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-quit-'));
   savedHome = process.env.DSH_HOME;
   savedElectron = process.env.DSH_PET_ELECTRON_PATH;
   savedInProcess = process.env.DSH_PET_IN_PROCESS;

@@ -24,7 +24,7 @@ const LOGGER_URL = new URL('./log-file.ts', import.meta.url).href;
 let dir = '';
 
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), 'dsh-pet-log-'));
+  dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-log-'));
 });
 
 after(() => {
@@ -178,7 +178,7 @@ describe('createFileLogger', () => {
  * 退出路径只能在真实进程里验证：同进程的 flush/dispose 看不到 exit 时的行为。
  */
 function logFromChild(script: string): string {
-  const childDir = mkdtempSync(join(tmpdir(), 'dsh-pet-log-exit-'));
+  const childDir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-log-exit-'));
   // 父目录故意不存在：首次退出时也要能自己建出来
   const file = join(childDir, 'nested', 'logs.txt');
   try {

@@ -68,7 +68,7 @@ class FakeRes extends Writable {
 }
 
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), 'dsh-pet-routes-'));
+  dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-routes-'));
   const home = join(dir, 'home');
   const userRoot = join(home, 'dsh-pet');
   // 合法素材：pet pack 自己的目录（中文名）+ 主素材池

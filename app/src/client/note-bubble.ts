@@ -60,7 +60,7 @@ export function makeNoteBubble(rt: NoteBubbleRuntime) {
       const panel = createNotePanel({
         onClose: () => closeRef.current(),
         // 点宠物本体不收起：拖它走是常见需求，收起就没法一边看笔记一边挪位置。
-        keepOpenOn: (target) => target instanceof Element && target.closest('.dsh-pet-hit') !== null,
+        keepOpenOn: (target) => target instanceof Element && target.closest('.pet-xiaobai-hit') !== null,
         onOpenTodo: (todoId) => openTodoRef.current?.(todoId),
         ...(scaleRef.current === undefined ? {} : { scale: scaleRef.current }),
       });
@@ -84,7 +84,7 @@ export function makeNoteBubble(rt: NoteBubbleRuntime) {
 
     return h('div', {
       ref: hostRef,
-      className: 'dsh-pet-bubble dsh-pet-note-bubble' + (on ? ' is-on' : ''),
+      className: 'pet-xiaobai-bubble pet-xiaobai-note-bubble' + (on ? ' is-on' : ''),
     });
   };
 }

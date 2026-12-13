@@ -637,12 +637,12 @@ export function makePetConfigSection(
     // 卡片顺序即阅读顺序：先编辑宠物，再改全局默认，最后是落盘位置与弹窗。
     return h('section', {
       ref: rootRef,
-      className: 'dsh-pet-cfg',
+      className: 'pet-xiaobai-cfg',
       style: { maxWidth: '720px' },
       children: [
         // 标题：intro 与「额外宠物」说明都收进问号。
         h('h2', {
-          className: 'dsh-pet-cfg__title',
+          className: 'pet-xiaobai-cfg__title',
           children: [
             t('nav'),
             q(packCount > 0 ? t('intro') + '\n' + t('extraPetsHint').replace('{n}', String(packCount)) : t('intro')),

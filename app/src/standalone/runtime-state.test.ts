@@ -18,7 +18,7 @@ test('launcher runtime capability is private and only its owning process removes
     const release = writeStandaloneRuntime(home, details);
     const file = join(home, 'dsh-pet', 'standalone-runtime.json');
     const state = JSON.parse(readFileSync(file, 'utf8'));
-    assert.equal(state.name, 'dsh-pet-standalone');
+    assert.equal(state.name, 'pet-xiaobai-standalone');
     assert.equal(state.pid, process.pid);
     assert.equal(state.token, details.token);
     assert.equal(state.pluginRoot, details.pluginRoot);

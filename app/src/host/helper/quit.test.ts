@@ -72,7 +72,7 @@ describe('requestHelperQuit —— 宿主侧请退请求', () => {
     assert.equal(accepted, true);
     assert.equal(seenUrl, 'http://127.0.0.1:51234/quit');
     assert.equal(seenInit.method, 'POST');
-    assert.equal((seenInit.headers as Record<string, string>)['x-dsh-pet-helper-token'], 'abc123');
+    assert.equal((seenInit.headers as Record<string, string>)['x-pet-xiaobai-helper-token'], 'abc123');
   });
 
   test('helper 回 403 / 500 → false（调用方据此退回硬杀）', async () => {
@@ -123,7 +123,7 @@ describe('runtime bridge /quit 端点 —— 真起回调服务器验证令牌�
     let quits = 0;
     const bridge = createBridge({
       isBridge: true,
-      prefix: 'dsh-pet-bridge:',
+      prefix: 'pet-xiaobai-bridge:',
       origin: 'http://127.0.0.1:1',
       token: undefined,
       callbackToken,
@@ -144,7 +144,7 @@ describe('runtime bridge /quit 端点 —— 真起回调服务器验证令牌�
   test('带对令牌 → 200 且触发退出钩子（before-quit 才有机会销毁托盘）', async () => {
     const { url, quits, stop } = await startBridge('secret-token');
     try {
-      const resp = await fetch(url, { method: 'POST', headers: { 'x-dsh-pet-helper-token': 'secret-token' } });
+      const resp = await fetch(url, { method: 'POST', headers: { 'x-pet-xiaobai-helper-token': 'secret-token' } });
       assert.equal(resp.status, 200);
       await waitUntil(() => quits() === 1);
       assert.equal(quits(), 1);
@@ -156,7 +156,7 @@ describe('runtime bridge /quit 端点 —— 真起回调服务器验证令牌�
   test('令牌不对 → 403 且不退出（本机别的进程不能随手关掉桌宠）', async () => {
     const { url, quits, stop } = await startBridge('secret-token');
     try {
-      const resp = await fetch(url, { method: 'POST', headers: { 'x-dsh-pet-helper-token': 'wrong' } });
+      const resp = await fetch(url, { method: 'POST', headers: { 'x-pet-xiaobai-helper-token': 'wrong' } });
       assert.equal(resp.status, 403);
       // 403 分支在 onQuit 之前就 return：响应已回，说明它不可能再被调用
       assert.equal(quits(), 0);

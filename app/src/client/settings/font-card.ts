@@ -69,7 +69,7 @@ export function makeFontCard(rt: SettingsRuntime): FunctionComponent<FontCardPro
     const { busy, font } = props;
     const defaults = props.defaults;
     return h('div', {
-      className: 'dsh-pet-cfg__card',
+      className: 'pet-xiaobai-cfg__card',
       children: [
         cardHead(
           t('fontTitle'),
@@ -82,7 +82,7 @@ export function makeFontCard(rt: SettingsRuntime): FunctionComponent<FontCardPro
           ),
         ),
         h('div', {
-          className: 'dsh-pet-cfg__grid2',
+          className: 'pet-xiaobai-cfg__grid2',
           children: [
             field(
               t('fontFamilyLabel'),
@@ -111,13 +111,13 @@ export function makeFontCard(rt: SettingsRuntime): FunctionComponent<FontCardPro
           ],
         }),
         h('div', {
-          className: 'dsh-pet-cfg__grid2',
+          className: 'pet-xiaobai-cfg__grid2',
           children: [toggleCell('fontFollowToggle', font.followPet, busy, (v) => props.onChange({ followPet: v }))],
         }),
         // 笔记面板大小：三档预设，而不是宽高 px——面板里所有尺寸都锚在同一个根字号上，
         // 改倍率是整块等比放大；只改外框会变成「框变大了字还是那么小」。
         h('div', {
-          className: 'dsh-pet-cfg__grid2',
+          className: 'pet-xiaobai-cfg__grid2',
           children: [
             field(
               t('notePanelScaleLabel'),

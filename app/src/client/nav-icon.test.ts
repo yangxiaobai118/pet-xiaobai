@@ -21,7 +21,7 @@ import assert from 'node:assert/strict';
 import { expandUseRefs, installSectionNavIcon, svgMaskUri, symbolIn } from './nav-icon.ts';
 
 /** 标记属性名（与模块内 MARK 一致；这里独立写一份，避免测试跟着实现改名而失效）。 */
-const MARK = 'data-dsh-pet-nav';
+const MARK = 'data-pet-xiaobai-nav';
 
 /** camelCase → `data-` 属性名（复刻 `dataset` 的映射规则）。 */
 function dataName(key: string): string {

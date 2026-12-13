@@ -39,7 +39,7 @@ const BASE = {
 
 /** 在临时目录里造一套配置路径；回调结束后无论成败都删掉。 */
 function withPaths(seed: (paths: ConfigPaths) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-pet-read-default-'));
+  const dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-read-default-'));
   const paths: ConfigPaths = {
     defaultFile: join(dir, 'default.jsonc'),
     userFile: join(dir, 'main-config.jsonc'),

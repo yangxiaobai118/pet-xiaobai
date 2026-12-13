@@ -41,7 +41,7 @@ function createDisplaySync({ screen, petWindows, dpi }) {
       petWindows.closeAll();
       petWindows.create();
       console.error(
-        '[dsh-pet-desktop-helper] primary scaleFactor ' +
+        '[pet-xiaobai-desktop-helper] primary scaleFactor ' +
           previous +
           ' -> ' +
           real +
@@ -63,7 +63,7 @@ function createDisplaySync({ screen, petWindows, dpi }) {
       petWindows.keepOffTaskbar(win);
       win.webContents.send('pet:displays', geo);
     }
-    console.error('[dsh-pet-desktop-helper] displays changed: ' + JSON.stringify(geo));
+    console.error('[pet-xiaobai-desktop-helper] displays changed: ' + JSON.stringify(geo));
     // 主屏缩放可能一起变了：交给同一套自查，不一致就重建窗口
     setTimeout(verifyPrimaryScale, SCALE_VERIFY_EVENT_DELAY_MS).unref?.();
   };

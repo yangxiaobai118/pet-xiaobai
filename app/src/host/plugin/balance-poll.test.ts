@@ -28,7 +28,7 @@ afterEach(() => {
  *  `withDefault` 为假时默认配置不可达，用来钉住「读配置失败按跟随处理」。
  *  不读包内 assets：源码形态下 `PACKAGE_ROOT` 指向 src/，那条路径只在构建产物里成立。 */
 function configOf(overlay: Record<string, unknown>, withDefault = true): ConfigPaths {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-pet-balance-provider-'));
+  const root = mkdtempSync(join(tmpdir(), 'pet-xiaobai-balance-provider-'));
   tempDirs.push(root);
   mkdirSync(join(root, 'pet'), { recursive: true });
   const defaultFile = join(root, 'config.jsonc');

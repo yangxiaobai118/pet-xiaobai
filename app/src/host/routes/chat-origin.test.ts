@@ -48,7 +48,7 @@ function makeDeps(): { deps: PetRouteDeps; calls: ChatCall[]; saved: string[] } 
   const deps = {
     configPaths: {},
     log: { error: () => {}, info: () => {}, warn: () => {}, debug: () => {} },
-    memoryPath: '/tmp/dsh-pet-memory.json',
+    memoryPath: '/tmp/pet-xiaobai-memory.json',
     memoryRounds: () => 5,
     readMemory: async () => ({}),
     requirePet: () => ({ ok: true, petId: 'main', entry: 'main', conf: {} }),

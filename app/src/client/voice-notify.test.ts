@@ -92,7 +92,7 @@ function stubSpeakEnv(): { count: () => number; restore: () => void } {
       this.onpause?.();
     }
   };
-  URL.createObjectURL = () => 'blob:dsh-pet-test';
+  URL.createObjectURL = () => 'blob:pet-xiaobai-test';
   URL.revokeObjectURL = () => undefined;
   return {
     count: () => count,

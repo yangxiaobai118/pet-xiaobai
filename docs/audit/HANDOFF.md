@@ -396,7 +396,7 @@
 - ~~Azure 的可视化配置~~ —— **已完成（`ec61953`）**：设置页「模型连接」卡里填「Azure 语音密钥 / 资源区域」，保存进受控密钥文件 `standalone-ai.json`（0600/icacls，密钥不回显、可单独删除）；宿主解析优先级 = 设置页 → 凭据通道 → 环境变量（逐字段回落）。实现：`src/standalone/ai-config.ts`（字段与校验）、`settings-page/{chrome,script/ai}.ts`（表单）、`src/host/voice/azure.ts` 的 `createAzureConfigResolver({ credentials, local })`。
 - ~~路由前缀 `/dsh-pet-7340` → 带兼容别名迁移~~ —— **已完成**：正式段改为 `/pet-xiaobai`，旧段保留为兼容别名
   （`shared/constants.ts` 的 `ROUTE_SEGMENTS`；HTTP 前缀路由两段都注册、共用同一个 handler；`handlePetRoute`
-  按命中的段切 `rest`；`request-security` 的免令牌判定也按段常量判，不再用 `dsh-pet-<n>` 正则）。
+  按命中的段切 `rest`；`request-security` 的免令牌判定也按段常量判，不再用 `pet-xiaobai-<n>` 正则）。
   **`docs/audit/*` 里的旧前缀是历史事实，保持不动**；旧段仍可用，所以按旧路径复测照样成立。
 - 发版前把 `release-app.yml` 改成只构建 Windows（省分钟）——**已完成**（`8ecfcf2`，`build-linux` / `build-macos` 各加 `if: false`）。
 - ~~**Electron 45 起 `safeStorage` 的同步 API 已废弃**~~ —— **已闭环（`d849f22`）**：`SecretCipher`

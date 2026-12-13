@@ -48,7 +48,7 @@ export function makeMemoryCard(rt: SettingsRuntime): FunctionComponent<MemoryCar
     const isPowerContext = props.provider === POWERCONTEXT_MEMORY_ID;
 
     return h('div', {
-      className: 'dsh-pet-cfg__card',
+      className: 'pet-xiaobai-cfg__card',
       children: [
         cardHead(
           t('memoryTitle'),
@@ -76,7 +76,7 @@ export function makeMemoryCard(rt: SettingsRuntime): FunctionComponent<MemoryCar
         // 地址与令牌属于 PowerContext 实现，选中别家时整块不渲染
         isPowerContext
           ? h('div', {
-              className: 'dsh-pet-cfg__grid2',
+              className: 'pet-xiaobai-cfg__grid2',
               children: [
                 field(
                   t('powercontextEndpointLabel'),
@@ -109,7 +109,7 @@ export function makeMemoryCard(rt: SettingsRuntime): FunctionComponent<MemoryCar
           : null,
         isPowerContext
           ? h('div', {
-              className: 'dsh-pet-cfg__grid2',
+              className: 'pet-xiaobai-cfg__grid2',
               children: [
                 toggleCell('optimizeQuery', props.powercontext.optimizeQuery, busy, (value) =>
                   props.onPowerContextChange({ optimizeQuery: value }),

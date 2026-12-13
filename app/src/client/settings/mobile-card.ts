@@ -55,7 +55,7 @@ export function makeMobileCard(rt: SettingsRuntime): FunctionComponent<MobileCar
     const { busy, physics } = props;
     const defaults = props.defaults;
     return h('div', {
-      className: 'dsh-pet-cfg__card',
+      className: 'pet-xiaobai-cfg__card',
       children: [
         cardHead(
           t('mobileTitle'),
@@ -68,7 +68,7 @@ export function makeMobileCard(rt: SettingsRuntime): FunctionComponent<MobileCar
           ),
         ),
         h('div', {
-          className: 'dsh-pet-cfg__grid3',
+          className: 'pet-xiaobai-cfg__grid3',
           children: [
             toggleCell('physicsHaptic', physics.hapticEnabled !== false, busy, (v) =>
               props.onChange({ hapticEnabled: v }),

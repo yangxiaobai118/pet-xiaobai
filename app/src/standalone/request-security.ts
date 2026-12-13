@@ -31,7 +31,7 @@ export function rejectRequest(res: ServerResponse, status: number, error: string
 /**
  * 路径落在某个生效的插件路由段下时，返回去掉该段后的剩余部分；否则 undefined。
  *
- * 用常量判而不是正则：路由段改过名，正则里的 `dsh-pet-<n>` 会悄悄失效（新段不再免令牌），
+ * 用常量判而不是正则：路由段改过名，正则里的 `pet-xiaobai-<n>` 会悄悄失效（新段不再免令牌），
  * 而这种失效只会表现为「设置页与桌宠都拿到 401」，很难一眼看出是鉴权把路由漏了。
  *
  * @param path - 已解码的请求路径。
@@ -177,7 +177,7 @@ export function createRequestSecurity(): RequestSecurity {
       }
       if (fromHeader && readTokenCookie(req) !== token) {
         // 会话级 cookie：不设 Max-Age，关掉浏览器即失效，同一进程内刷新继续可用。
-        // Path 取根：对话面板要调 /dsh-pet-<n>/chat 这类插件路由，限定在 /standalone-ai/ 会让它拿不到凭据。
+        // Path 取根：对话面板要调 /pet-xiaobai-<n>/chat 这类插件路由，限定在 /standalone-ai/ 会让它拿不到凭据。
         res.setHeader('set-cookie', `${TOKEN_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/`);
       }
       return true;

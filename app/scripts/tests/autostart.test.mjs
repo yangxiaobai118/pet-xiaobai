@@ -16,7 +16,7 @@ const autostart = require('../../runtime/electron-helper/main/autostart.js');
 
 /** 每例一个临时 home，互不污染。 */
 function makeHome() {
-  return mkdtempSync(join(tmpdir(), 'dsh-pet-autostart-'));
+  return mkdtempSync(join(tmpdir(), 'pet-xiaobai-autostart-'));
 }
 
 /** 造一个"可执行文件"，返回路径；用来验证 Exec 目标存在性判定。 */

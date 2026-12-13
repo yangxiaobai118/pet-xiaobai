@@ -166,7 +166,7 @@ dsh-pet desktop helper stable for 3m
 $ node scripts/start-desktop.mjs
 [start-desktop] electron:   <USERPROFILE>\.dsh\electron\electron.exe
 [start-desktop] config url: http://127.0.0.1:3080/dsh-pet-7340/config
-[dsh-pet-desktop-helper] displays: {...}
+[pet-xiaobai-desktop-helper] displays: {...}
 ```
 
 要点　Electron 45.5.0 拉起成功，桌面 Helper 正常上报显示器拓扑。运行时出现 Chromium 缓存错误：
@@ -176,7 +176,7 @@ ERROR:net\disk_cache\cache_util_win.cc:25 Unable to move the cache: 拒绝访问
 ERROR:gpu\ipc\host\gpu_disk_cache.cc:737 Gpu Cache Creation failed: -2
 ```
 
-原因：桌面 Helper 的 `--user-data-dir` 固定为 `<USERPROFILE>\%APPDATA%\dsh-pet-electron-helper`，而本机**已有**一套安装版 dsh-pet 在该目录运行（见下），两个实例争同一个 profile。**不影响启动与渲染，但属多实例隔离缺陷**，已登记为 RISK-REGISTER R-05。
+原因：桌面 Helper 的 `--user-data-dir` 固定为 `<USERPROFILE>\%APPDATA%\pet-xiaobai-electron-helper`，而本机**已有**一套安装版 dsh-pet 在该目录运行（见下），两个实例争同一个 profile。**不影响启动与渲染，但属多实例隔离缺陷**，已登记为 RISK-REGISTER R-05。
 
 ### 10 打包
 
@@ -193,7 +193,7 @@ ERROR:gpu\ipc\host\gpu_disk_cache.cc:737 Gpu Cache Creation failed: -2
 
 ### 11–14 其余四项门禁
 
-仓库自带规范（`.agents/skills/dsh-pet-dev` 第 5 步）要求 8 项门禁，上面 01–10 只覆盖了 4 项，其余四项实测：
+仓库自带规范（`.agents/skills/pet-xiaobai-dev` 第 5 步）要求 8 项门禁，上面 01–10 只覆盖了 4 项，其余四项实测：
 
 ```
 === format:check  exit=1  8s

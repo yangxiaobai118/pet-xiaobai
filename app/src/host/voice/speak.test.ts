@@ -27,7 +27,7 @@ async function withService(
   run: (voice: VoiceService, root: string) => Promise<void>,
   options: ServiceOptions = {},
 ): Promise<void> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-pet-voice-svc-'));
+  const root = await mkdtemp(join(tmpdir(), 'pet-xiaobai-voice-svc-'));
   const provider: VoiceProvider = {
     id: 'demo',
     name: '演示',

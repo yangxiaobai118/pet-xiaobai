@@ -26,7 +26,7 @@ let previousHome: string | undefined;
 
 before(async () => {
   previousHome = process.env.DSH_HOME;
-  home = mkdtempSync(join(tmpdir(), 'dsh-pet-save-errors-'));
+  home = mkdtempSync(join(tmpdir(), 'pet-xiaobai-save-errors-'));
   process.env.DSH_HOME = home;
   file = join(home, 'dsh-pet', 'main-config.jsonc');
   mkdirSync(join(home, 'dsh-pet'), { recursive: true });

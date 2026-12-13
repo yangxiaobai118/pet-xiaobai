@@ -102,7 +102,7 @@ export function makeMenuPanel(rt: SettingsRuntime): FunctionComponent<MenuPanelP
     const item = (row: MenuSelectionRow, isShown: boolean): ReturnType<typeof h> =>
       h('div', {
         key: row.id,
-        className: 'dsh-pet-cfg__menuItem' + (isShown ? '' : ' is-hidden'),
+        className: 'pet-xiaobai-cfg__menuItem' + (isShown ? '' : ' is-hidden'),
         'data-menu-id': row.id,
         onClick: () => {
           if (!props.busy) apply(setMenuRowOn(props.rows, row.id, !row.on));
@@ -122,7 +122,7 @@ export function makeMenuPanel(rt: SettingsRuntime): FunctionComponent<MenuPanelP
           isShown
             ? h('span', {
                 key: 'g',
-                className: 'dsh-pet-cfg__menuGrip',
+                className: 'pet-xiaobai-cfg__menuGrip',
                 role: 'button',
                 tabIndex: props.busy ? -1 : 0,
                 'aria-label': t('menuGrip'),
@@ -145,37 +145,37 @@ export function makeMenuPanel(rt: SettingsRuntime): FunctionComponent<MenuPanelP
                 children: '⠿',
               })
             : null,
-          h('span', { key: 'n', className: 'dsh-pet-cfg__menuName', children: row.label }),
+          h('span', { key: 'n', className: 'pet-xiaobai-cfg__menuName', children: row.label }),
           row.desktopOnly
-            ? h('span', { key: 't', className: 'dsh-pet-cfg__menuTag', children: t('menuDesktop') })
+            ? h('span', { key: 't', className: 'pet-xiaobai-cfg__menuTag', children: t('menuDesktop') })
             : null,
         ],
       });
 
     return h('div', {
-      className: 'dsh-pet-cfg__menuBody',
+      className: 'pet-xiaobai-cfg__menuBody',
       children: [
         h('div', {
           key: 'l',
           ref: props.listRef,
-          className: 'dsh-pet-cfg__menuList',
+          className: 'pet-xiaobai-cfg__menuList',
           children: [
-            h('div', { key: 'sh', className: 'dsh-pet-cfg__menuSect', children: t('menuShown') }),
+            h('div', { key: 'sh', className: 'pet-xiaobai-cfg__menuSect', children: t('menuShown') }),
             ...shown.map((row) => item(row, true)),
             hidden.length > 0
-              ? h('div', { key: 'hh', className: 'dsh-pet-cfg__menuSect is-second', children: t('menuHidden') })
+              ? h('div', { key: 'hh', className: 'pet-xiaobai-cfg__menuSect is-second', children: t('menuHidden') })
               : null,
             ...hidden.map((row) => item(row, false)),
           ],
         }),
         h('div', {
           key: 'f',
-          className: 'dsh-pet-cfg__menuFoot',
+          className: 'pet-xiaobai-cfg__menuFoot',
           children: [
             h('button', {
               key: 'r',
               type: 'button',
-              className: 'dsh-pet-cfg__btn is-sm',
+              className: 'pet-xiaobai-cfg__btn is-sm',
               disabled: props.busy,
               children: t('menuReset'),
               // 走 apply：先记矩形再改，恢复默认同样有让位动画（直接调 onChange 会瞬移）。

@@ -25,7 +25,7 @@ const dirs: string[] = [];
 
 /** 造一个临时工作区根。 */
 function workspace(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-pet-tools-'));
+  const dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-tools-'));
   dirs.push(dir);
   return dir;
 }

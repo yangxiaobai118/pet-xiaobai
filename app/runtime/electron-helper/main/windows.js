@@ -373,7 +373,7 @@ function createWindows({
       lastPointerZone.delete(win.id);
     });
     win.loadFile(path.join(helperDir, 'index.html'), { query: windowQuery(pet, geo, scale) }).catch((error) => {
-      console.error(`[dsh-pet-desktop-helper] page load failed (${pet.id}):`, error);
+      console.error(`[pet-xiaobai-desktop-helper] page load failed (${pet.id}):`, error);
       win.destroy();
     });
     return win;
@@ -424,7 +424,7 @@ function createWindows({
       try {
         win.destroy();
       } catch (e) {
-        console.error('[dsh-pet-desktop-helper] window destroy failed:', String(e && e.message ? e.message : e));
+        console.error('[pet-xiaobai-desktop-helper] window destroy failed:', String(e && e.message ? e.message : e));
       }
     }
     windows.clear();

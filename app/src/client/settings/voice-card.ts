@@ -85,7 +85,7 @@ export function makeVoiceCard(
 
   return function VoiceCard(props: VoiceCardProps) {
     return h('div', {
-      className: 'dsh-pet-cfg__card',
+      className: 'pet-xiaobai-cfg__card',
       children: [
         cardHead(
           t('voiceTitle'),
@@ -100,7 +100,7 @@ export function makeVoiceCard(
         // 第一行四个开关：四类语音各一个，必须相邻，读得出是「同一类」；
         // 后两行是音色、音量与识别实现——每格都要可见标签，只显示当前值读者猜不出是什么。
         h('div', {
-          className: 'dsh-pet-cfg__grid4',
+          className: 'pet-xiaobai-cfg__grid4',
           children: [
             toggleCell('voiceEnabled', props.enabled, props.busy, props.onToggle),
             toggleCell('voiceWhisperEnabled', props.whisperEnabled, props.busy, props.onWhisperToggle),
@@ -109,7 +109,7 @@ export function makeVoiceCard(
           ],
         }),
         h('div', {
-          className: 'dsh-pet-cfg__grid2',
+          className: 'pet-xiaobai-cfg__grid2',
           children: [
             field(
               t('voiceNameLabel'),
@@ -139,7 +139,7 @@ export function makeVoiceCard(
         }),
         // 识别实现：一层选择，与上面的播报设置分开一行——它决定「谁来听」，不是「说不说」
         h('div', {
-          className: 'dsh-pet-cfg__grid2',
+          className: 'pet-xiaobai-cfg__grid2',
           children: [
             field(
               t('speechProviderLabel'),

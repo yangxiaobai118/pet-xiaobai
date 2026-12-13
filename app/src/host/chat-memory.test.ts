@@ -54,7 +54,7 @@ function fakeCtx(reply: string, captured?: Record<string, unknown>[]): unknown {
 
 /** 临时工作区：用户配置与记忆目录隔离，默认配置指回仓库里那一份。 */
 function tempWorkspace(overlay: Record<string, unknown> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-pet-memory-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-memory-test-'));
   const configPaths: ConfigPaths = {
     defaultFile: fileURLToPath(new URL('../../assets/config.jsonc', import.meta.url)),
     userFile: join(dir, 'main-config.jsonc'),
@@ -424,7 +424,7 @@ describe('createChatMemory —— 提示词注入（配图 / 动作各自独立�
 
   test('工具调用：执行后把结果喂回模型，最终回复只留回答（M4-3）', async () => {
     const ws = tempWorkspace({ chatImageEnabled: false, chatAnimationEnabled: false });
-    const sandbox = mkdtempSync(join(tmpdir(), 'dsh-pet-tools-'));
+    const sandbox = mkdtempSync(join(tmpdir(), 'pet-xiaobai-tools-'));
     mkdirSync(ws.userRoot, { recursive: true });
     const replies = [
       '好的，我记一下\n[工具:builtin:file.write {"path":"note.txt","content":"记住这条"}]\n',

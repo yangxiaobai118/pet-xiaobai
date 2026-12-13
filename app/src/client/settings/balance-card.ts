@@ -35,7 +35,7 @@ export function makeBalanceCard(rt: SettingsRuntime): FunctionComponent<BalanceC
 
   return function BalanceCard(props: BalanceCardProps) {
     return h('div', {
-      className: 'dsh-pet-cfg__card',
+      className: 'pet-xiaobai-cfg__card',
       children: [
         cardHead(t('balanceTitle'), t('balanceHint')),
         field(

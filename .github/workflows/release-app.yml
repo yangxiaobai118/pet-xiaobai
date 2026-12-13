@@ -11,9 +11,9 @@
 #   ② workflow_dispatch  —— 手动输入 tag，重跑构建并重挂资产（检出该 tag 的代码）
 #
 # 产物（三个 job 各出一份，固定名）：
-#   dsh-pet-win-x64.zip         内含 dsh-pet-<版本>-win-x64/ 目录，解压后双击 dsh-pet.exe
-#   dsh-pet-linux-x64.tar.gz    内含 dsh-pet-<版本>-linux-x64/ 目录，解压后跑 ./dsh-pet.sh
-#   dsh-pet-mac-arm64.zip       内含 dsh-pet-<版本>-mac-arm64/dsh-pet.app，解压后双击打开
+#   pet-xiaobai-win-x64.zip         内含 pet-xiaobai-<版本>-win-x64/ 目录，解压后双击 dsh-pet.exe
+#   pet-xiaobai-linux-x64.tar.gz    内含 pet-xiaobai-<版本>-linux-x64/ 目录，解压后跑 ./dsh-pet.sh
+#   pet-xiaobai-mac-arm64.zip       内含 pet-xiaobai-<版本>-mac-arm64/dsh-pet.app，解压后双击打开
 #   固定名是为了让 releases/latest/download/<资产名> 这条永久链接成立。
 #   Linux 必须用 tar.gz 而不是 zip：zip 不保留 Unix 权限位，解压后可执行文件丢掉 +x。
 #   macOS 必须用 ditto 压 zip：普通 zip 会拆坏 .app 的签名和资源叉。
@@ -117,8 +117,8 @@ jobs:
       - name: 压缩为固定名 zip
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $inner = "dsh-pet-$version-win-x64"
-          $zip = Join-Path $env:GITHUB_WORKSPACE 'dsh-pet-win-x64.zip'
+          $inner = "pet-xiaobai-$version-win-x64"
+          $zip = Join-Path $env:GITHUB_WORKSPACE 'pet-xiaobai-win-x64.zip'
 
           New-Item -ItemType Directory -Path "stage/$inner" -Force | Out-Null
           Copy-Item -Path "dist-app/win-unpacked/*" -Destination "stage/$inner" -Recurse
@@ -139,8 +139,8 @@ jobs:
       - name: 上传构建产物（发布失败也能下载排查）
         uses: actions/upload-artifact@v4
         with:
-          name: dsh-pet-win-x64
-          path: dsh-pet-win-x64.zip
+          name: pet-xiaobai-win-x64
+          path: pet-xiaobai-win-x64.zip
           retention-days: 7
           if-no-files-found: error
 
@@ -165,7 +165,7 @@ jobs:
         run: |
           # zip 打在仓库根（GITHUB_WORKSPACE），而本 job 的 run 步骤默认 cwd 是 app/：
           # 必须用绝对路径，否则 gh 会报 no matches found（实测踩过）。
-          $zip = Join-Path $env:GITHUB_WORKSPACE 'dsh-pet-win-x64.zip'
+          $zip = Join-Path $env:GITHUB_WORKSPACE 'pet-xiaobai-win-x64.zip'
           if (-not (Test-Path $zip)) { Write-Error "找不到待上传的 zip：$zip"; exit 1 }
           "上传 {0}（{1:N1} MB）→ release {2}" -f $zip, ((Get-Item $zip).Length / 1MB), $env:TAG
           gh release upload $env:TAG $zip --clobber
@@ -240,8 +240,8 @@ jobs:
       - name: 压缩为固定名 tar.gz
         run: |
           version=$(node -p "require('./package.json').version")
-          inner="dsh-pet-$version-linux-x64"
-          out="$GITHUB_WORKSPACE/dsh-pet-linux-x64.tar.gz"
+          inner="pet-xiaobai-$version-linux-x64"
+          out="$GITHUB_WORKSPACE/pet-xiaobai-linux-x64.tar.gz"
           stage="$GITHUB_WORKSPACE/stage"
 
           rm -rf "$stage"
@@ -262,8 +262,8 @@ jobs:
       - name: 上传构建产物（发布失败也能下载排查）
         uses: actions/upload-artifact@v4
         with:
-          name: dsh-pet-linux-x64
-          path: dsh-pet-linux-x64.tar.gz
+          name: pet-xiaobai-linux-x64
+          path: pet-xiaobai-linux-x64.tar.gz
           retention-days: 7
           if-no-files-found: error
 
@@ -285,7 +285,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          out="$GITHUB_WORKSPACE/dsh-pet-linux-x64.tar.gz"
+          out="$GITHUB_WORKSPACE/pet-xiaobai-linux-x64.tar.gz"
           if [ ! -f "$out" ]; then echo "找不到待上传的 tar.gz：$out" >&2; exit 1; fi
           echo "上传 $out → release $TAG"
           gh release upload "$TAG" "$out" --clobber
@@ -365,8 +365,8 @@ jobs:
       - name: 压缩为固定名 zip
         run: |
           version=$(node -p "require('./package.json').version")
-          inner="dsh-pet-$version-mac-arm64"
-          out="$GITHUB_WORKSPACE/dsh-pet-mac-arm64.zip"
+          inner="pet-xiaobai-$version-mac-arm64"
+          out="$GITHUB_WORKSPACE/pet-xiaobai-mac-arm64.zip"
           stage="$GITHUB_WORKSPACE/stage"
           app="dist-app/mac-arm64/dsh-pet.app"
 
@@ -385,8 +385,8 @@ jobs:
       - name: 上传构建产物（发布失败也能下载排查）
         uses: actions/upload-artifact@v4
         with:
-          name: dsh-pet-mac-arm64
-          path: dsh-pet-mac-arm64.zip
+          name: pet-xiaobai-mac-arm64
+          path: pet-xiaobai-mac-arm64.zip
           retention-days: 7
           if-no-files-found: error
 
@@ -408,7 +408,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          out="$GITHUB_WORKSPACE/dsh-pet-mac-arm64.zip"
+          out="$GITHUB_WORKSPACE/pet-xiaobai-mac-arm64.zip"
           if [ ! -f "$out" ]; then echo "找不到待上传的 zip：$out" >&2; exit 1; fi
           echo "上传 $out → release $TAG"
           gh release upload "$TAG" "$out" --clobber

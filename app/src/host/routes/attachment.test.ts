@@ -43,7 +43,7 @@ function request(id: string | undefined, method = 'GET'): RouteInput {
 
 /** 把字节写成临时对象文件，返回其路径与服务桩（imageHostPath 回这个路径）。 */
 function objectFile(bytes: Buffer): { file: string; sink: PetImageSink; clean: () => void } {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-pet-attachment-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-attachment-test-'));
   const file = join(dir, 'object');
   writeFileSync(file, bytes);
   const sink: PetImageSink = {

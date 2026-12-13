@@ -147,7 +147,7 @@ export function makeSelect(
       open && pos
         ? h('div', {
             ref: panelRef,
-            className: 'dsh-pet-sel__panel',
+            className: 'pet-xiaobai-sel__panel',
             role: 'listbox',
             'aria-label': props.label,
             style: {
@@ -158,7 +158,7 @@ export function makeSelect(
               maxHeight: pos.maxHeight + 'px',
             },
             children: h('div', {
-              className: 'dsh-pet-sel__list',
+              className: 'pet-xiaobai-sel__list',
               children: props.options.flatMap((option, index) => {
                 // 分组标题只是分隔行：不占 index、不参与 step/commit，所以键盘逻辑一行都不用改
                 const isGroupStart = option.group !== undefined && option.group !== props.options[index - 1]?.group;
@@ -166,7 +166,7 @@ export function makeSelect(
                   ? [
                       h('div', {
                         key: 'group-' + index,
-                        className: 'dsh-pet-sel__group',
+                        className: 'pet-xiaobai-sel__group',
                         role: 'presentation',
                         children: option.group,
                       }),
@@ -180,14 +180,14 @@ export function makeSelect(
                     role: 'option',
                     'aria-selected': option.id === props.value,
                     'data-row': index,
-                    className: 'dsh-pet-sel__item' + (index === active ? ' is-active' : ''),
+                    className: 'pet-xiaobai-sel__item' + (index === active ? ' is-active' : ''),
                     onMouseMove: () => setActive(index),
                     onClick: () => commit(index),
                     children: [
-                      h('span', { key: 'n', className: 'dsh-pet-sel__name', children: option.label }),
+                      h('span', { key: 'n', className: 'pet-xiaobai-sel__name', children: option.label }),
                       h('span', {
                         key: 'c',
-                        className: 'dsh-pet-sel__check',
+                        className: 'pet-xiaobai-sel__check',
                         children: option.id === props.value ? '✓' : '',
                       }),
                     ],
@@ -200,12 +200,12 @@ export function makeSelect(
 
     return h('div', {
       ref: rootRef,
-      className: 'dsh-pet-sel',
+      className: 'pet-xiaobai-sel',
       children: [
         h('button', {
           key: 'trigger',
           type: 'button',
-          className: INPUT_CLASS + ' dsh-pet-sel__trigger',
+          className: INPUT_CLASS + ' pet-xiaobai-sel__trigger',
           disabled: props.disabled,
           'aria-haspopup': 'listbox',
           'aria-expanded': open,
@@ -213,8 +213,8 @@ export function makeSelect(
           onClick: toggle,
           onKeyDown: onTriggerKey,
           children: [
-            h('span', { key: 'l', className: 'dsh-pet-sel__label', children: currentLabel }),
-            h('span', { key: 'c', className: 'dsh-pet-sel__chevron' + (open ? ' is-open' : '') }),
+            h('span', { key: 'l', className: 'pet-xiaobai-sel__label', children: currentLabel }),
+            h('span', { key: 'c', className: 'pet-xiaobai-sel__chevron' + (open ? ' is-open' : '') }),
           ],
         }),
         panel,

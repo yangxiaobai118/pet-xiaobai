@@ -56,7 +56,7 @@ async function makeTodo(): Promise<string> {
 }
 
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), 'dsh-pet-note-route-'));
+  dir = mkdtempSync(join(tmpdir(), 'pet-xiaobai-note-route-'));
 });
 
 beforeEach(() => {

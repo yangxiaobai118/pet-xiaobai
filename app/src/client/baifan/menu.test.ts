@@ -151,7 +151,7 @@ describe('createMenu', () => {
     const post = calls.find((rec) => rec.method === 'POST');
     assert.ok(post !== undefined, '配了玩法应发 POST /menu/item');
     assert.equal(post.path, '/menu/item');
-    assert.deepEqual((post.body as Record<string, unknown>).owner, 'dsh-pet-baifan', '菜单项 owner 固定为吃白饭');
+    assert.deepEqual((post.body as Record<string, unknown>).owner, 'pet-xiaobai-baifan', '菜单项 owner 固定为吃白饭');
   });
 
   test('点播：被点的宠物不属于任何条目 → 不开演', async () => {

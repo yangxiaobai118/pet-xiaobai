@@ -113,7 +113,7 @@ export function makeModelCard(
     };
 
     return h('div', {
-      className: 'dsh-pet-cfg__card',
+      className: 'pet-xiaobai-cfg__card',
       children: [
         cardHead(
           t('modelTitle'),
@@ -127,24 +127,24 @@ export function makeModelCard(
         ),
         failed
           ? h('p', {
-              className: 'dsh-pet-cfg__note',
+              className: 'pet-xiaobai-cfg__note',
               style: { color: 'var(--dsw-alias-state-error-primary)' },
               children: t('modelCatalogFailed'),
             })
           : null,
         h('div', {
-          className: 'dsh-pet-cfg__grid2',
+          className: 'pet-xiaobai-cfg__grid2',
           children: [modelCell('whisperModel', props.whisperModel), modelCell('chatModel', props.chatModel)],
         }),
         h('div', {
-          className: 'dsh-pet-cfg__grid4',
+          className: 'pet-xiaobai-cfg__grid4',
           children: [
             numField('chatMemory', props.chatMemory, props.onChatMemoryChange),
             numField('chatImageLimit', props.chatImageLimit, props.onChatImageLimitChange),
           ],
         }),
         h('div', {
-          className: 'dsh-pet-cfg__grid3',
+          className: 'pet-xiaobai-cfg__grid3',
           children: CHAT_TOGGLES.map((toggle) =>
             toggleCell(toggle.label, props.values[toggle.key], busy, (value) => props.onFlagChange(toggle.key, value)),
           ),

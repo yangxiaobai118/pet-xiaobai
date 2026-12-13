@@ -107,7 +107,7 @@ function button(className: string, text: string, label: string): HTMLButtonEleme
  * @param label - 无障碍名，同时作为悬浮文字。
  */
 function iconButton(className: string, icon: NoteIconName, label: string): HTMLButtonElement {
-  const node = element('button', 'dsh-pet-note-iconbtn' + (className === '' ? '' : ' ' + className), '');
+  const node = element('button', 'pet-xiaobai-note-iconbtn' + (className === '' ? '' : ' ' + className), '');
   node.type = 'button';
   node.setAttribute('aria-label', label);
   node.dataset.tip = label;
@@ -121,107 +121,107 @@ function iconButton(className: string, icon: NoteIconName, label: string): HTMLB
  * @returns 面板需要的全部元素引用。
  */
 export function createNoteParts(): NotePanelParts {
-  const root = element('div', 'dsh-pet-note');
+  const root = element('div', 'pet-xiaobai-note');
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', '笔记');
 
-  const head = element('div', 'dsh-pet-note-head');
-  const headTitle = element('span', 'dsh-pet-note-title', '笔记');
-  const count = element('span', 'dsh-pet-note-count', '');
+  const head = element('div', 'pet-xiaobai-note-head');
+  const headTitle = element('span', 'pet-xiaobai-note-title', '笔记');
+  const count = element('span', 'pet-xiaobai-note-count', '');
   count.setAttribute('aria-live', 'polite');
   const closeButton = iconButton('', 'close', '关闭笔记面板');
   const jumpTodoButton = iconButton('', 'todo', '打开待办面板');
   head.append(headTitle, count, jumpTodoButton, closeButton);
 
   // ── 列表屏 ──
-  const listView = element('div', 'dsh-pet-note-view is-on');
-  const searchRow = element('div', 'dsh-pet-note-search');
-  const search = element('input', 'dsh-pet-note-input');
+  const listView = element('div', 'pet-xiaobai-note-view is-on');
+  const searchRow = element('div', 'pet-xiaobai-note-search');
+  const search = element('input', 'pet-xiaobai-note-input');
   search.type = 'search';
   search.placeholder = '搜索标题与正文…';
   search.autocomplete = 'off';
   search.setAttribute('aria-label', '搜索笔记');
-  const filterButton = button('dsh-pet-note-filter', '全部', '筛选笔记');
-  const newButton = button('dsh-pet-note-iconbtn', '＋', '新建笔记');
+  const filterButton = button('pet-xiaobai-note-filter', '全部', '筛选笔记');
+  const newButton = button('pet-xiaobai-note-iconbtn', '＋', '新建笔记');
   searchRow.append(search, filterButton, newButton);
-  const list = element('ul', 'dsh-pet-note-list');
+  const list = element('ul', 'pet-xiaobai-note-list');
   list.hidden = true;
   // 「来自待办」筛选条：从待办点 📝 N 进来时显示，点 ✕ 回到全部笔记。
-  const chipRow = element('div', 'dsh-pet-note-chiprow');
-  const chip = element('span', 'dsh-pet-note-chip');
-  const chipText = element('span', 'dsh-pet-note-chip-text', '');
-  const chipClear = button('dsh-pet-note-chip-x', '✕', '清除「来自待办」筛选');
+  const chipRow = element('div', 'pet-xiaobai-note-chiprow');
+  const chip = element('span', 'pet-xiaobai-note-chip');
+  const chipText = element('span', 'pet-xiaobai-note-chip-text', '');
+  const chipClear = button('pet-xiaobai-note-chip-x', '✕', '清除「来自待办」筛选');
   chip.append(chipText, chipClear);
   chipRow.append(chip);
   chipRow.hidden = true;
-  const empty = element('div', 'dsh-pet-note-empty');
-  const emptyTitle = element('div', 'dsh-pet-note-empty-title', '加载中…');
-  const emptyHint = element('div', 'dsh-pet-note-empty-hint', '');
+  const empty = element('div', 'pet-xiaobai-note-empty');
+  const emptyTitle = element('div', 'pet-xiaobai-note-empty-title', '加载中…');
+  const emptyHint = element('div', 'pet-xiaobai-note-empty-hint', '');
   empty.append(emptyTitle, emptyHint);
   listView.append(searchRow, chipRow, list, empty);
 
   // ── 详情屏 ──
-  const detailView = element('div', 'dsh-pet-note-view');
-  const detailHead = element('div', 'dsh-pet-note-head');
+  const detailView = element('div', 'pet-xiaobai-note-view');
+  const detailHead = element('div', 'pet-xiaobai-note-head');
   const backButton = iconButton('', 'back', '返回笔记列表');
   const pinButton = iconButton('', 'pin', '置顶');
   const archiveButton = iconButton('', 'archive', '归档');
-  const deleteButton = iconButton('dsh-pet-note-danger', 'trash', '删除');
+  const deleteButton = iconButton('pet-xiaobai-note-danger', 'trash', '删除');
   const editToggle = iconButton('', 'edit', '编辑');
   detailHead.append(backButton, pinButton, archiveButton, deleteButton, editToggle);
 
-  const bodyBox = element('div', 'dsh-pet-note-body');
-  const titleInput = element('input', 'dsh-pet-note-titleinput');
+  const bodyBox = element('div', 'pet-xiaobai-note-body');
+  const titleInput = element('input', 'pet-xiaobai-note-titleinput');
   titleInput.type = 'text';
   titleInput.placeholder = '未命名笔记';
   titleInput.maxLength = 160;
   titleInput.setAttribute('aria-label', '笔记标题');
-  const metaRow = element('div', 'dsh-pet-note-metarow');
-  const categoryWrap = element('label', 'dsh-pet-note-mini');
-  categoryWrap.append(element('span', 'dsh-pet-note-mini-label', '分类'));
-  const categoryInput = element('input', 'dsh-pet-note-input');
+  const metaRow = element('div', 'pet-xiaobai-note-metarow');
+  const categoryWrap = element('label', 'pet-xiaobai-note-mini');
+  categoryWrap.append(element('span', 'pet-xiaobai-note-mini-label', '分类'));
+  const categoryInput = element('input', 'pet-xiaobai-note-input');
   categoryInput.type = 'text';
   categoryInput.placeholder = '未分类';
   categoryInput.maxLength = 40;
   categoryInput.setAttribute('aria-label', '笔记分类');
   categoryWrap.append(categoryInput);
-  const todoButton = button('dsh-pet-note-linkbtn', '不关联待办', '关联待办');
+  const todoButton = button('pet-xiaobai-note-linkbtn', '不关联待办', '关联待办');
   // 标题、分类、关联待办同处一行：面板窄，省下一行能多露一行正文。
   // 标题是弹性项（flex:1 + min-width:0），分类与按钮按内容取宽，窄面板下优先压标题。
   metaRow.append(titleInput, categoryWrap, todoButton);
 
-  const textarea = element('textarea', 'dsh-pet-note-textarea');
+  const textarea = element('textarea', 'pet-xiaobai-note-textarea');
   textarea.placeholder = '写点什么…支持 Markdown';
   textarea.setAttribute('aria-label', '笔记正文');
   textarea.hidden = true;
-  const preview = element('div', 'dsh-pet-note-preview');
+  const preview = element('div', 'pet-xiaobai-note-preview');
   preview.hidden = true;
   bodyBox.append(metaRow, textarea, preview);
 
-  const tools = element('div', 'dsh-pet-note-tools');
+  const tools = element('div', 'pet-xiaobai-note-tools');
   for (const item of MARKDOWN_BUTTONS) {
-    const tool = button('dsh-pet-note-tool', item.label, item.label);
+    const tool = button('pet-xiaobai-note-tool', item.label, item.label);
     tool.dataset.action = item.action;
     tools.append(tool);
   }
-  const chars = element('span', 'dsh-pet-note-chars', '');
+  const chars = element('span', 'pet-xiaobai-note-chars', '');
   tools.append(chars);
   tools.hidden = true;
 
   detailView.append(detailHead, bodyBox, tools);
 
-  const error = element('div', 'dsh-pet-note-error');
+  const error = element('div', 'pet-xiaobai-note-error');
   error.hidden = true;
 
-  const foot = element('div', 'dsh-pet-note-foot');
-  const footText = element('span', 'dsh-pet-note-foot-text', '');
+  const foot = element('div', 'pet-xiaobai-note-foot');
+  const footText = element('span', 'pet-xiaobai-note-foot-text', '');
   foot.append(footText);
 
-  const menu = element('div', 'dsh-pet-note-menu');
+  const menu = element('div', 'pet-xiaobai-note-menu');
   menu.hidden = true;
 
   // 悬浮提示与菜单同级、都挂在根上：面板 overflow:hidden，挂在外面会被裁。
-  const tip = element('div', 'dsh-pet-note-tip');
+  const tip = element('div', 'pet-xiaobai-note-tip');
   tip.hidden = true;
   tip.setAttribute('role', 'tooltip');
 

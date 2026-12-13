@@ -44,7 +44,7 @@ out_dir=${2:-dist}
 
 script_dir=${0:A:h}
 encoder_src="$script_dir/hevc_alpha_encoder.swift"
-encoder_bin=$(mktemp /tmp/dsh-pet-hevc-alpha.XXXXXX)
+encoder_bin=$(mktemp /tmp/pet-xiaobai-hevc-alpha.XXXXXX)
 temp_output=''
 
 cleanup() {

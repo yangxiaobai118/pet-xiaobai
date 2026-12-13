@@ -163,11 +163,11 @@ describe('尺寸档位 —— 只改盒子，不改文字', () => {
   });
 
   test('回归：气泡外壳的规则不得引用 --t（自定义属性只向下继承，引用即整条声明失效）', () => {
-    // 踩过：width 写在外层 .dsh-pet-note-bubble 上却用 var(--t)，而 --t 定义在内层 .dsh-pet-note 上，
+    // 踩过：width 写在外层 .pet-xiaobai-note-bubble 上却用 var(--t)，而 --t 定义在内层 .pet-xiaobai-note 上，
     // 外层拿不到 → width 声明无效 → 宽度退回内容撑开的值，档位怎么调都「不变窄/不变宽」。
-    const outer = cssRuleBody('.dsh-pet-bubble.dsh-pet-note-bubble');
+    const outer = cssRuleBody('.pet-xiaobai-bubble.pet-xiaobai-note-bubble');
     assert.ok(!outer.includes('var(--t)'), `外层规则不能引用 --t：${outer}`);
-    const inner = cssRuleBody('.dsh-pet-note{');
+    const inner = cssRuleBody('.pet-xiaobai-note{');
     assert.ok(inner.includes('var(--t)'), '内层自带 --t，宽度与高度在这里算');
     assert.ok(inner.includes('width:min('), '宽度必须定义在内层');
   });
@@ -198,8 +198,8 @@ describe('NOTE_CSS —— hidden 守卫', () => {
     // 表现是「加载中…」常驻、阅读态工具条不消失、筛选条关不掉。
     for (const name of ['empty', 'list', 'tools', 'chiprow']) {
       assert.ok(
-        NOTE_CSS.includes(`.dsh-pet-note-${name}[hidden]`),
-        `缺少 .dsh-pet-note-${name}[hidden]{display:none} 守卫`,
+        NOTE_CSS.includes(`.pet-xiaobai-note-${name}[hidden]`),
+        `缺少 .pet-xiaobai-note-${name}[hidden]{display:none} 守卫`,
       );
     }
   });
