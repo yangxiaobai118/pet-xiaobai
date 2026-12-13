@@ -642,6 +642,7 @@ function assistantChannelConfigCard(config, liveChannels, pendingChannels) {
         const peerChat = String(liveStatus.lastChatId || '');
         if (peerSender !== '' || peerChat !== '') {
           const peerType = String(liveStatus.lastChatType || '');
+          const peerText = String(liveStatus.lastText || '');
           fields.push(make('p', {
             class: 'fieldHint',
             text:
@@ -650,6 +651,7 @@ function assistantChannelConfigCard(config, liveChannels, pendingChannels) {
               ' · 会话 ' +
               (peerChat || '—') +
               (peerType === '' ? '' : '（' + peerType + '）') +
+              (peerText === '' ? '' : '「' + peerText + '」') +
               '。发送者那栏填发送者，会话那栏填会话。',
           }));
         }

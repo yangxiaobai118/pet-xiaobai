@@ -107,8 +107,8 @@ export function createTelegramChannel(options: TelegramChannelOptions): Telegram
   const status: {
     lastEventAt: number;
     lastError: string;
-    /** 最近一条（不管收没收下）的发送者 / 会话 id 与会话类型。 */
-    lastPeer: { senderId: string; chatId: string; chatType: string } | null;
+    /** 最近一条（不管收没收下）的发送者 / 会话 id、会话类型与正文片段（面板据此对账「哪条到了」）。 */
+    lastPeer: { senderId: string; chatId: string; chatType: string; text: string } | null;
     lastReject: { kind: 'sender' | 'chat'; id: string } | null;
   } = { lastEventAt: 0, lastError: '', lastPeer: null, lastReject: null };
 
@@ -189,7 +189,7 @@ export function createTelegramChannel(options: TelegramChannelOptions): Telegram
     const text = typeof message.text === 'string' ? message.text.trim() : '';
     if (senderId === '' || conversationId === '' || text === '') return;
     status.lastEventAt = now();
-    status.lastPeer = { senderId, chatId: conversationId, chatType };
+    status.lastPeer = { senderId, chatId: conversationId, chatType, text: text.slice(0, 80) };
     // 机器人自己发的消息不收：否则「收到 → 回一句」会自激。
     if (from?.is_bot === true) return;
     if (!options.allowAll) {
@@ -336,6 +336,7 @@ export function createTelegramChannel(options: TelegramChannelOptions): Telegram
               lastSenderId: status.lastPeer.senderId,
               lastChatId: status.lastPeer.chatId,
               lastChatType: status.lastPeer.chatType,
+              lastText: status.lastPeer.text,
             }),
       };
     },

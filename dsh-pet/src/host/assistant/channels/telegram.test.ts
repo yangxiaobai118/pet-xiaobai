@@ -233,6 +233,7 @@ test('最近一条消息的两个 id 与会话类型都写进状态（面板据�
   assert.equal(status.lastSenderId, '9181333433');
   assert.equal(status.lastChatId, '-1001234567890');
   assert.equal(status.lastChatType, 'supergroup');
+  assert.equal(status.lastText, '群里 @机器人', '正文片段也记下来：面板据此对账「哪条到了」');
   assert.equal(seen[0]?.conversationId, '-1001234567890', '群里会话 = 群 id（负数）');
 });
 

@@ -296,6 +296,7 @@ async function setupPage(pageOptions: PageOptions = {}): Promise<Page> {
                         lastSenderId: '9181333433',
                         lastChatId: '9181333591',
                         lastChatType: 'private',
+                        lastText: '@XiaoBai118_bot 555',
                       },
                     },
                   ]
@@ -815,7 +816,7 @@ test('被白名单拒的 id：行里直接给「一键填进白名单」（用�
   assert.ok(
     texts().some(
       (text) =>
-        text.indexOf('最近一条消息：发送者 9181333433 · 会话 9181333591（private）') === 0 &&
+        text.indexOf('最近一条消息：发送者 9181333433 · 会话 9181333591（private）「@XiaoBai118_bot 555」') === 0 &&
         text.includes('发送者那栏填发送者，会话那栏填会话'),
     ),
     '要把最近一条消息的发送者 / 会话 id 与会话类型一起写出来',
