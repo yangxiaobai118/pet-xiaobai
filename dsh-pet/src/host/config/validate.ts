@@ -5,6 +5,7 @@
  * 必须始终成立：校验规则与读取侧同一套，写回时不得放宽。
  * @module pet-xiaobai/src/host/config/validate
  */
+import { isAppearance } from '../../shared/appearance.ts';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN } from '../../shared/fonts.ts';
 import { VOICE_ID_PATTERN } from '../voice/types.ts';
 import { FONT_FAMILY_SET } from './constants.ts';
@@ -248,6 +249,10 @@ function workStatusTextsValid(value: unknown): boolean {
 /** 顶层标量字段的合法性（非法与缺失同处理：取默认值 + 告警） */
 export function topFieldValid(key: string, value: unknown): boolean {
   switch (key) {
+    case 'appearance':
+      // 外观主题（设置页与右键菜单共用）：只认 shared/appearance 里的四个名字，
+      // 未知值按非法处理 → 调用方回退内置默认 classic，升级不会让外观突然变样。
+      return isAppearance(value);
     case 'whisperPrompt':
       return typeof value === 'string' && value.length > 0;
     case 'chatMemoryRounds': {

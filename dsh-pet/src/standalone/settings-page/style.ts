@@ -209,6 +209,8 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 .chip{height:28px;padding:0 12px;border:1px solid var(--dsw-alias-border-l4);border-radius:999px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer}
 .chip[aria-pressed=true]{background:var(--dsw-static-neutral-bluish-1000);border-color:transparent;color:#fff}
 .chip:hover{opacity:.9}
+/* 外观卡：四个主题胶囊一行，窄屏自动换行 */
+.chipRow{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 0}
 .rowMeta{font-size:11px;color:var(--dsw-alias-label-tertiary);margin-top:2px}
 .card .empty{margin:8px 0 0;font-size:12px;color:var(--dsw-alias-label-tertiary)}
 .note{margin:10px 0 0;padding:10px 12px;border-radius:var(--dsw-radius-sm);font-size:12px;line-height:1.6;background:var(--dsw-static-neutral-bluish-75);color:var(--dsw-alias-label-secondary)}

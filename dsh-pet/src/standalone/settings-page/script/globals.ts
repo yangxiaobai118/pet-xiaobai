@@ -7,12 +7,17 @@
  * @module pet-xiaobai/src/standalone/settings-page/script/globals
  */
 
+import { APPEARANCE_HINTS, APPEARANCE_LABELS, APPEARANCES } from '../../../shared/appearance.ts';
 import { DSH_SPEECH_PROVIDER_ID } from '../../../host/voice/builtin-dsh.ts';
 
 /** 生成全局卡片片段。 */
 export function globalsScript(): string {
   return `
 const HIDDEN_SPEECH_IDS = ${JSON.stringify([DSH_SPEECH_PROVIDER_ID])};
+// 外观四套的取值、中文名与一句话说明：唯一来源是 shared/appearance，页面里只注入不复制
+const APPEARANCE_NAMES = ${JSON.stringify(APPEARANCES)};
+const APPEARANCE_LABELS = ${JSON.stringify(APPEARANCE_LABELS)};
+const APPEARANCE_HINTS = ${JSON.stringify(APPEARANCE_HINTS)};
 // 同一份 state.globals，按 docs/audit/PANEL-IA.md 的归属分到四个分区：
 // 动作手感归「宠物」，通知/外观/语音/环境/高级归「设置」，模型与余额归「模型」，长期记忆归「记忆」。
 function petAreaCards() {
@@ -20,7 +25,7 @@ function petAreaCards() {
 }
 
 function settingsAreaCards() {
-  return [globalFlagsCard, voiceCard, fontCard, environmentCard, advancedCard];
+  return [appearanceCard, globalFlagsCard, voiceCard, fontCard, environmentCard, advancedCard];
 }
 
 function modelAreaCards() {
@@ -33,6 +38,32 @@ function memoryAreaCards() {
 
 function setGlobal(key, value) {
   state.globals[key] = value;
+}
+
+/**
+ * 外观：四套主题一点即换（只改本页 <html data-appearance>，即时预览），
+ * 「保存设置」后才写进 main.appearance——右键菜单与其它页面读的是同一个字段。
+ */
+function appearanceCard() {
+  const current = state.globals.appearance;
+  const chips = APPEARANCE_NAMES.map((name) =>
+    make('button', {
+      class: 'chip',
+      type: 'button',
+      'aria-pressed': name === current ? 'true' : 'false',
+      text: APPEARANCE_LABELS[name],
+      onclick: () => {
+        setGlobal('appearance', name);
+        applyAppearance(name);
+        markDirty(true);
+        renderSettingsSection();
+      },
+    }),
+  );
+  return card('外观', '只影响设置页与右键菜单的观感，不改任何功能与字段。选完点右下角「保存设置」持久化。', [
+    make('div', { class: 'chipRow' }, chips),
+    make('p', { class: 'fieldHint', text: APPEARANCE_HINTS[current] || '' }),
+  ]);
 }
 
 function globalFlagsCard() {

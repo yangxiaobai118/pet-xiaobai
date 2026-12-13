@@ -58,6 +58,11 @@ function pickGlobals(main) {
     chatAnimationEnabled: source.chatAnimationEnabled === true,
     confineToScreen: source.confineToScreen === true,
     trayEnabled: source.trayEnabled !== false,
+    // 外观主题：只认四个名字，缺键/脏值一律 classic（与 CSS 那边「无属性 = 经典」同一口径）
+    appearance:
+      source.appearance === 'macos' || source.appearance === 'glass' || source.appearance === 'ios'
+        ? source.appearance
+        : 'classic',
     voiceEnabled: source.voiceEnabled === true,
     voiceName: typeof source.voiceName === 'string' && source.voiceName ? source.voiceName : DEFAULT_VOICE_ID,
     // 识别实现：独立模式只有内置几家，缺值时留空——空值不提交，服务端保留原值
@@ -91,6 +96,9 @@ function pickGlobals(main) {
 
 function initDrafts(config) {
   state.config = config;
+  // 外观：配置里有什么就套什么（缺键/脏值 → classic，见 core 的 applyAppearance）。
+  // 放在 initDrafts 里是因为 /config 的每次成功保存都会回到这里——保存后外观立刻跟着变。
+  applyAppearance(config && config.main ? config.main.appearance : undefined);
   state.globals = pickGlobals(config.main);
   state.pets = {};
   state.prompts = {};
@@ -241,6 +249,7 @@ function petsBody() {
     chatAnimationEnabled: state.globals.chatAnimationEnabled,
     confineToScreen: state.globals.confineToScreen,
     trayEnabled: state.globals.trayEnabled,
+    appearance: state.globals.appearance,
     voiceEnabled: state.globals.voiceEnabled,
     voiceName: state.globals.voiceName,
     voiceVolume: state.globals.voiceVolume,

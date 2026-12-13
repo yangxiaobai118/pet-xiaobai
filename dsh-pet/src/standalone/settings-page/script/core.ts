@@ -63,6 +63,18 @@ function byId(id) {
   return document.getElementById(id);
 }
 
+/**
+ * 应用外观：只把配置里的主题名写到 <html data-appearance>，样式全在 settings.css 里。
+ * classic 也照样写属性（CSS 里没有它的覆盖规则，等于没有任何效果），
+ * 这样「切回经典」不用删属性。取不到 documentElement 的测试替身直接跳过。
+ */
+function applyAppearance(value) {
+  const root = typeof document === 'undefined' ? null : document.documentElement;
+  if (!root || typeof root.setAttribute !== 'function') return;
+  const name = value === 'macos' || value === 'glass' || value === 'ios' ? value : 'classic';
+  root.setAttribute('data-appearance', name);
+}
+
 function make(tag, props, kids) {
   const node = document.createElement(tag);
   if (props) {
