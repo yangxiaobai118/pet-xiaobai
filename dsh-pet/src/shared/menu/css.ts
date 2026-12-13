@@ -41,4 +41,20 @@ export const MENU_CSS = [
   // 右侧快捷键提示（菜单项 hint）：与 label 同一 flex 行，space-between 自动贴右
   '.dsh-pet-menu-hint{color:#9aa0a6;font-size:12px;flex:none;white-space:nowrap}',
   '.dsh-pet-menu-arrow{color:#9aa0a6;font-size:12px;flex:none}',
+  // ---- 外观主题（见 docs/audit/UI-THEME.md）：属性挂在菜单根节点 .dsh-pet-menu 上 ----
+  // 只覆盖自家类名，不碰宿主页面；四套主题都是浅色，守住本文件"固定浅色调色板"的约定。
+  '[data-appearance=macos] .dsh-pet-menu-column{background:#f6f6f6f2;border:1px solid #0000001a;border-radius:10px;padding:5px;',
+  'backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);box-shadow:0 10px 34px #0000002b}',
+  '[data-appearance=macos] .dsh-pet-menu-item{border-radius:6px;padding:5px 10px;color:#1d1d1f}',
+  '[data-appearance=macos] .dsh-pet-menu-item:hover{background:#0071e3;color:#fff}',
+  '[data-appearance=macos] .dsh-pet-menu-item:hover .dsh-pet-menu-hint,[data-appearance=macos] .dsh-pet-menu-item:hover .dsh-pet-menu-arrow{color:#ffffffcc}',
+  '[data-appearance=ios] .dsh-pet-menu-column{background:#fffffff7;border:1px solid #00000014;border-radius:14px;padding:6px;box-shadow:0 12px 40px #00000026}',
+  '[data-appearance=ios] .dsh-pet-menu-item{border-radius:10px;padding:9px 12px;font-size:15px;color:#111}',
+  '[data-appearance=ios] .dsh-pet-menu-item:hover{background:#007aff1f}',
+  '[data-appearance=ios] .dsh-pet-menu-hint,[data-appearance=ios] .dsh-pet-menu-arrow{color:#8e8e93;font-size:13px}',
+  '[data-appearance=glass] .dsh-pet-menu-column{background:#ffffff70;border:1px solid #ffffffb3;border-radius:16px;padding:6px;',
+  'backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);box-shadow:0 14px 40px #1b2a4a26,inset 0 1px 0 #ffffffd9}',
+  '[data-appearance=glass] .dsh-pet-menu-item{border-radius:9px;color:#14161b}',
+  '[data-appearance=glass] .dsh-pet-menu-item:hover{background:#ffffffb3}',
+  '[data-appearance=glass] .dsh-pet-menu-hint,[data-appearance=glass] .dsh-pet-menu-arrow{color:#5b6371}',
 ].join('');

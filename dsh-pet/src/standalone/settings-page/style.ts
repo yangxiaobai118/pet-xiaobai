@@ -231,5 +231,82 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
   .grid2,.grid3{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:no-preference){.navCell,.btn,.tab{transition:background-color .1s ease}}
+/* ============ 外观主题（见 docs/audit/UI-THEME.md） ============
+   属性挂在 <html data-appearance="…">；**classic 一条覆盖都不写**，所以「经典」= 上面那套原样式，
+   「升级后不会突然变样」是结构性保证，不靠对流像素。
+   三套主题只做两件事：覆盖同名 --dsw-* 令牌（颜色/圆角/阴影），再加少量结构性规则。 */
+/* ---- macOS 系统设置：内嵌圆角侧栏、选中项白底浮起、细边浅阴影卡片 ---- */
+[data-appearance=macos]{
+  --dsw-alias-bg-base:#f5f5f7;--dsw-alias-bg-layer-2:#fff;
+  --dsw-static-neutral-bluish-50:#f5f5f7;--dsw-static-neutral-bluish-75:#ececee;--dsw-static-neutral-bluish-100:#e3e3e6;
+  --dsw-alias-border-l1:#00000008;--dsw-alias-border-l2:#00000012;--dsw-alias-border-l3:#00000018;--dsw-alias-border-l4:#0000001f;
+  --dsw-alias-settings-card-fill:#fff;--dsw-alias-settings-card-stroke:#00000010;
+  --dsw-alias-interactive-bg-hover:#0000000a;--dsw-alias-interactive-bg-active:#00000014;
+  --dsw-specific-sidebar-nav-item-active:#fff;
+  --dsw-static-blue-500:#0071e3;--dsw-alias-state-business-primary:#0071e3;
+  --dsw-alias-button-info-fill:#0071e3;--dsw-alias-button-info-hover:#0068cf;
+  --dsw-elevation-prominent:0 0 0 .5px #00000014,0 1px 2px #0000000f,0 10px 30px #0000000f;
+  --dsw-radius-sm:7px;--dsw-radius-md:10px;--dsw-radius-lg:12px;--dsw-radius-xl:16px;
+}
+[data-appearance=macos] .side{background:#ececee;border-right-color:#00000010}
+[data-appearance=macos] .navCell{height:34px;border-radius:8px;color:#3c3c43}
+[data-appearance=macos] .navCell[aria-selected=true]{background:#fff;box-shadow:0 1px 2px #00000014;color:#0f1115;font-weight:600}
+[data-appearance=macos] .topbar{background:#f5f5f7}
+[data-appearance=macos] .pageTitle{font-size:13px;color:#3c3c43}
+[data-appearance=macos] .card{box-shadow:0 1px 2px #0000000a}
+[data-appearance=macos] .cardTitle{font-size:13px}
+[data-appearance=macos] .btn.primary{background:#0071e3;color:#fff}
+[data-appearance=macos] .heroCard{background:linear-gradient(135deg,#0a84ff,#0071e3)}
+[data-appearance=macos] .heroCard .btn{color:#0071e3}
+/* ---- iOS 列表：大圆角分组、松行高、系统蓝强调 ---- */
+[data-appearance=ios]{
+  --dsw-alias-bg-base:#f2f2f7;--dsw-alias-bg-layer-2:#fff;
+  --dsw-static-neutral-bluish-50:#f2f2f7;--dsw-static-neutral-bluish-75:#f2f2f7;
+  --dsw-alias-border-l1:#0000000f;--dsw-alias-border-l2:#00000012;--dsw-alias-border-l4:#0000001a;
+  --dsw-alias-settings-card-fill:#fff;--dsw-alias-settings-card-stroke:#0000000f;
+  --dsw-alias-interactive-bg-hover:#00000008;--dsw-alias-interactive-bg-active:#00000010;
+  --dsw-specific-sidebar-nav-item-active:#007aff14;
+  --dsw-static-blue-500:#007aff;--dsw-alias-state-business-primary:#007aff;
+  --dsw-alias-button-info-fill:#007aff;--dsw-alias-button-info-hover:#006ae0;
+  --dsw-radius-sm:8px;--dsw-radius-md:10px;--dsw-radius-lg:10px;--dsw-radius-xl:14px;
+}
+[data-appearance=ios] .side{background:#f2f2f7;border-right-color:#0000000f}
+[data-appearance=ios] .navCell{height:40px;border-radius:10px;font-size:14px;color:#007aff}
+[data-appearance=ios] .navCell[aria-selected=true]{background:#007aff14;color:#007aff;font-weight:600}
+[data-appearance=ios] .topbar{background:#f2f2f7;border-bottom-color:#0000000f}
+[data-appearance=ios] .pageTitle{font-size:20px;font-weight:700}
+[data-appearance=ios] .card{border:0;box-shadow:none;padding:14px 16px;margin-bottom:22px}
+[data-appearance=ios] .cardTitle{font-size:13px;color:#6c6c70}
+[data-appearance=ios] .cardHint{color:#8e8e93}
+[data-appearance=ios] .rowItem{padding:13px 0;border-top-color:#0000000f}
+[data-appearance=ios] .btn.primary{background:#007aff;color:#fff}
+[data-appearance=ios] .btn{border-radius:10px;height:34px}
+[data-appearance=ios] .heroCard{background:linear-gradient(135deg,#0a84ff,#007aff)}
+[data-appearance=ios] .heroCard .btn{color:#007aff}
+/* ---- 液态玻璃：半透明 + 背景模糊 + 内高光；不支持 backdrop-filter 时退成高不透明度纯色 ---- */
+[data-appearance=glass]{
+  --dsw-alias-bg-base:#eef1f7;--dsw-alias-bg-layer-2:#ffffff8c;
+  --dsw-static-neutral-bluish-50:#eef1f7;--dsw-static-neutral-bluish-75:#ffffffb3;
+  --dsw-alias-border-l1:#ffffff8c;--dsw-alias-border-l2:#ffffffb3;--dsw-alias-border-l3:#ffffffcc;--dsw-alias-border-l4:#ffffffd9;
+  --dsw-alias-settings-card-fill:#ffffff5e;--dsw-alias-settings-card-stroke:#ffffff9e;
+  --dsw-alias-label-primary:#14161b;--dsw-alias-label-secondary:#3b4250;--dsw-alias-label-tertiary:#5b6371;
+  --dsw-alias-interactive-bg-hover:#ffffff8c;--dsw-alias-interactive-bg-active:#ffffffb3;
+  --dsw-specific-sidebar-nav-item-active:#ffffffcc;
+  --dsw-static-blue-500:#0a84ff;--dsw-alias-state-business-primary:#0a84ff;
+  --dsw-alias-button-info-fill:#0a84ff;--dsw-alias-button-info-hover:#0b78e0;
+  --dsw-elevation-prominent:0 10px 32px #1b2a4a1f,inset 0 1px 0 #ffffffcc;
+  --dsw-radius-sm:10px;--dsw-radius-md:14px;--dsw-radius-lg:20px;--dsw-radius-xl:24px;
+}
+[data-appearance=glass] body{background:radial-gradient(1200px 620px at 8% -12%,#cfe0ff,transparent 62%),radial-gradient(900px 520px at 100% 0%,#ffd9e6,transparent 58%),radial-gradient(820px 620px at 50% 120%,#d9fff2,transparent 62%),#eef1f7;background-attachment:fixed}
+[data-appearance=glass] .side,[data-appearance=glass] .topbar{background:#ffffff59;backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%)}
+[data-appearance=glass] .card{backdrop-filter:blur(18px) saturate(170%);-webkit-backdrop-filter:blur(18px) saturate(170%);box-shadow:0 10px 30px #1b2a4a14,inset 0 1px 0 #ffffffcc}
+[data-appearance=glass] .navCell[aria-selected=true]{background:#ffffffcc;box-shadow:0 1px 2px #1b2a4a14}
+[data-appearance=glass] .btn.primary{background:#0a84ff;color:#fff}
+[data-appearance=glass] .heroCard{background:linear-gradient(135deg,#5ea8ffcc,#0a84ffcc);border:1px solid #ffffff8c}
+[data-appearance=glass] .heroCard .btn{color:#0a84ff}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  [data-appearance=glass] .side,[data-appearance=glass] .topbar{background:#ffffffd9}
+  [data-appearance=glass] .card{background:#ffffffee}
+}
 ${PANEL_CSS}
 `;
