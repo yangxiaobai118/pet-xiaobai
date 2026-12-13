@@ -8,7 +8,7 @@
 
 | 项 | 数字 |
 | --- | --- |
-| 模块数 | **19** 个（已迁 14 个 + 3 块地基：core / overlay / widgets / rows / autostart / history / avatar / model-picker / plugin-host / pets / dash / globals / ai / overview(数据层) + registry + drafts 类型）（`script/*.ts`，另有 3 个测试文件） |
+| 模块数 | **19** 个（已迁 15 个 + 3 块地基：core / overlay / widgets / rows / autostart / history / avatar / model-picker / plugin-host / pets / dash / globals / ai / mcp / overview(数据层) + registry + drafts 类型）（`script/*.ts`，另有 3 个测试文件） |
 | 代码行数 | **5233** 行（其中生产代码 ≈ 4800） |
 | 服务端插值 | **16 处**，全在 `core.ts`（10）、`globals.ts`（4）、`avatar.ts`（2） |
 | 装配方式 | `settings-page.ts` 把 19 段字符串 `join('\n')`，包一层 `(function () { … boot(); })();` |
@@ -67,6 +67,12 @@
 | ⑩g `app/ai.ts` AI 服务商面板 | ✅ | 7 条用例：服务商目录与 profile 回填、密钥状态与坏密钥文件提示、切服务商禁用余额、余额三种 shape 与四类失败、保存只提交当前服务商那栏（其余原样保留）、测试连接三态、余额查询。协议下拉改成 `setAiSelects()` 注入 |
 
 **hub 组已收口**（⑩ 全部完成）。剩下的是三个大面板 + 装配 + 切换：
+
+- `app/mcp.ts`（MCP 分区：状态卡 / 工具卡 / 服务清单表单 / 权限配置）✅ —— 7 条用例：清单归一、逐行提交体（headers 校验、args 切分）、本地不合规只标红不提交、服务端逐行 issues + 需覆盖、删除已有服务立刻写回且失败放回、权限草稿增删、四张卡渲染
+- `app/assistant.ts`(993) ⬜ 下一步（最大的一个面板）
+- `app/boot.ts`(198) + `app/index.ts` ⬜（装配：注册面板、接线 chrome、首屏加载）
+
+之后是收尾：
 | ⑪ 收尾：`assistant`(993) / `mcp`(682) / `boot`(198) + `app/index.ts` | ⬜ | boot 是装配入口，最后迁 |
 | ⑫ 三个大面板（assistant 993 / mcp 682 / boot 198）+ 入口 `app/index.ts` | ⬜ | |
 | ⑬ tsdown entry + 服务端读产物 + 删旧路径 | ⬜ | 切换前先拍九分区 × 四外观基线图 |

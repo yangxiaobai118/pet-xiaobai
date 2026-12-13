@@ -35,6 +35,8 @@ export interface OverviewData {
   snapshot: unknown;
   latency: unknown;
   mcp: unknown;
+  /** 脱敏后的 MCP 服务清单（`GET /agent/mcp/servers`，与状态快照 `mcp` 分开存）。 */
+  mcpServers?: unknown;
 }
 
 /** 最近一次拉到的只读数据；null = 还没拉过。 */
