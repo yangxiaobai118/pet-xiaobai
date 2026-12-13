@@ -28,6 +28,10 @@ export interface SettingsBoot {
   readonly avatarMaxSide: number;
   /** 只在 DSH 宿主里可用的语音识别实现 id（独立模式不列出来）。 */
   readonly hiddenSpeechIds: readonly string[];
+  /** 四套外观的名字与顺序。 */
+  readonly appearances: readonly string[];
+  readonly appearanceLabels: Record<string, string>;
+  readonly appearanceHints: Record<string, string>;
   readonly voices: readonly VoiceOption[];
   readonly defaultVoice: string;
   readonly fonts: readonly string[];
