@@ -50,12 +50,13 @@
 | 步骤 | 状态 | 证据 |
 | --- | --- | --- |
 | ① 启动数据口 + 公共层真模块 `app/core.ts` | ✅ | `app/core.ts` + `app/core.test.ts`（6 条单测：令牌一次性 / `make` 属性与子节点 / 状态行 / 外观回退 / 密码眼睛 / `callApi` 403-429-普通失败） |
-| ② 控件层 `app/dom.ts` + `app/widgets.ts` | ⬜ 下一步 | 依赖：`make` 已就绪；`selectField` 需要 `overlay.ts` 的 `createSelect`，所以 ② 与 ③ 一起做 |
-| ③ 覆盖层 `app/overlay.ts`（`createSelect` / 菜单 / 弹窗） | ⬜ | 299 行，是控件层的前置 |
-| ④ 十三个叶子面板（avatar / autostart / model-picker / history / memory / dash / overview / pet-card / pet-pack / pets / globals / ai / plugin-host） | ⬜ | 逐个迁，每个配一条真单测 |
-| ⑤ 三个大面板（assistant 993 / mcp 682 / boot 198）+ 入口 `app/index.ts` | ⬜ | |
-| ⑥ tsdown entry + 服务端读产物 + 删旧路径 | ⬜ | 切换前先拍九分区 × 四外观基线图 |
-| ⑦ `settings.test.ts` 迁移 | ⬜ | |
+| ② 覆盖层 `app/overlay.ts`（`createSelect` / `openSelectMenu` / `confirmDialog`） | ✅ | 299 行迁完；`widgets.test.ts` 里 4 条用例覆盖：点开菜单→选中回写→收起、单候选禁用、`setValue` 不回调、确认框 true/false |
+| ③ 控件层 `app/widgets.ts`（field/text/number/select/toggle/card/button/tab + 文案与数值助手） | ✅ | 136 行迁完；`widgets.test.ts` 另 6 条用例。`app/dom.ts` 取消——`make`/`byId` 本来就该留在 core |
+| ④ 测试地基 `app/testing/fake-dom.ts` | ✅（额外） | 可复用的最小假 DOM（节点/属性/classList/事件/定位/querySelectorAll），`core.test.ts` 仍用它自己那份（后续统一） |
+| ⑤ 十三个叶子面板（avatar / autostart / model-picker / history / memory / dash / overview / pet-card / pet-pack / pets / globals / ai / plugin-host） | ⬜ | 逐个迁，每个配一条真单测 |
+| ⑥ 三个大面板（assistant 993 / mcp 682 / boot 198）+ 入口 `app/index.ts` | ⬜ | |
+| ⑦ tsdown entry + 服务端读产物 + 删旧路径 | ⬜ | 切换前先拍九分区 × 四外观基线图 |
+| ⑧ `settings.test.ts` 迁移 | ⬜ | |
 
-> 旧的 `script/*.ts` 在 ⑥ 之前**一行都不删**：迁移期两套并存，页面只跑旧的那套，新模块由 `tsc` 与单测覆盖。
+> 旧的 `script/*.ts` 在 ⑦ 之前**一行都不删**：迁移期两套并存，页面只跑旧的那套，新模块由 `tsc` 与单测覆盖。
 > 这样任何一步中断，页面都还是能用的。
