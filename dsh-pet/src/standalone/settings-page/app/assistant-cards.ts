@@ -50,6 +50,8 @@ interface LiveChannel {
     lastChatId?: string;
     lastChatType?: string;
     lastText?: string;
+    /** 状态里还会有别的事实字段（白名单人数、最近错误…），这里不逐一列举。 */
+    [key: string]: unknown;
   };
 }
 

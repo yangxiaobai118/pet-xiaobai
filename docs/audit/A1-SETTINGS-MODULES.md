@@ -8,7 +8,7 @@
 
 | 项 | 数字 |
 | --- | --- |
-| 模块数 | **19** 个（已迁 16 个 + 3 块地基：core / overlay / widgets / rows / autostart / history / avatar / model-picker / plugin-host / pets / dash / globals / ai / mcp / assistant(数据层) / overview(数据层) + registry + drafts 类型）（`script/*.ts`，另有 3 个测试文件） |
+| 模块数 | **19** 个（已迁 17 个 + 3 块地基：core / overlay / widgets / rows / autostart / history / avatar / model-picker / plugin-host / pets / dash / globals / ai / mcp / assistant(数据层+视图) / overview(数据层) + registry + drafts 类型）（`script/*.ts`，另有 3 个测试文件） |
 | 代码行数 | **5233** 行（其中生产代码 ≈ 4800） |
 | 服务端插值 | **16 处**，全在 `core.ts`（10）、`globals.ts`（4）、`avatar.ts`（2） |
 | 装配方式 | `settings-page.ts` 把 19 段字符串 `join('\n')`，包一层 `(function () { … boot(); })();` |
@@ -70,8 +70,9 @@
 
 - `app/mcp.ts`（MCP 分区：状态卡 / 工具卡 / 服务清单表单 / 权限配置）✅ —— 7 条用例：清单归一、逐行提交体（headers 校验、args 切分）、本地不合规只标红不提交、服务端逐行 issues + 需覆盖、删除已有服务立刻写回且失败放回、权限草稿增删、四张卡渲染
 - `app/assistant.ts` 数据层（993 行的前半段：草稿/提交体/保存/删除/测试/审批回应/测试消息）✅ —— 9 条用例：文案助手、白名单解析、按类型的提交体（密钥留空不提交、allowedChats 只给 IM）、状态四档、白名单采纳、增删与展开、保存的 issues+needOverwrite+pending 回执、删除已有通道的写回与回滚、测试消息前置校验；卡片与重画在 `assistant-cards`（下一步），用 `setAssistantRenderer` 反向注册
-- `app/assistant-cards.ts` 通道配置卡 ✅ —— 6 条用例（摘要行、展开后的四个密钥框+白名单、环境变量覆盖只读、未生效/测试结果/最近消息/被拒一键采纳、按类型加通道、problem 警告）；**分区重画仍待补**
-- `app/boot.ts`(198) + `app/index.ts` ⬜（装配：注册面板、接线 chrome、首屏加载）
+- `app/assistant-cards.ts` 通道配置卡 ✅ —— 6 条用例（摘要行、展开后的四个密钥框+白名单、环境变量覆盖只读、未生效/测试结果/最近消息/被拒一键采纳、按类型加通道、problem 警告）；分区重画在 `assistant-render.ts`（下一步）
+- `app/assistant-render.ts` 分区重画 ✅ —— 五张卡（通道 / 未启用 / 会话映射 / 出站队列 / 待确认审批 / 测试消息）+ 自定义注册重画钩子
+- `app/boot.ts`(198) + `app/index.ts` ⬜ 下一步（装配：注册面板、接线 chrome、首屏加载）
 
 之后是收尾：
 | ⑪ 收尾：`assistant`(993) / `mcp`(682) / `boot`(198) + `app/index.ts` | ⬜ | boot 是装配入口，最后迁 |
