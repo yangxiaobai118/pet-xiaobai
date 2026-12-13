@@ -1,6 +1,7 @@
 # 外观主题（四套可切换）—— 方案与进度
 
-> 状态：**方案已定，M1 进行中**。决策来自 2026-12-13 的对话，实施前先读这一页。
+> 状态：**M1 已收口并实测；M2 已打磨（未提交、未打包）；M3 剩「打包版复测 + 玻璃掉帧读数」**。
+> 决策来自 2026-12-13 的对话，实施前先读这一页；**干活的现状、验收命令与坑看 `UI-THEME-HANDOFF.md`**。
 > 关联：`docs/audit/PANEL-IA.md`（信息架构）、`src/standalone/settings-page/style.ts`（设置页样式）、
 > `src/shared/menu/css.ts`（右键菜单样式）。
 
@@ -102,14 +103,20 @@
 `typecheck / lint / format:check / check:cycles / check:runtime / check:openapi / check:i18n / test / test:scripts / bundle`
 全绿（PowerShell 5.1 不支持 `&&`，用 `foreach` + `$LASTEXITCODE`），再 `pnpm run dist` 覆盖 `E:\verify`（保留 `data/`）实点四套 + 菜单四套。
 
-## 九、当前进度（脚手架）
+## 九、当前进度
 
-- [x] `src/shared/appearance.ts`：`APPEARANCES` / `DEFAULT_APPEARANCE` / `APPEARANCE_LABELS` / `isAppearance` / `normalizeAppearance`
-- [x] `style.ts`：`[data-appearance=macos|glass|ios]` 令牌与结构覆盖（**未接线前不生效**，经典不受影响）
-- [x] `menu/css.ts`：三套菜单主题（同样未接线前不生效）
-- [ ] 配置字段 `main.appearance` + 校验 + `/config` 透传
-- [ ] 服务端注入 `<html data-appearance>`
-- [ ] 设置页「外观」卡（即时预览 + 保存）
-- [ ] 右键「外观 ▸」子菜单（catalog + action）
-- [ ] `settings-shot.mjs --appearance`
-- [ ] 四套主题截图对比 + `gate.sh` + 打包版实测
+- [x] `src/shared/appearance.ts`：`APPEARANCES` / `DEFAULT_APPEARANCE` / `APPEARANCE_LABELS` / `isAppearance` / `normalizeAppearance`（`f59dc90`）
+- [x] `style.ts`：`[data-appearance=macos|glass|ios]` 令牌与结构覆盖（经典零覆盖）
+- [x] `menu/css.ts`：三套菜单主题 + 玻璃无 `backdrop-filter` 时的纯色降级（`4bcf271`，含单测）
+- [x] 配置字段 `main.appearance` + 校验 + `/config` 透传（`6c8f88d`）
+- [x] 服务端注入 `<html data-appearance>`（`ca11cd2`；standalone 与 app router 两个入口）
+- [x] 设置页「外观」卡（即时预览 + 保存）（`6c8f88d`）
+- [x] 右键「外观 ▸」子菜单（catalog + action + 桌面 Helper parity）（`0d00baa`）
+- [x] `settings-shot.mjs --appearance`（四套 × 首页/聊天/助理/模型）
+- [x] 四套主题截图对比 + `gate.sh` 11 项全绿
+- [ ] M2 的 CSS 打磨提交（改动已完成：iOS 分组与分隔线缩进、macOS 侧栏分组、三个面板令牌跟主题）
+- [ ] M2 之后的打包版实测（`pnpm run dist` → 覆盖 `E:\verify`，保留 `data/` → 四套外观 + 四套菜单）
+- [ ] M3 掉帧读数（液态玻璃下，基线 164.4 fps @165 Hz）
+- [ ] M1 遗留严格项：经典主题叠图基线（零覆盖是结构保证，缺一张证据图）
+
+> 接手照 `UI-THEME-HANDOFF.md` 第八节按顺序做。
