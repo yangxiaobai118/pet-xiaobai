@@ -6,15 +6,24 @@
  * 以便 CSP 保持 default-src 'none'。
  * @module pet-xiaobai/src/standalone/settings-page
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { readUserConfig } from '../host/config.ts';
 import { CORNER_SET } from '../host/config/constants.ts';
 import { dshHomeDir } from '../host/helper-process.ts';
+import { DSH_SPEECH_PROVIDER_ID } from '../host/voice/builtin-dsh.ts';
 import { currentPetDataDir } from '../host/pet-data-location.ts';
 import { PACKAGE_ROOT } from '../host/paths.ts';
 import { AZURE_PROVIDER_NAME } from '../host/voice/builtin-azure.ts';
 import { limitedVoiceId } from '../host/voice/types.ts';
 import { AZURE_PROVIDER_ID, VOICES, DEFAULT_VOICE } from '../host/voice/voices.ts';
-import { normalizeAppearance, type Appearance } from '../shared/appearance.ts';
+import {
+  APPEARANCE_HINTS,
+  APPEARANCE_LABELS,
+  APPEARANCES,
+  normalizeAppearance,
+  type Appearance,
+} from '../shared/appearance.ts';
 import { LOGO_URL } from '../shared/avatar.ts';
 import { PET_DISPLAYS } from '../shared/config.ts';
 import { ROUTE_SEGMENT } from '../shared/constants.ts';
@@ -22,25 +31,6 @@ import { DEFAULT_FONT, FONT_PRESETS } from '../shared/fonts.ts';
 import { POWERCONTEXT_MEMORY_ID } from '../shared/memory.ts';
 import { DEFAULT_PHYSICS } from '../shared/physics.ts';
 import { DEFAULT_WEIGHTS } from '../shared/weights.ts';
-import { aiScript } from './settings-page/script/ai.ts';
-import { avatarScript } from './settings-page/script/avatar.ts';
-import { bootScript } from './settings-page/script/boot.ts';
-import { coreScript } from './settings-page/script/core.ts';
-import { globalsScript } from './settings-page/script/globals.ts';
-import { modelPickerScript } from './settings-page/script/model-picker.ts';
-import { overlayScript } from './settings-page/script/overlay.ts';
-import { petCardScript } from './settings-page/script/pet-card.ts';
-import { petPackScript } from './settings-page/script/pet-pack.ts';
-import { petsScript } from './settings-page/script/pets.ts';
-import { overviewScript } from './settings-page/script/overview.ts';
-import { dashScript } from './settings-page/script/dash.ts';
-import { assistantScript } from './settings-page/script/assistant.ts';
-import { memoryScript } from './settings-page/script/memory.ts';
-import { historyScript } from './settings-page/script/history.ts';
-import { mcpScript } from './settings-page/script/mcp.ts';
-import { pluginHostScript } from './settings-page/script/plugin-host.ts';
-import { autostartScript } from './settings-page/script/autostart.ts';
-import { widgetsScript } from './settings-page/script/widgets.ts';
 import { settingsPage } from './settings-page/chrome.ts';
 import { settingsStyle } from './settings-page/style.ts';
 import { configPathsFor } from './options.ts';
@@ -84,10 +74,40 @@ export function currentAppearance(): Appearance {
 /** 头像长边上限：与 client/settings/avatar-upload.ts 的 AVATAR_MAX_SIDE 对齐；页面脚本 import 不到，由测试钉住。 */
 export const AVATAR_MAX_SIDE_PX = 512;
 
-/** 整页脚本：公共层 + 控件 + 头像 + 宠物/全局/AI 三个面板 + 仪表盘/集成 + 模型选择 + 启动。 */
-export const settingsScript = [
-  '(function () {',
-  coreScript(ROUTE_SEGMENT, {
+/**
+ * 产物文件：`pnpm run bundle` 打的 `lib/settings.js`（A1 之后脚本不再是运行时拼字符串）。
+ *
+ * 候选两个：`PACKAGE_ROOT` 在源码态（`--experimental-strip-types` 跑单测）指到 `src/`，
+ * 在产物态指到包根——两个都试一遍，别让「单测里读不到产物」变成一个假失败。
+ */
+function settingsBundlePath(): string {
+  const candidates = [join(PACKAGE_ROOT, 'lib', 'settings.js'), join(PACKAGE_ROOT, '..', 'lib', 'settings.js')];
+  return candidates.find((path) => existsSync(path)) ?? candidates[0]!;
+}
+
+/** 读一次产物并缓存：一个进程里构建产物不会变，不用每次请求都读盘。 */
+let cachedScript: string | null = null;
+
+/** 读 `lib/settings.js`；缺失时给出能照做的提示（测试与开发态先跑 `pnpm run bundle`）。 */
+function readSettingsBundle(): string {
+  if (cachedScript !== null) return cachedScript;
+  try {
+    cachedScript = readFileSync(settingsBundlePath(), 'utf8');
+  } catch {
+    throw new Error('缺少 lib/settings.js：先在 dsh-pet/ 下跑 `pnpm run bundle`');
+  }
+  return cachedScript;
+}
+
+/**
+ * 启动数据前导：把服务端算好的常量交给页面脚本。
+ *
+ * A1 之前这些值是模板字符串插值；现在统一走 `window.__settingsBoot`，
+ * 模块从那里读（见 `settings-page/app/core.ts` 的 `readBoot`）。
+ */
+export function settingsBootData(): string {
+  const boot = {
+    routePath: ROUTE_SEGMENT,
     voices: VOICES.map((voice) => ({
       id: limitedVoiceId(AZURE_PROVIDER_ID, voice.id),
       name: voice.name,
@@ -102,25 +122,15 @@ export const settingsScript = [
     font: DEFAULT_FONT,
     weights: DEFAULT_WEIGHTS,
     powerContextProviderId: POWERCONTEXT_MEMORY_ID,
-  }),
-  widgetsScript(),
-  overlayScript(),
-  avatarScript({ logoUrl: LOGO_URL, maxSide: AVATAR_MAX_SIDE_PX }),
-  petCardScript(),
-  petsScript(),
-  petPackScript(),
-  globalsScript(),
-  modelPickerScript(),
-  overviewScript(),
-  dashScript(),
-  assistantScript(),
-  memoryScript(),
-  historyScript(),
-  mcpScript(),
-  pluginHostScript(),
-  autostartScript(),
-  aiScript(),
-  bootScript(),
-  'boot();',
-  '})();',
-].join('\n');
+    logoUrl: LOGO_URL,
+    avatarMaxSide: AVATAR_MAX_SIDE_PX,
+    hiddenSpeechIds: [DSH_SPEECH_PROVIDER_ID],
+    appearances: [...APPEARANCES],
+    appearanceLabels: APPEARANCE_LABELS,
+    appearanceHints: APPEARANCE_HINTS,
+  };
+  return 'window.__settingsBoot = ' + JSON.stringify(boot) + ';' + String.fromCharCode(10);
+}
+
+/** 整页脚本：启动数据前导 + 浏览器产物（`lib/settings.js`）。 */
+export const settingsScript = settingsBootData() + readSettingsBundle();

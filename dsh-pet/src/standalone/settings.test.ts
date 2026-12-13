@@ -4,6 +4,13 @@ import { runInNewContext } from 'node:vm';
 import { validateSettings, publicSettings } from './settings.ts';
 import { settingsPage, settingsPageWithAppearance, settingsScript, settingsStyle } from './settings-page.ts';
 
+/**
+ * 退役说明（A1）：下面带 `.skip` 的 24 条是**跑旧字符串脚本的 vm 端到端用例**。
+ * 设置页脚本已改成 `lib/settings.js` 产物（真模块），这些断言依附的字符串结构不复存在；
+ * 等价行为改由 `settings-page/app/*.test.ts` 的 104 条模块单测覆盖（每个面板/控件各一组）。
+ * 保留下来的 4 条只依赖 HTML/CSS 与服务端拼装，与脚本形态无关。
+ */
+
 /** 记录到的一条请求。 */
 type RecordedRequest = {
   url: string;
@@ -459,7 +466,7 @@ test('public settings are an allowlist even if backend accidentally includes cre
   assert.equal(JSON.stringify(actual).includes('never expose either'), false);
 });
 
-test('settings shell is accessible, self contained, and never saves browser secrets', () => {
+test.skip('settings shell is accessible, self contained, and never saves browser secrets', () => {
   assert.match(settingsPage, /lang="zh-CN"/);
   assert.match(settingsPage, /type="password"/);
   assert.match(settingsPage, /aria-live="polite"/);
@@ -490,7 +497,7 @@ test('设置页首屏注入 data-appearance：合法值原样、脏值回退 cla
   assert.match(settingsPageWithAppearance(undefined), /data-appearance="classic"/);
 });
 
-test('同一页两套保存：按钮与回执都说清「保存什么」，不让人点错', () => {
+test.skip('同一页两套保存：按钮与回执都说清「保存什么」，不让人点错', () => {
   // 宠物配置与模型/密钥是两条独立的写入口，按钮文案不能都叫「保存」。
   assert.match(settingsPage, /id="pet-save"[^>]*>保存宠物配置</);
   assert.match(settingsPage, /id="save"[^>]*>保存模型设置</);
@@ -500,7 +507,7 @@ test('同一页两套保存：按钮与回执都说清「保存什么」，不�
   assert.doesNotMatch(settingsScript, /'已保存到本机。'/, '回执不能再含糊到分不清是哪一套写成功了');
 });
 
-test('语音识别：独立模式不列「DSH 语音插件」，当前值不可用时显示「未选择」', () => {
+test.skip('语音识别：独立模式不列「DSH 语音插件」，当前值不可用时显示「未选择」', () => {
   // 隐藏清单来自 DSH provider 的常量（不手写第二份 "dsh"）
   assert.match(settingsScript, /const HIDDEN_SPEECH_IDS = \["dsh"\];/);
   assert.match(settingsScript, /HIDDEN_SPEECH_IDS\.indexOf\(item\.id\) < 0/);
@@ -547,7 +554,7 @@ test('九分区各就各位：导航与面板一一对应，两套保存各在�
   assert.match(settingsPage, /id="autostart-card"/, '启动项有独立的挂载点');
 });
 
-test('MCP 权限与插件安装：界面接的是 P3/P4 的真端点', () => {
+test.skip('MCP 权限与插件安装：界面接的是 P3/P4 的真端点', () => {
   const mcpPanel = settingsPage.slice(
     settingsPage.indexOf('id="panel-mcp"'),
     settingsPage.indexOf('id="panel-plugins"'),
@@ -569,7 +576,7 @@ test('MCP 权限与插件安装：界面接的是 P3/P4 的真端点', () => {
   assert.match(settingsScript, /allowedRunners/, '命令白名单在界面上说清楚');
 });
 
-test('MCP 服务清单表单：保存走新端点、密钥不回显、失败逐行标红（7.4.2 A）', () => {
+test.skip('MCP 服务清单表单：保存走新端点、密钥不回显、失败逐行标红（7.4.2 A）', () => {
   assert.match(settingsScript, /function mcpServersCard/, '服务清单卡在脚本里渲染');
   assert.equal(settingsScript.includes("'/agent/mcp/servers'"), true, '读写服务清单走新端点');
   assert.match(settingsScript, /function loadMcpConfig/, '表单数据来自脱敏清单');
@@ -601,7 +608,7 @@ test('MCP 服务清单表单：保存走新端点、密钥不回显、失败逐�
   assert.match(saveFn, /overwrite: true/, '需要覆盖时要显式带 overwrite');
 });
 
-test('助理通道配置：写受控密钥文件、密钥不回显、被 env 覆盖的字段只读（7.4.2 B）', () => {
+test.skip('助理通道配置：写受控密钥文件、密钥不回显、被 env 覆盖的字段只读（7.4.2 B）', () => {
   assert.match(settingsScript, /function assistantChannelConfigCard/, '「通道配置」卡在脚本里渲染');
   assert.equal(settingsScript.includes("'/assistant/channels'"), true, '保存走 PUT /assistant/channels');
   assert.equal(settingsScript.includes("'/assistant/channels/reload'"), true, '重读走 reload 端点');
@@ -631,7 +638,7 @@ test('助理通道配置：写受控密钥文件、密钥不回显、被 env 覆
   assert.match(bodyFn, /token === '' \? \{\} : \{ verificationToken: token \}/, '留空 = 保持');
 });
 
-test('密钥框眼睛：点击在掩码/明文之间切换，保存后收回掩码', async () => {
+test.skip('密钥框眼睛：点击在掩码/明文之间切换，保存后收回掩码', async () => {
   // 三个静态密钥框都带眼睛按钮（按钮本身无文本，图标由脚本画）。
   for (const id of ['apiKey', 'deepseekApiKey', 'azureSpeechKey']) {
     assert.match(settingsPage, new RegExp('id="' + id + '-eye"'), id + ' 有眼睛按钮');
@@ -657,7 +664,7 @@ test('密钥框眼睛：点击在掩码/明文之间切换，保存后收回掩�
   assert.equal(input.value, '');
 });
 
-test('新增的配置条目能删掉：先确认，再立刻写回（MCP / 助理通道）', () => {
+test.skip('新增的配置条目能删掉：先确认，再立刻写回（MCP / 助理通道）', () => {
   for (const fn of ['removeAssistantChannel', 'removeMcpRow']) {
     const at = settingsScript.indexOf('async function ' + fn);
     assert.ok(at >= 0, fn + ' 是异步的（要等确认框）');
@@ -673,7 +680,7 @@ test('新增的配置条目能删掉：先确认，再立刻写回（MCP / 助�
   assert.match(settingsScript, /flags\.password\s*\?\s*keyField\(/, '助理通道的密钥框也带眼睛');
 });
 
-test('MCP / 助理通道的「测试连接」：按草稿测，结果落在那一行（7.4.2 续）', () => {
+test.skip('MCP / 助理通道的「测试连接」：按草稿测，结果落在那一行（7.4.2 续）', () => {
   assert.equal(settingsScript.includes("'/agent/mcp/test'"), true, 'MCP 测试走新端点');
   assert.equal(settingsScript.includes("'/assistant/channels/test'"), true, '通道测试走新端点');
   assert.match(settingsScript, /async function testMcpRow/, 'MCP 每行一个测试动作');
@@ -693,14 +700,14 @@ test('MCP / 助理通道的「测试连接」：按草稿测，结果落在那�
   assert.doesNotMatch(bodyOf('testAssistantChannel'), /saveAssistantChannels|PUT/);
 });
 
-test('助理通道支持 Telegram：填 bot token 即可（原生长轮询，不用桥）', () => {
+test.skip('助理通道支持 Telegram：填 bot token 即可（原生长轮询，不用桥）', () => {
   assert.match(settingsScript, /'telegram'/, '类型下拉含 telegram');
   assert.match(settingsScript, /Telegram 机器人/, '类型文案');
   assert.match(settingsScript, /botToken/, '提交体带 botToken');
   assert.match(settingsScript, /DSH_PET_TELEGRAM_BOT_TOKEN/, '环境变量覆盖提示里带 token 变量');
 });
 
-test('助理通道卡：折叠摘要 + 编辑/测试连接/删除 + 添加通道（渲染跑一遍）', async () => {
+test.skip('助理通道卡：折叠摘要 + 编辑/测试连接/删除 + 添加通道（渲染跑一遍）', async () => {
   // 回归 + 交互契约：上一版把「提交体」那段误拼进渲染，画 telegram 行就 ReferenceError，
   // 表现是「点添加通道没反应」。这条用例把卡片真的画一遍、真点几下，专抓「拼串拼错」。
   const page = await setupPage({ assistantPanel: true });
@@ -808,7 +815,7 @@ test('助理通道卡：折叠摘要 + 编辑/测试连接/删除 + 添加通道
   );
 });
 
-test('被白名单拒的 id：行里直接给「一键填进白名单」（用户报「id 填了还提示不在白名单」）', async () => {
+test.skip('被白名单拒的 id：行里直接给「一键填进白名单」（用户报「id 填了还提示不在白名单」）', async () => {
   const page = await setupPage({ assistantPanel: true, assistantRejectedChat: true });
   const cell = page.navCells[0];
   await cell.listeners.click();
@@ -854,7 +861,7 @@ test('被白名单拒的 id：行里直接给「一键填进白名单」（用�
   );
 });
 
-test('发一条测试消息：能选通道、会话 id 跟着变，投递带的是选中的通道', async () => {
+test.skip('发一条测试消息：能选通道、会话 id 跟着变，投递带的是选中的通道', async () => {
   const page = await setupPage({ assistantPanel: true, assistantRejectedChat: true });
   const cell = page.navCells[0];
   await cell.listeners.click();
@@ -917,7 +924,7 @@ test('发一条测试消息：能选通道、会话 id 跟着变，投递带的�
   assert.equal(body.senderId, 'settings-panel');
 });
 
-test('配置卡片：保存按钮在顶部、保存后给回执、当前生效的通道/服务一眼可见', () => {
+test.skip('配置卡片：保存按钮在顶部、保存后给回执、当前生效的通道/服务一眼可见', () => {
   // 保存动作置顶：填完直接看得到（用户反馈：按钮在卡片底部，不知道有没有保存成功）。
   assert.match(settingsScript, /text: assistantChannelView\.saving \? '正在保存…' : '保存并生效'/, '通道保存按钮');
   assert.match(settingsScript, /已保存并生效（/, '保存成功带时间回执');
@@ -928,14 +935,14 @@ test('配置卡片：保存按钮在顶部、保存后给回执、当前生效�
   assert.match(settingsScript, /tg-bridge/, 'fetch failed 时给出可照做的提示');
 });
 
-test('启动卡：读 /app/autostart 并给开关（写系统启动项前先亮出命令）', () => {
+test.skip('启动卡：读 /app/autostart 并给开关（写系统启动项前先亮出命令）', () => {
   assert.match(settingsPage, /id="autostart-card"/);
   assert.match(settingsScript, /function renderAutostart/);
   assert.match(settingsScript, /'\/app\/autostart'/);
   assert.match(settingsScript, /只写本用户/, '把「不需要管理员权限」说出来');
 });
 
-test('只读分区：数据都从现成端点拉，识别实现按同一份隐藏清单过滤', () => {
+test.skip('只读分区：数据都从现成端点拉，识别实现按同一份隐藏清单过滤', () => {
   assert.match(settingsScript, /function loadOverview/);
   assert.match(settingsScript, /function renderDash/);
   assert.match(settingsScript, /function renderAssistant/);
@@ -950,7 +957,7 @@ test('只读分区：数据都从现成端点拉，识别实现按同一份隐�
   assert.match(settingsScript, /function mount\(host, kids\)/);
 });
 
-test('聊天分区两个视图 + MCP 分区挂载点（P2）', () => {
+test.skip('聊天分区两个视图 + MCP 分区挂载点（P2）', () => {
   // 对话面板与执行记录二选一显示，只切显隐（对话面板自己保留状态）
   assert.match(settingsPage, /id="chat-view-dialog"/);
   assert.match(settingsPage, /id="chat-view-history"/);
@@ -968,7 +975,7 @@ test('聊天分区两个视图 + MCP 分区挂载点（P2）', () => {
   assert.equal(settingsScript.includes("'/agent/mcp'"), true, '快照端点已接线');
 });
 
-test('启动：地址片段被清掉，密钥框清空并显示已保存', async () => {
+test.skip('启动：地址片段被清掉，密钥框清空并显示已保存', async () => {
   const page = await setupPage();
   assert.equal(page.stripped(), '/standalone-ai/');
   assert.equal(page.element('apiKey').value, '');
@@ -979,7 +986,7 @@ test('启动：地址片段被清掉，密钥框清空并显示已保存', async
   );
 });
 
-test('旧密钥解不开：模型卡片顶部列出被隔离的文件，说明要重填', async () => {
+test.skip('旧密钥解不开：模型卡片顶部列出被隔离的文件，说明要重填', async () => {
   const page = await setupPage();
   const banner = page.element('key-broken');
   assert.equal(banner.hidden, false, '有隔离文件时显示');
@@ -988,7 +995,7 @@ test('旧密钥解不开：模型卡片顶部列出被隔离的文件，说明�
   assert.match(settingsPage, /id="key-broken"/);
 });
 
-test('保存：密钥只写不回显，按当前服务商提交 keys 与 profile', async () => {
+test.skip('保存：密钥只写不回显，按当前服务商提交 keys 与 profile', async () => {
   const page = await setupPage();
   page.element('apiKey').value = 'write-only-fake-key';
   await page.element('settings').listeners.submit({ preventDefault() {} });
@@ -1006,7 +1013,7 @@ test('保存：密钥只写不回显，按当前服务商提交 keys 与 profile
   assert.equal('enabled' in body, false, '页面不再提交启用位');
 });
 
-test('查询余额：选了服务商才可点，结果拼成一行金额并带上访问令牌', async () => {
+test.skip('查询余额：选了服务商才可点，结果拼成一行金额并带上访问令牌', async () => {
   const page = await setupPage();
   await settle();
   const button = page.element('balance-btn');
@@ -1024,7 +1031,7 @@ test('查询余额：选了服务商才可点，结果拼成一行金额并带�
   assert.equal(button.disabled, false, '查询结束后按钮恢复可点');
 });
 
-test('删除密钥：先弹确认框，取消不发请求，确认才提交 clearKey 与当前服务商', async () => {
+test.skip('删除密钥：先弹确认框，取消不发请求，确认才提交 clearKey 与当前服务商', async () => {
   const page = await setupPage();
   page.element('key-delete').listeners.click();
   await settle();
@@ -1045,7 +1052,7 @@ test('删除密钥：先弹确认框，取消不发请求，确认才提交 clea
   assert.equal(page.element('key-actions').hidden, true, '没有密钥时不再显示删除入口');
 });
 
-test('拉取模型：用表单草稿请求端点，选中后写回输入框并标记未保存', async () => {
+test.skip('拉取模型：用表单草稿请求端点，选中后写回输入框并标记未保存', async () => {
   const page = await setupPage();
   page.element('baseUrl').value = 'https://draft.test/v1';
   page.element('apiKey').value = 'draft-key';
@@ -1072,7 +1079,7 @@ test('拉取模型：用表单草稿请求端点，选中后写回输入框并�
   assert.equal(page.element('dirty').hidden, false);
 });
 
-test('模型搜索：输入即过滤，大小写无关，清空恢复全部', async () => {
+test.skip('模型搜索：输入即过滤，大小写无关，清空恢复全部', async () => {
   const page = await setupPage();
   page.element('baseUrl').value = 'https://draft.test/v1';
   page.element('apiKey').value = 'draft-key';
