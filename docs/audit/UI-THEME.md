@@ -81,7 +81,28 @@
 - **A3（3–5 天，可选）**：独立应用设置页整体迁到 React，复用 `src/client/settings/**`（60+ 组件、8 语言），
   与 `chat-panel` 合一个 bundle（只打一份 React）——之后「网页侧设置」与「独立应用设置」是同一套组件、两套外壳。
 
-## 八、当前进度（脚手架）
+## 八、M1 收尾施工清单（下一个会话照着做，改动点已全部定位）
+
+已完成并提交（`f59dc90` 方案 + 三套 CSS、`6c8f88d` 配置与设置页接线）：`main.appearance` 全链路、
+设置页「外观」卡、四套主题 CSS（设置页 + 菜单）。**剩右键「外观 ▸」子菜单**，按下面 7 步（选方案 A：复用 `PUT /config`，不新增端点、不动 openapi）：
+
+| # | 文件 | 改什么 |
+| --- | --- | --- |
+| 1 | `src/shared/types.ts` | `Pet` 接口加 `appearance?: Appearance`（类型从 `shared/appearance.ts` 导入） |
+| 2 | `src/shared/config.ts` | `flattenConfigPets()` 返回值加 `appearance: conf.appearance as Appearance \| undefined`（条目级字段，与 `physics/font` 同类，必须拍平出来） |
+| 3 | `src/shared/menu/types.ts` | action 联合加 `'set-appearance'`；`MenuLeaf` 加 `appearance?: Appearance`；`MenuBranchId` 加 `'appearance'` |
+| 4 | `src/shared/menu/catalog.ts` | `MENU_ORDER` 在 `'display'` 前插 `'appearance'`；`MENU_LABELS` 加 `appearance: '外观'` |
+| 5 | `src/client/pet/card/entry.ts`（`openMenu` 的 `tail` 数组，约 L410） | 在 `displayMenuBranch()` 前插 `appearanceMenuBranch(cfgRef.current.appearance)`；新函数出四个叶子：`{ label: APPEARANCE_LABELS[x], action: 'set-appearance', appearance: x, hint: x === 当前 ? '当前' : undefined }` |
+| 6 | `src/client/pet/menu-actions.ts`（与 `set-display` 分支并列，约 L194） | 新分支：先 `GET /config` 拿 `main.pets`（**不能直接拿拍平后的 pets**，否则会把文件宠物当 main 写回），再 `PUT /config { pets, appearance }`；失败只 `deps.warn` 不抛 |
+| 7 | 菜单挂载处（`shared/menu.ts` 只做 re-export，实现在 `shared/menu/*`） | 给菜单根节点写 `el.dataset.appearance = 当前外观`——`f59dc90` 里的 `[data-appearance=…] .dsh-pet-menu-*` 规则就等这个属性 |
+| 8 | 测试 | `host/config/validate.test.ts` 加三例（`macos` 合法 / `nope` 非法 / `1` 非法）；`client/pet/menu-actions.test.ts` 加一条（点 `set-appearance` 后 `PUT /config` 体里带新值）；`src/standalone/settings.test.ts` 若断言 `PUT /config` 体则补 `appearance: 'classic'` |
+| 9 | 开发工具 | `scripts/dev/settings-shot.mjs` 加 `--appearance <name>`（写进临时数据根的 `main-config.jsonc`），拍四套 × 首页/助理/模型 |
+
+验收：`pnpm run format && node scripts/check-secrets.mjs --all` 后跑
+`typecheck / lint / format:check / check:cycles / check:runtime / check:openapi / check:i18n / test / test:scripts / bundle`
+全绿（PowerShell 5.1 不支持 `&&`，用 `foreach` + `$LASTEXITCODE`），再 `pnpm run dist` 覆盖 `E:\verify`（保留 `data/`）实点四套 + 菜单四套。
+
+## 九、当前进度（脚手架）
 
 - [x] `src/shared/appearance.ts`：`APPEARANCES` / `DEFAULT_APPEARANCE` / `APPEARANCE_LABELS` / `isAppearance` / `normalizeAppearance`
 - [x] `style.ts`：`[data-appearance=macos|glass|ios]` 令牌与结构覆盖（**未接线前不生效**，经典不受影响）
