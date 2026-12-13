@@ -185,14 +185,11 @@ export function createTelegramChannel(options: TelegramChannelOptions): Telegram
     const chat = message.chat;
     const senderId = from !== undefined && from.id !== undefined ? String(from.id) : '';
     const conversationId = chat !== undefined && chat.id !== undefined ? String(chat.id) : '';
+    const chatType = typeof chat?.type === 'string' ? chat.type : '';
     const text = typeof message.text === 'string' ? message.text.trim() : '';
     if (senderId === '' || conversationId === '' || text === '') return;
     status.lastEventAt = now();
-    status.lastPeer = {
-      senderId,
-      chatId: conversationId,
-      chatType: typeof chat?.type === 'string' ? chat.type : '',
-    };
+    status.lastPeer = { senderId, chatId: conversationId, chatType };
     // 机器人自己发的消息不收：否则「收到 → 回一句」会自激。
     if (from?.is_bot === true) return;
     if (!options.allowAll) {
@@ -203,8 +200,12 @@ export function createTelegramChannel(options: TelegramChannelOptions): Telegram
         warn('[pet-xiaobai] telegram 消息被白名单拒绝：sender=' + senderId);
         return;
       }
-      if (chats.size > 0 && !chats.has(conversationId)) {
-        status.lastError = '会话不在白名单：' + conversationId + '（加进「允许的会话」，或把它留空 = 不限制会话）';
+      // 私聊不受「允许的会话」限制：私聊里只有你自己，发送者白名单已经管住「谁能指挥」；
+      // 会话白名单的本意是「哪些群允许」。把它也套到私聊上，用户一填群 id 就以为「机器人坏了」
+      // （实测反馈：填了群 id 之后私聊没反应）。显式 type=private 才豁免：数据里没有 type 时仍按白名单走。
+      if (chats.size > 0 && chatType !== 'private' && !chats.has(conversationId)) {
+        status.lastError =
+          '会话不在白名单：' + conversationId + '（加进「允许的会话」，或留空 = 不限群；私聊不受这条限制）';
         status.lastReject = { kind: 'chat', id: conversationId };
         warn('[pet-xiaobai] telegram 消息被会话白名单拒绝：chat=' + conversationId);
         return;

@@ -614,9 +614,9 @@ function assistantChannelConfigCard(config, liveChannels, pendingChannels) {
             }));
           }
           if (row.type === 'telegram') {
-            fields.push(assistantChannelField(row, index, overridden, 'allowedChats', '允许的会话（逗号分隔，可选）', {
-              placeholder: '123456789 或群 -1001234567890',
-              hint: '这里填会话（群 / 私聊）的 chat id：群一般是 -100 开头的负数，私聊就是对方的 user id；留空 = 不限制会话。注意：在群里 bot 默认只收得到 @它 的消息或回复它的消息。',
+            fields.push(assistantChannelField(row, index, overridden, 'allowedChats', '允许的群（逗号分隔，可选）', {
+              placeholder: '群 id，如 -1006040458135',
+              hint: '这里填群（会话）的 chat id：群一般是 -100 开头的负数；留空 = 所有群都允许；【私聊不受这一条限制】，只要发送者在白名单里就能私聊。注意：在群里 bot 默认只收得到 @它 的消息或回复它的消息。',
             }));
           }
           if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));

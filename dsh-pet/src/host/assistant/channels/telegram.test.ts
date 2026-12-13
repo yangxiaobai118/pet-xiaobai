@@ -236,6 +236,79 @@ test('最近一条消息的两个 id 与会话类型都写进状态（面板据�
   assert.equal(seen[0]?.conversationId, '-1001234567890', '群里会话 = 群 id（负数）');
 });
 
+test('私聊不受「允许的会话」限制：只填群 id 时私聊照样能用（用户实测报的坑）', async () => {
+  // 语义：会话白名单管「哪些群」，私聊里只有你自己，发送者白名单已经管住了。
+  const api = fakeApi({
+    updates: [
+      [
+        // 私聊（type=private）：id 不在会话白名单里，也要收下。
+        {
+          update_id: 1,
+          message: message(9181333591, 9181333591, '私聊一句', { chat: { id: 9181333591, type: 'private' } }),
+        },
+        // 群（type=supergroup）：不在白名单里（白名单只有另一个群），照旧拒。
+        {
+          update_id: 2,
+          message: message(-100999, 9181333591, '别的群一句', {
+            chat: { id: -100999, type: 'supergroup' },
+          }),
+        },
+      ],
+    ],
+  });
+  const channel = createTelegramChannel({
+    botToken: '123:abc',
+    allowedSenders: ['9181333591'],
+    // 只填了群 id，没填私聊的
+    allowedChats: ['-1006040458135'],
+    allowAll: false,
+    fetchImpl: api.fetchImpl,
+    apiBase: 'https://tg.test',
+    pollTimeoutSec: 1,
+  });
+  const seen: InboundMessage[] = [];
+  const stop = channel.channel.start?.(async (incoming) => {
+    seen.push(incoming);
+    return { ok: true, sessionId: 's1', state: 'queued' };
+  });
+  await until(() => seen.length > 0, '私聊消息进来');
+  stop?.();
+  assert.deepEqual(
+    seen.map((one) => one.text),
+    ['私聊一句'],
+    '私聊放行、群白名单照旧生效',
+  );
+});
+
+test('群不在「允许的会话」里：拒掉，并说清这条只管群、私聊不受限制', async () => {
+  const api = fakeApi({
+    updates: [
+      [
+        {
+          update_id: 1,
+          message: message(-100999, 9181333591, '别的群', { chat: { id: -100999, type: 'supergroup' } }),
+        },
+      ],
+    ],
+  });
+  const channel = createTelegramChannel({
+    botToken: '123:abc',
+    allowedSenders: ['9181333591'],
+    allowedChats: ['-1006040458135'],
+    allowAll: false,
+    fetchImpl: api.fetchImpl,
+    apiBase: 'https://tg.test',
+    pollTimeoutSec: 1,
+  });
+  const stop = channel.channel.start?.(async () => ({ ok: true, sessionId: 's1', state: 'queued' }));
+  await until(() => String(channel.channel.describe?.().lastRejectId ?? '') === '-100999', '记下被拒的群');
+  stop?.();
+  const status = channel.channel.describe?.() ?? {};
+  assert.equal(status.lastRejectKind, 'chat');
+  assert.match(String(status.lastError), /会话不在白名单：-100999/);
+  assert.match(String(status.lastError), /私聊不受这条限制/);
+});
+
 test('审批：回「批准 <短码>」解开等待，并回一条回执', async () => {
   const bodies: Array<Record<string, unknown>> = [];
   const incoming: unknown[][] = [];
