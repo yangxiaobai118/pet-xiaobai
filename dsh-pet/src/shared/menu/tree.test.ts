@@ -8,11 +8,17 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { balanceProvidersBranch, buildMoreBranch, isSleepAllowedAction, readMenuItems } from './tree.ts';
+import {
+  appearanceMenuBranch,
+  balanceProvidersBranch,
+  buildMoreBranch,
+  isSleepAllowedAction,
+  readMenuItems,
+} from './tree.ts';
 
 describe('isSleepAllowedAction —— 睡着时仍然放行的动作', () => {
   test('睡觉 / 起来 / 维护类 / 第三方菜单项放行', () => {
-    for (const action of ['sleep', 'wake', 'home', 'set-display', 'reload', 'third-party']) {
+    for (const action of ['sleep', 'wake', 'home', 'set-appearance', 'set-display', 'reload', 'third-party']) {
       assert.equal(isSleepAllowedAction(action), true, action + ' 应放行');
     }
   });
@@ -23,6 +29,21 @@ describe('isSleepAllowedAction —— 睡着时仍然放行的动作', () => {
     }
     // 点播动画的叶子只有 anim、没有 action
     assert.equal(isSleepAllowedAction(undefined), false);
+  });
+});
+
+describe('appearanceMenuBranch —— 「外观」：四套主题固定顺序，当前项带提示', () => {
+  test('四个叶子共用 shared/appearance 的文案；只有当前项有「当前」', () => {
+    assert.deepEqual(appearanceMenuBranch('glass'), {
+      id: 'appearance',
+      label: '外观',
+      children: [
+        { label: '经典', action: 'set-appearance', appearance: 'classic', hint: undefined },
+        { label: 'macOS 设置', action: 'set-appearance', appearance: 'macos', hint: undefined },
+        { label: '液态玻璃', action: 'set-appearance', appearance: 'glass', hint: '当前' },
+        { label: 'iOS 列表', action: 'set-appearance', appearance: 'ios', hint: undefined },
+      ],
+    });
   });
 });
 

@@ -1,9 +1,10 @@
 /**
- * 右键菜单的动作派发：把菜单叶子（内置动作、第三方项、显示位置、点播动画）翻译成一次副作用。
+ * 右键菜单的动作派发：把菜单叶子（内置动作、第三方项、外观、显示位置、点播动画）翻译成一次副作用。
  * 只做「点了之后发生什么」，不建菜单、不管浮层定位与开关时序——那些归右键入口。
  * 依赖以取值函数注入，避免捕获渲染期的状态快照。
  * @module pet-xiaobai/src/client/pet/menu-actions
  */
+import type { Appearance } from '../../shared/appearance.ts';
 import { isNoMirrorAnimation, isSleepAllowedAction } from '../../shared/menu.ts';
 import type { MenuLeaf } from '../../shared/menu.ts';
 import { ROUTE_PATH } from '../../shared/constants.ts';
@@ -39,7 +40,7 @@ export interface MenuActionDeps {
   openNote: () => void;
   /** 上报点播回执。 */
   report: (playbackId: string, status: 'failed', reason: string) => void;
-  /** 显示位置切换后，把宿主回的成品聚合交给容器重渲染。 */
+  /** 外观或显示位置切换后，把宿主回的成品聚合交给容器重渲染。 */
   applyMerged: (merged: Record<string, Record<string, unknown>>) => void;
   /** 动作失败时打一行告警（文案自带原因）。 */
   warn: (message: string) => void;
@@ -67,6 +68,33 @@ export interface MenuActions {
    *  渲染端不判睡觉，放不放行由宿主闸门按「锁优先」决定。
    */
   run: (leaf: MenuLeaf, playbackId?: string, keepFacing?: boolean, hostInstruction?: boolean) => void;
+}
+
+/** 外观切换：方案 A——先读原始 main.pets，再连同 appearance 一起 PUT。
+ *  不能直接拿拍平后的 pets 写回：那会把文件宠物当成 main 条目混进用户主配置。
+ *  成功时用 PUT 的成品聚合刷新容器，菜单与设置页立即拿到新值；失败只告警，不打断菜单。 */
+async function switchAppearance(deps: MenuActionDeps, appearance: Appearance): Promise<void> {
+  try {
+    const current = await fetch(ROUTE_PATH + '/config', { cache: 'no-store' });
+    if (!current.ok) throw new Error('config HTTP ' + current.status);
+    const merged = (await current.json()) as Record<string, unknown>;
+    if (merged.ok === false) throw new Error('config: ' + String(merged.reason ?? 'failed'));
+    const main = merged.main;
+    if (!main || typeof main !== 'object' || Array.isArray(main)) throw new Error('config.main 缺失');
+    const pets = (main as Record<string, unknown>).pets;
+    if (!Array.isArray(pets)) throw new Error('config.main.pets 缺失');
+    const response = await fetch(ROUTE_PATH + '/config', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ pets, appearance }),
+    });
+    if (!response.ok) throw new Error('config PUT HTTP ' + response.status);
+    const saved = (await response.json()) as Record<string, unknown>;
+    if (saved.ok === false) throw new Error('config PUT 被拒：' + String(saved.reason ?? ''));
+    deps.applyMerged(saved as Record<string, Record<string, unknown>>);
+  } catch (error) {
+    deps.warn('[pet-xiaobai] 外观切换失败 ' + (error instanceof Error ? error.message : String(error)));
+  }
 }
 
 /** 显示位置：写配置后宿主回成品聚合，交给容器重渲染。 */
@@ -189,6 +217,13 @@ export function createMenuActions(deps: MenuActionDeps): MenuActions {
     }
     if (leaf.action === 'note') {
       deps.openNote();
+      return;
+    }
+    if (leaf.action === 'set-appearance') {
+      const appearance = leaf.appearance;
+      if (!appearance) return;
+      console.info('[pet-xiaobai] 菜单切换外观 pet=' + petId + ' appearance=' + appearance);
+      void switchAppearance(deps, appearance);
       return;
     }
     if (leaf.action === 'set-display') {

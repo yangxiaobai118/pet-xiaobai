@@ -5,6 +5,7 @@
  * 必须始终成立：卸载时必须摘掉全部监听，不留悬挂元素。
  * @module pet-xiaobai/src/shared/menu/mount
  */
+import { DEFAULT_APPEARANCE, type Appearance } from '../appearance.ts';
 import type { ContextMenuMount, MenuBranch, MenuLeaf, MenuNode } from './types.ts';
 import { pickPanelPosition } from './position.ts';
 
@@ -28,8 +29,10 @@ export function mountContextMenu(opts: {
   onClose?: () => void;
   /** 菜单允许占用的矩形（视口局部坐标）；缺省 = 整个视口 */
   clamp?: { x: number; y: number; w: number; h: number };
+  /** 当前外观：写到菜单根节点的 data-appearance，三套菜单主题 CSS 只认这个属性；缺省 classic。 */
+  appearance?: Appearance;
 }): ContextMenuMount {
-  const { tree, x, y, onAction, onClose, clamp } = opts;
+  const { tree, x, y, onAction, onClose, clamp, appearance } = opts;
   // 防御：clamp 含非有限值（如坐标来源缺失变成 NaN）时回落整个视口，否则面板会落到 (0,0)
   const c =
     clamp && Number.isFinite(clamp.x + clamp.y + clamp.w + clamp.h)
@@ -37,6 +40,7 @@ export function mountContextMenu(opts: {
       : { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
   const root = document.createElement('div');
   root.className = 'dsh-pet-menu';
+  root.dataset.appearance = appearance ?? DEFAULT_APPEARANCE;
   root.style.left = '0px';
   root.style.top = '0px';
   root.addEventListener('contextmenu', (e) => e.preventDefault());

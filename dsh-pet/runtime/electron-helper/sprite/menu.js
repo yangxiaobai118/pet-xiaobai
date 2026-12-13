@@ -35,7 +35,8 @@ Object.assign(PetSprite.prototype, {
     this.stopMove(); // 菜单悬停期间宠物不漫游
     // 桌面专属工具根项 + 共享菜单树（动作 → 分类 → 具体动画）。碎碎念/对话无条件显示：手动触发
     // 不受 whisperEnabled 限制（该字段只影响自动轮询）。首项文案与去向随宿主形态变，见 OPEN_LABEL。
-    // 顺序：打开软件 / 余额 / 查询列表 / 待办 / 碎碎念 / 对话 / 配图 / 睡觉 → 动作树 → 显示位置 / 重载配置 / 回到初始位置。
+    // 顺序：打开软件 / 余额 / 查询列表 / 待办 / 碎碎念 / 对话 / 配图 / 睡觉 →
+    // 动作树 → 外观 / 显示位置 / 重载配置 / 回到初始位置。
     const providers = await S.fetchBalanceProviders(BASE + '/balance/providers');
     if (this.menuOpen) return; // 等目录期间已被打开（理论上进不来，防一手）
     const balanceList = providers ? S.balanceProvidersBranch(providers) : null;
@@ -71,8 +72,10 @@ Object.assign(PetSprite.prototype, {
       if (this.sleeping) tools.push({ label: '起来', action: 'wake', hint: S.SLEEP_HOTKEY_HINT });
       else tools.push({ label: '睡觉', action: 'sleep', hint: S.SLEEP_HOTKEY_HINT });
     }
-    // 动作树之后是维护类：显示位置 → 重载配置 → 回到初始位置。
+    // 动作树之后是维护类：外观 → 显示位置 → 重载配置 → 回到初始位置。
     const tail = [
+      // 外观（经典 / macOS / 液态玻璃 / iOS）：写 main.appearance，与设置页「外观」卡同一个字段。
+      S.appearanceMenuBranch(this.pet.appearance),
       // 显示位置（仅网页/仅桌面/两者/都不）：改这只宠物的 display 配置，由宿主重载生效。
       // 与浏览器端注入同一份子菜单，两端文案与取值不会漂移。不就地开关窗：窗口是进程启动时按
       // DSH_PET_PETS 一次性建的，就地增删既改不了磁盘配置也改不了窗口数量。
@@ -98,6 +101,8 @@ Object.assign(PetSprite.prototype, {
       tree,
       x: clientX,
       y: clientY,
+      // 菜单根节点的主题属性：三套菜单样式只认这个属性，classic 不写覆盖规则。
+      appearance: this.pet.appearance,
       // 只允许在「窗口 ∩ 工作区」内显示：宠物贴边时外扩余量伸出屏幕，菜单走进那里会被 OS 裁掉
       clamp: this.visibleClampRect(),
       onAction: (leaf) => this.onMenuAction(leaf),
@@ -179,6 +184,10 @@ Object.assign(PetSprite.prototype, {
     }
     if (leaf.action === 'home') {
       this.goHome(); // 停漫游/移动，清会话位置，回配置角落
+      return;
+    }
+    if (leaf.action === 'set-appearance') {
+      this.setPetAppearance(leaf.appearance); // 改外观：与浏览器端同一套 GET → PUT 方案
       return;
     }
     if (leaf.action === 'set-display') {
@@ -499,6 +508,35 @@ Object.assign(PetSprite.prototype, {
     fetch(BASE + '/reload', { method: 'POST' }).catch((e) => {
       console.warn('[pet-xiaobai] 重载配置请求失败（宿主不可达？）', e);
     });
+  },
+
+  // 「外观」菜单：与浏览器端同一方案 A——先 GET /config 拿原始 main.pets，再 PUT { pets, appearance }。
+  // 不能把拍平后的 this.pet 写回（文件宠物会被当成 main 条目）；写成功后更新本地值，下次打开菜单即换主题。
+  // 宿主可能因配置变更重启 Helper，响应不一定回得来；失败只记日志，等重启后从配置读回。
+  setPetAppearance(appearance) {
+    if (!appearance) return;
+    void (async () => {
+      try {
+        const current = await fetch(BASE + '/config', { cache: 'no-store' });
+        if (!current.ok) throw new Error('config HTTP ' + current.status);
+        const merged = await current.json();
+        if (merged && merged.ok === false) throw new Error('config: ' + (merged.reason || 'failed'));
+        const main = merged && merged.main;
+        if (!main || typeof main !== 'object' || Array.isArray(main)) throw new Error('config.main 缺失');
+        if (!Array.isArray(main.pets)) throw new Error('config.main.pets 缺失');
+        const response = await fetch(BASE + '/config', {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ pets: main.pets, appearance }),
+        });
+        if (!response.ok) throw new Error('config PUT HTTP ' + response.status);
+        const saved = await response.json();
+        if (saved && saved.ok === false) throw new Error('config PUT 被拒：' + (saved.reason || ''));
+        this.pet.appearance = appearance;
+      } catch (e) {
+        console.warn('[pet-xiaobai] 外观切换失败', e);
+      }
+    })();
   },
 
   // 「显示位置」菜单：改这一只宠物的 display，写它自己的配置，再由宿主重载生效。取值直接来自菜单项，

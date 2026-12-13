@@ -70,6 +70,39 @@ describe('createMenuActions —— 内置动作', () => {
     actions.run({ label: '显示位置', action: 'set-display' } as MenuLeaf);
     assert.deepEqual(calls, []);
   });
+
+  test('切换外观：先 GET /config 拿 main.pets，再 PUT { pets, appearance }，成功后刷新容器', async () => {
+    const original = globalThis.fetch;
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, init });
+      if (init?.method === 'PUT') {
+        return new Response(JSON.stringify({ ok: true, main: { pets: [{ id: 'main' }] } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ main: { pets: [{ id: 'main' }] } }), { status: 200 });
+    }) as typeof globalThis.fetch;
+    const flush = async (): Promise<void> => {
+      for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setImmediate(resolve));
+    };
+    try {
+      const { actions, calls: events } = harness();
+      actions.run({ label: 'macOS 设置', action: 'set-appearance', appearance: 'macos' } as MenuLeaf);
+      await flush();
+      assert.equal(calls.length, 2, '必须先 GET 再 PUT，正好两次请求');
+      assert.match(calls[0]?.url ?? '', /\/config$/, '第一次是读成品配置');
+      assert.equal(calls[0]?.init?.method, undefined, 'GET 不能带 method');
+      assert.match(calls[1]?.url ?? '', /\/config$/, '第二次是写用户配置');
+      assert.equal(calls[1]?.init?.method, 'PUT');
+      assert.deepEqual(JSON.parse(String(calls[1]?.init?.body)), {
+        pets: [{ id: 'main' }],
+        appearance: 'macos',
+      });
+      assert.ok(events.includes('applyMerged'), '写成功后的成品聚合要交给容器刷新');
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
 });
 
 describe('createMenuActions —— 点播动画', () => {

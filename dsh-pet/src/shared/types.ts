@@ -4,6 +4,7 @@
  * 纯类型与常量，无 React / DOM 依赖。
  * @module pet-xiaobai/src/shared/types
  */
+import type { Appearance } from './appearance.ts';
 
 /** 支持的角落。 */
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
@@ -119,9 +120,12 @@ export interface Pet {
   animations?: Animations;
   animationWeights?: Weights;
   /** 一级右键菜单的选显与顺序：列出即显示、数组顺序即显示顺序，未列出的不显示。
-   *  键取叶子的 `action`（如 chat / whisper）或一级分支的 id（anim / meme / display / more）。
+   *  键取叶子的 `action`（如 chat / whisper）或一级分支的 id（anim / meme / appearance / display / more）。
    *  缺省或空数组 = 保持默认（全部显示、原顺序）。只作用于一级，子菜单内部不受影响。 */
   menu?: readonly string[];
+  /** 条目级：外观主题（设置页「外观」卡与右键「外观 ▸」写的是同一个字段）。
+   *  缺失或非法时由宿主回退 classic；菜单渲染也按它给根节点写 data-appearance。 */
+  appearance?: Appearance;
   extra?: boolean;
   assetRoot?: string;
   /** 全局默认：事件刷新周期（秒，事件名 → 间隔；整段替换，缺的键由消费端各自兜底）。

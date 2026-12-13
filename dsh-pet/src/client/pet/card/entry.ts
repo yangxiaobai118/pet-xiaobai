@@ -22,6 +22,7 @@ import { bindOpenChat } from './open-chat.ts';
 import { registerPetChatHandle } from './registry.ts';
 import {
   applyMenuConfig,
+  appearanceMenuBranch,
   balanceProvidersBranch,
   buildMemeBranch,
   buildMenuTree,
@@ -394,8 +395,8 @@ export function createCardEntry(rt: CardEntryRuntime) {
         const sleepItem: MenuNode = asleep
           ? { label: '起来', action: 'wake', hint: SLEEP_HOTKEY_HINT }
           : { label: '睡觉', action: 'sleep', hint: SLEEP_HOTKEY_HINT };
-        // 顺序与桌面端同一排法：余额 / 查询列表 / 待办 / 笔记 / 碎碎念 / 对话 / 配图 / 睡觉 → 动作树 → 显示位置 / 回到初始位置。
-        // 桌面专属的两项（打开软件、重载配置）在网页端没有对应动作，不出现。
+        // 顺序与桌面端同一排法：余额 / 查询列表 / 待办 / 笔记 / 碎碎念 / 对话 / 配图 / 睡觉 →
+        // 动作树 → 外观 / 显示位置 / 回到初始位置。桌面专属的两项（打开软件、重载配置）在网页端没有对应动作，不出现。
         const tools: MenuNode[] = [
           { label: MENU_LABELS['show-balance'], action: 'show-balance' },
           ...(balanceList ? [balanceList] : []),
@@ -408,6 +409,8 @@ export function createCardEntry(rt: CardEntryRuntime) {
           ...(canSleep ? [sleepItem] : []),
         ];
         const tail: MenuNode[] = [
+          // 外观子菜单：点一项写 main.appearance；与设置页共用同一份枚举与文案。
+          appearanceMenuBranch(cfgRef.current.appearance),
           // 显示位置子菜单与桌面端同一份；改成不含 web 的值后本宠物会从页面消失。
           displayMenuBranch(),
           { label: MENU_LABELS.home, action: 'home' },
@@ -425,6 +428,7 @@ export function createCardEntry(rt: CardEntryRuntime) {
           tree,
           x: clientX,
           y: clientY,
+          appearance: cfgRef.current.appearance,
           onAction: runMenuAction,
           // 菜单被点外或 Esc 关闭时置空句柄，避免残留引用。
           onClose: () => {

@@ -1,15 +1,15 @@
 /**
- * 配置段校验（本文件先只覆盖 P3 新增的 `mcp` 段）：权限覆盖与 runner 白名单的形状。
+ * 配置段校验：`mcp` 段的权限覆盖 / runner 白名单，以及外观主题的四个合法名。
  *
  * 为什么单独测：`mcp.permissions` 直接决定「哪些工具不用人工确认」，形状错了必须整段回默认
- * 而不是猜——猜错等于给了个绕过审批的后门。
+ * 而不是猜——猜错等于给了个绕过审批的后门；外观非法值则必须回退 classic，不能让升级后变样。
  *
  * 跑法：node --experimental-strip-types --test src/host/config/validate.test.ts
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { mcpValid } from './validate.ts';
+import { mcpValid, topFieldValid } from './validate.ts';
 
 describe('mcpValid —— MCP 段', () => {
   test('缺省两个子键都合法（不给覆盖、用内置 runner 名单）', () => {
@@ -42,5 +42,19 @@ describe('mcpValid —— MCP 段', () => {
     assert.equal(mcpValid(null), false);
     assert.equal(mcpValid([]), false);
     assert.equal(mcpValid('mcp'), false);
+  });
+});
+
+describe('topFieldValid —— appearance', () => {
+  test('macos 合法', () => {
+    assert.equal(topFieldValid('appearance', 'macos'), true);
+  });
+
+  test('nope 非法', () => {
+    assert.equal(topFieldValid('appearance', 'nope'), false);
+  });
+
+  test('1 非法', () => {
+    assert.equal(topFieldValid('appearance', 1), false);
   });
 });

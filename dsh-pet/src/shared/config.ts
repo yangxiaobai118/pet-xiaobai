@@ -5,6 +5,7 @@
  * 条目级字段必须吹进每只实例：多实例共享所属条目的同一份值。
  * @module pet-xiaobai/src/shared/config
  */
+import type { Appearance } from './appearance.ts';
 import type { Animations, FontConfig, ModelSelection, Pet, PetDisplay, PhysicsParams, Weights } from './types.ts';
 
 /** 显示位置白名单。 */
@@ -17,7 +18,7 @@ export const isWebVisible = (display: PetDisplay): boolean => display === 'web' 
 export const isDesktopVisible = (display: PetDisplay): boolean => display === 'desktop' || display === 'both';
 
 /** 把成品聚合拍平成渲染用宠物列表。
- *  条目级字段（animations / physics / font 等）由所属条目一份、多实例共享；assetRoot 取条目 key，
+ *  条目级字段（animations / appearance / physics / font 等）由所属条目一份、多实例共享；assetRoot 取条目 key，
  *  即素材根。非 main 条目打 extra 标记：文件宠物在设置页不可编辑、保存时排除。 */
 export function flattenConfigPets(merged: Record<string, Record<string, unknown>>): Pet[] {
   const out: Pet[] = [];
@@ -29,6 +30,8 @@ export function flattenConfigPets(merged: Record<string, Record<string, unknown>
         animations: conf.animations as Animations | undefined,
         // 一级菜单选显：与 animations 同一类条目级字段，两端拼菜单时都要读它。
         menu: conf.menu as readonly string[] | undefined,
+        // 外观主题：菜单根节点的 data-appearance 与「外观」子菜单的当前项都读它。
+        appearance: conf.appearance as Appearance | undefined,
         animationWeights: conf.animationWeights as Weights | undefined,
         eventsRefreshSec: conf.eventsRefreshSec as Record<string, number> | undefined,
         physics: conf.physics as PhysicsParams | undefined,

@@ -19,6 +19,8 @@
  *   node scripts/dev/settings-shot.mjs --tab assistant --seed-assistant  # 预置通道密钥文件（看通道配置表单）
  *   node scripts/dev/settings-shot.mjs --tab assistant --seed-assistant --click 删除 --click2 确认删除
  *       # 两步点击：先点行内「删除」，再点确认框的「确认删除」（验证删除真的写回去了）
+ *   node scripts/dev/settings-shot.mjs --tab dash --appearance macos --out shots/theme-macos.png
+ *       # 预置 main.appearance 后截图；可选 classic / macos / glass / ios
  *
  * 退出码：0 = 拍到图；非 0 = 起不来/拍失败（错误会打印独立模式的日志尾巴）。
  * @module pet-xiaobai/scripts/dev/settings-shot
@@ -30,6 +32,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PACKAGE_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
+/** 外观主题的合法取值：与 src/shared/appearance.ts 的 APPEARANCES 同步（脚本是纯 JS，不 import TS）。 */
+const APPEARANCES = new Set(['classic', 'macos', 'glass', 'ios']);
 
 /** 解析命令行参数。 */
 function parseArgs(argv) {
@@ -37,6 +41,7 @@ function parseArgs(argv) {
     tab: 'dash',
     out: join(PACKAGE_ROOT, 'shots', 'settings.png'),
     width: 1680,
+    appearance: 'classic',
     seed: false,
     seedPack: false,
     seedPlugin: false,
@@ -54,6 +59,12 @@ function parseArgs(argv) {
       i += 1;
     } else if (key === '--out' && value !== undefined) {
       options.out = resolve(value);
+      i += 1;
+    } else if (key === '--appearance' && value !== undefined) {
+      if (!APPEARANCES.has(value)) {
+        throw new Error(`--appearance 只支持 ${[...APPEARANCES].join(' / ')}，收到：${value}`);
+      }
+      options.appearance = value;
       i += 1;
     } else if (key === '--seed') {
       options.seed = true;
@@ -143,7 +154,12 @@ const home = join(tempRoot, 'home');
 const dataDir = join(appData, 'independent-ai-pet');
 mkdirSync(dataDir, { recursive: true });
 // 只显示在网页端：截图不需要（也不该）弹桌面小窗、拉桌面 Helper。
-writeFileSync(join(dataDir, 'main-config.jsonc'), JSON.stringify({ pets: [{ id: 'main', display: 'web' }] }), 'utf8');
+// 外观写进同一份 main 配置，设置页启动读 /config 后会把它落到 <html data-appearance>。
+writeFileSync(
+  join(dataDir, 'main-config.jsonc'),
+  JSON.stringify({ appearance: options.appearance, pets: [{ id: 'main', display: 'web' }] }),
+  'utf8',
+);
 
 if (options.seedMcp) {
   // 「服务清单」表单要能拍到「文件里已有」的样子：预置一台 stdio + 一台 http。
@@ -344,7 +360,9 @@ try {
     SETTINGS_SHOT_CLICK: options.click,
     SETTINGS_SHOT_CLICK2: options.click2,
   });
-  console.log(`已拍：${options.out}（tab=${options.tab}，宽 ${String(options.width)}）`);
+  console.log(
+    `已拍：${options.out}（tab=${options.tab}，appearance=${options.appearance}，宽 ${String(options.width)}）`,
+  );
   console.log(summary);
 } catch (error) {
   console.error('[settings-shot] ' + (error instanceof Error ? error.message : String(error)));
