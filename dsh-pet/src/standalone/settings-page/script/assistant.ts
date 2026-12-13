@@ -53,26 +53,64 @@ async function answerAssistantApproval(id, verdict) {
   await loadOverview();
 }
 
+  /**
+   * 测试消息默认的会话 id：回环用固定值，真 IM 用它白名单里的第一个 id
+   * （Telegram 私聊里 chat id 就等于 user id，所以发送者 id 也能用）。
+   */
+  function assistantPingConversationDefault(channelId) {
+    if (channelId === 'loopback') return 'panel-test';
+    const rows = Array.isArray(assistantChannelView.draft) ? assistantChannelView.draft : [];
+    const row = rows.find((one) => one && one.id === channelId);
+    if (!row) return '';
+    const chats = assistantListOf(row.allowedChats);
+    if (chats.length > 0) return chats[0];
+    const senders = assistantListOf(row.allowedSenders);
+    if (senders.length > 0) return senders[0];
+    return '';
+  }
+
+  /** 会话 id 的说明：不同通道这一栏填什么完全不一样，别让人猜。 */
+  function assistantPingConversationHint(channelId) {
+    if (channelId === 'loopback') return '回环通道只在本机：随便填，回复只出现在下面的「出站队列」里。';
+    if (channelId === 'telegram') return 'Telegram 的 chat id（私聊里就是你的 user id）：回复会用 bot 发到这个会话。';
+    if (channelId === 'feishu') return '飞书的 chat id（oc_ 开头）：回复会发到这个群/会话。';
+    return '通用 webhook 的会话 id：会原样放进出站请求的 conversationId。';
+  }
+
 /** 发一条测试消息：与真 IM 入站同一条链路（解析会话 → 排队 → 执行核 → 出站）。 */
 async function sendAssistantPing() {
   const input = byId('assistant-ping-text');
   const status = byId('assistant-ping-status');
+  const channelSelect = byId('assistant-ping-channel');
+  const convInput = byId('assistant-ping-conversation');
   const text = input && typeof input.value === 'string' ? input.value.trim() : '';
   if (text === '') {
     setStatus(status, '先写一句话再发。', 'error');
     return;
   }
-  setStatus(status, '已投递，等助理回帖…');
+  const channelId =
+    channelSelect && typeof channelSelect.value === 'string' && channelSelect.value !== ''
+      ? String(channelSelect.value)
+      : 'loopback';
+  const conversationId = convInput && typeof convInput.value === 'string' ? convInput.value.trim() : '';
+  if (conversationId === '') {
+    setStatus(status, '先填会话 id（回复要发到哪儿）。', 'error');
+    return;
+  }
+  setStatus(status, '已投递（' + channelId + '），等助理回帖…');
   try {
-    // 显式指定回环通道：装了真 IM 通道之后「注册了多个通道」就不再自动选了。
     const result = await callApi('POST', '/assistant/inbound', {
       text: text,
-      conversationId: 'panel-test',
+      conversationId: conversationId,
       senderId: 'settings-panel',
-      channelId: 'loopback',
+      channelId: channelId,
     });
     if (result && result.ok === true) {
-      setStatus(status, '已入队（会话 ' + String(result.sessionId || '—') + '），回帖会出现在下面的出站队列里。', 'ok');
+      setStatus(
+        status,
+        '已入队（会话 ' + String(result.sessionId || '—') + '）：回帖会用「' + channelId + '」发到「' + conversationId + '」，出站记录见下面。',
+        'ok',
+      );
     } else {
       setStatus(status, '没投进去：' + String((result && (result.message || result.reason)) || '未知原因'), 'error');
     }
@@ -96,6 +134,8 @@ const assistantChannelView = {
   /** 「测试连接」的每行结果与进行态（按下标存，重画不丢）。 */
   probes: {},
   probing: {},
+  /** 测试消息用哪条通道（默认回环）。 */
+  pingChannel: 'loopback',
   /** 展开着表单的那几条（按 id 记）：列表默认只留一行摘要，点「编辑」才铺开。 */
   open: {},
   saving: false,
@@ -841,6 +881,29 @@ function renderAssistant() {
       );
 
   const pingId = 'assistant-ping-text';
+  const pingConvId = 'assistant-ping-conversation';
+  // 测试消息能选通道：列的是已生效的那几条（回环始终在），选中的那条记在视图里，重画不丢。
+  const pingChannels = channels.map((one) => ({
+    id: String(one.id || ''),
+    label: String(one.label || one.id || ''),
+  })).filter((one) => one.id !== '');
+  const pingChannel = pingChannels.some((one) => one.id === assistantChannelView.pingChannel)
+    ? assistantChannelView.pingChannel
+    : 'loopback';
+  const pingChannelSelect = make('select', { id: 'assistant-ping-channel' });
+  for (const one of pingChannels) {
+    // 只写标签：label 里已经带类型说明，再拼 id 会出现「回环通道（本机自测）（loopback）」这种双层括号。
+    pingChannelSelect.append(make('option', { value: one.id, text: one.label }));
+  }
+  pingChannelSelect.value = pingChannel;
+  // 换通道时只改这两个元素：重画整卡会把已写的正文也冲掉。
+  pingChannelSelect.addEventListener('change', () => {
+    assistantChannelView.pingChannel = String(pingChannelSelect.value || 'loopback');
+    const conv = byId(pingConvId);
+    if (conv) conv.value = assistantPingConversationDefault(pingChannelSelect.value);
+    const hint = byId(pingConvId + '-hint');
+    if (hint) hint.textContent = assistantPingConversationHint(pingChannelSelect.value);
+  });
   const channelCards = [
     cardWith(
       '通道',
@@ -873,16 +936,35 @@ function renderAssistant() {
     cardWith('待确认', '点批准/拒绝与在手机上点按钮等价，哪边先回应哪边生效。', [
       make('div', { class: 'rowList' }, approvalRows),
     ]),
-    cardWith('发一条测试消息', '走的是与真 IM 完全同一条链路：解析会话 → 排队 → 执行核 → 出站队列。', [
-      make('div', { class: 'field' }, [
-        make('label', { for: pingId, text: '消息正文' }),
-        make('input', { id: pingId, type: 'text', value: '你好，这条来自设置页。', maxlength: 500 }),
-      ]),
-      make('div', { class: 'testRow' }, [
-        make('button', { class: 'btn', type: 'button', text: '投递', onclick: () => void sendAssistantPing() }),
-        make('span', { class: 'status', id: 'assistant-ping-status' }),
-      ]),
-    ]),
+    cardWith(
+      '发一条测试消息',
+      '走的是与真 IM 完全同一条链路：解析会话 → 排队 → 执行核 → 出站队列。选哪条通道，回帖就用那条通道发出去。',
+      [
+        make('div', { class: 'field' }, [
+          make('span', { class: 'fieldLabel', text: '用哪条通道' }),
+          pingChannelSelect,
+          make('p', {
+            class: 'fieldHint',
+            text: pingChannels.length <= 1
+              ? '现在只有回环通道（本机）；真 IM 通道配好并生效后会出现在这里。'
+              : '列的是已生效的通道；没生效的先在上面「通道配置」里配齐。',
+          }),
+        ]),
+        make('div', { class: 'field' }, [
+          make('label', { for: pingConvId, text: '会话 id（回复发到这里）' }),
+          make('input', { id: pingConvId, type: 'text', value: assistantPingConversationDefault(pingChannel), maxlength: 200 }),
+          make('p', { class: 'fieldHint', id: pingConvId + '-hint', text: assistantPingConversationHint(pingChannel) }),
+        ]),
+        make('div', { class: 'field' }, [
+          make('label', { for: pingId, text: '消息正文' }),
+          make('input', { id: pingId, type: 'text', value: '你好，这条来自设置页。', maxlength: 500 }),
+        ]),
+        make('div', { class: 'testRow' }, [
+          make('button', { class: 'btn', type: 'button', text: '投递', onclick: () => void sendAssistantPing() }),
+          make('span', { class: 'status', id: 'assistant-ping-status' }),
+        ]),
+      ],
+    ),
   ]);
 }
 `;

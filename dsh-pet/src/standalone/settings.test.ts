@@ -41,6 +41,8 @@ type FakeNode = {
   nodeType: number;
   isConnected: boolean;
   hidden: boolean;
+  /** 造它时用的标签（大写下发），下拉的 option 要靠它分辨。 */
+  tagName: string;
   value: string;
   checked: boolean;
   disabled: boolean;
@@ -90,6 +92,7 @@ interface Page {
 type FakeDOMNode = {
   textContent?: string;
   className?: string;
+  tagName?: string;
   value?: string;
   attrs?: Record<string, string>;
   children?: unknown[];
@@ -124,7 +127,13 @@ type PageOptions = {
  */
 async function setupPage(pageOptions: PageOptions = {}): Promise<Page> {
   const elements = new Map<string, FakeElement>();
+  /** 脚本 createElement 造出来的节点：真 DOM 里 getElementById 也能找到它们，替身要一致。 */
+  const createdNodes: FakeNode[] = [];
   const element = (id: string): FakeElement => {
+    // 重画会造出同 id 的新节点：真 DOM 里 getElementById 拿到的是「现在挂在页上的那个」，
+    // 也就是最后造出来的那个，这里按同样的规则取。
+    const created = createdNodes.filter((one) => one.attrs && one.attrs.id === id).pop();
+    if (created) return created as unknown as FakeElement;
     if (!elements.has(id))
       elements.set(id, {
         value: '',
@@ -153,6 +162,7 @@ async function setupPage(pageOptions: PageOptions = {}): Promise<Page> {
       nodeType: 1,
       isConnected: true,
       hidden: false,
+      tagName: 'DIV',
       value: '',
       checked: false,
       disabled: false,
@@ -205,8 +215,18 @@ async function setupPage(pageOptions: PageOptions = {}): Promise<Page> {
     window: { addEventListener() {}, removeEventListener() {}, innerHeight: 800, confirm: () => false },
     document: {
       getElementById: element,
-      createElement: node,
-      createElementNS: node,
+      createElement: (tag: string) => {
+        const el = node();
+        el.tagName = String(tag).toUpperCase();
+        createdNodes.push(el);
+        return el;
+      },
+      createElementNS: (_ns: string, tag: string) => {
+        const el = node();
+        el.tagName = String(tag).toUpperCase();
+        createdNodes.push(el);
+        return el;
+      },
       createTextNode: (text: string) => ({ nodeType: 3, textContent: text }),
       querySelectorAll: () => navCells,
       addEventListener() {},
@@ -239,7 +259,14 @@ async function setupPage(pageOptions: PageOptions = {}): Promise<Page> {
         // webhook 还没加。PUT 回来同一份，顺带验「保存后表单收起 + 回执说明谁没生效」。
         const channels = [
           { id: 'feishu', type: 'feishu', enabled: true, hasVerificationToken: true, hasBotWebhook: true },
-          { id: 'telegram', type: 'telegram', enabled: true, hasBotToken: true },
+          {
+            id: 'telegram',
+            type: 'telegram',
+            enabled: true,
+            hasBotToken: true,
+            allowedSenders: ['9181333433'],
+            allowedChats: [],
+          },
         ];
         const reason =
           'Telegram 通道已拿到 bot token，但没有白名单：在「通道配置 → 允许的发送者」里填你的数字 user id' +
@@ -798,6 +825,69 @@ test('被白名单拒的 id：行里直接给「一键填进白名单」（用�
     texts().some((text) => text.indexOf('已把 9181333591 填进「允许的会话」') === 0),
     '给一句回执，说明下一步是保存',
   );
+});
+
+test('发一条测试消息：能选通道、会话 id 跟着变，投递带的是选中的通道', async () => {
+  const page = await setupPage({ assistantPanel: true, assistantRejectedChat: true });
+  const cell = page.navCells[0];
+  await cell.listeners.click();
+  await settle();
+  await settle();
+
+  const nodes = (): FakeDOMNode[] => page.nodesOf('assistant-cards');
+  // 通道下拉：列出已生效的那几条（回环 + telegram）。
+  // 重画会造出同 id 的新节点：用最后那个（与真 DOM 的 getElementById 一致）。
+  const select = nodes()
+    .filter((node) => node.attrs && node.attrs.id === 'assistant-ping-channel')
+    .pop();
+  assert.ok(select, '测试消息要有「用哪条通道」下拉');
+  // make() 把 value 设成节点属性（不是 attribute），这里照它来取。
+  const options = Array.isArray(select.children)
+    ? select.children.filter((kid) => kid && typeof kid === 'object' && (kid as FakeDOMNode).tagName === 'OPTION')
+    : [];
+  assert.deepEqual(
+    options.map((kid) => (kid as FakeDOMNode).value),
+    ['loopback', 'telegram'],
+    '下拉里是已生效的通道',
+  );
+
+  // 切到 telegram：会话 id 自动填它白名单里的第一个 id，说明也跟着换。
+  const conv = nodes()
+    .filter((node) => node.attrs && node.attrs.id === 'assistant-ping-conversation')
+    .pop();
+  assert.ok(conv, '要有「会话 id」输入框');
+  assert.equal(conv.value, 'panel-test', '默认是回环通道的会话 id');
+  (select as unknown as { value: string }).value = 'telegram';
+  assert.ok(select.listeners && select.listeners.change, '下拉要接 change');
+  await select.listeners.change();
+  await settle();
+  const afterSelect = nodes();
+  const convTelegram = afterSelect
+    .filter((node) => node.attrs && node.attrs.id === 'assistant-ping-conversation')
+    .pop();
+  assert.equal(convTelegram?.value, '9181333433', 'telegram 的会话 id 默认取白名单里的 id');
+  assert.ok(
+    afterSelect.some((node) => String(node.textContent || '').indexOf('Telegram 的 chat id') === 0),
+    '说明要按通道换（别让人猜这一栏填什么）',
+  );
+
+  // 投递：请求体里的 channelId / conversationId 得是选中的那条。
+  const send = afterSelect.find((node) => node.textContent === '投递');
+  assert.ok(send && send.listeners && send.listeners.click, '投递按钮要能点');
+  await send.listeners.click();
+  await settle();
+  await settle();
+  const pings = page.requests.filter(({ url }) => url.endsWith('/assistant/inbound'));
+  const last = pings[pings.length - 1];
+  assert.ok(last, '要真的发出 /assistant/inbound');
+  const body = JSON.parse(String(last.options.body ?? '{}')) as {
+    channelId?: string;
+    conversationId?: string;
+    senderId?: string;
+  };
+  assert.equal(body.channelId, 'telegram', '投递用的是选中的通道');
+  assert.equal(body.conversationId, '9181333433', '投递用的是填的会话 id');
+  assert.equal(body.senderId, 'settings-panel');
 });
 
 test('配置卡片：保存按钮在顶部、保存后给回执、当前生效的通道/服务一眼可见', () => {
