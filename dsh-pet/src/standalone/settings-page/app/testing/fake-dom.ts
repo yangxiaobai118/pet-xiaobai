@@ -175,6 +175,8 @@ export interface FakeDom {
 /** 启动数据：默认与真实 settings-page 注入的形状一致。 */
 export const DEFAULT_BOOT = {
   routePath: '/pet-xiaobai',
+  logoUrl: '/pet-xiaobai/logo',
+  avatarMaxSide: 512,
   voices: [{ id: 'azure/x', name: '音色', tag: '', provider: 'Azure' }],
   defaultVoice: 'azure/x',
   fonts: ['f1'],

@@ -22,6 +22,10 @@ export interface VoiceOption {
 export interface SettingsBoot {
   /** 插件 HTTP 前缀（`ROUTE_SEGMENT`）。 */
   readonly routePath: string;
+  /** 头像读取地址（`shared/avatar.ts` 的 LOGO_URL）。 */
+  readonly logoUrl: string;
+  /** 头像长边上限（`client/settings/avatar-upload.ts` 的 AVATAR_MAX_SIDE）。 */
+  readonly avatarMaxSide: number;
   readonly voices: readonly VoiceOption[];
   readonly defaultVoice: string;
   readonly fonts: readonly string[];
