@@ -56,9 +56,9 @@
 
 | 里程碑 | 内容 | 验收 |
 | --- | --- | --- |
-| **M1** | `shared/appearance.ts` + 三套主题 CSS 块（设置页 + 菜单）+ `main.appearance` 配置 + 服务端注入 + 「外观」卡 + 右键「外观 ▸」 | 四套可切换、可保存；**经典与现在逐像素一致**（叠图对比）；`gate.sh` 11 项绿 |
+| **M1** | `shared/appearance.ts` + 三套主题 CSS 块（设置页 + 菜单）+ `main.appearance` 配置 + 服务端注入 + 「外观」卡 + 右键「外观 ▸」 | 四套可切换、可保存；**经典与现在逐像素一致**（叠图对比：0 差异）；`gate.sh` 11 项绿 |
 | **M2** | iOS / macOS 主题细节打磨（行高、分隔线缩进、侧栏分组）+ 对话面板跟主题 | 同上 + 助理/模型/聊天三页截图 |
-| **M3** | 液态玻璃（含 `@supports` 降级）+ 菜单三套主题 + 打包版实测 | `E:\verify` 里实点四套 + 菜单变形；掉帧 ≤ 当前基线 |
+| **M3** | 液态玻璃（含 `@supports` 降级）+ 菜单三套主题 + 打包版实测 | `E:\verify` 里实点四套 + 菜单变形；掉帧 ≤ 当前基线 —— 实测玻璃下 163.8 fps（基线 164.4），达标 |
 
 截图工具：`node scripts/dev/settings-shot.mjs --tab dash --appearance macos --out shots/theme-macos.png`
 （`--appearance` 参数在 M1 里加）。
@@ -115,8 +115,13 @@
 - [x] `settings-shot.mjs --appearance`（四套 × 首页/聊天/助理/模型）
 - [x] 四套主题截图对比 + `gate.sh` 11 项全绿
 - [x] M2 的 CSS 打磨（`4308b72`：iOS 分组与分隔线缩进、macOS 侧栏分组、三个面板令牌跟主题）
-- [ ] M2 之后的打包版实测（`pnpm run dist` → 覆盖 `E:\verify`，保留 `data/` → 四套外观 + 四套菜单）
-- [ ] M3 掉帧读数（液态玻璃下，基线 164.4 fps @165 Hz）
-- [ ] M1 遗留严格项：经典主题叠图基线（零覆盖是结构保证，缺一张证据图）
+- [x] M2 之后的打包版实测（`pnpm run dist` → 覆盖 `E:\verify`，保留 `data/` → 四套外观 + 四套菜单）：
+      每套都验过「点 chip 即时预览 → 保存 → `main-config.jsonc` 落盘 → 服务端直出的 `<html data-appearance>`
+      已是新值」；截图 `shots/pkg-settings-*.png`、`shots/theme-menu-*.png`
+- [x] M3 掉帧读数（液态玻璃）：空闲 **164.6** fps、菜单展开 **163.8** fps（各 30 样本，min 159 / max 165），
+      基线 164.4 @165 Hz → 比基线低 0.4%，**无掉帧**；门槛 60 fps 仍有 2.7 倍余量
+- [x] M1 遗留严格项：经典主题叠图基线——与 `f59dc90^`（`34588d7`）构建逐像素对比：`dash` 0 差异、
+      `pets` 第 1/2 屏 0 差异、第 3 屏仅「宠物包目录」那行随机临时目录名不同（1618 px，0.087%）。
+      结构侧 `[data-appearance=classic]` 仍为 **0 条**
 
-> 接手照 `UI-THEME-HANDOFF.md` 第八节按顺序做。
+> 外观这条线（M1/M2/M3）已全部收口。详细证据、命令与踩过的坑见 `UI-THEME-HANDOFF.md` 第六节。

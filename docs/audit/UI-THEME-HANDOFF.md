@@ -1,19 +1,23 @@
 # 外观主题交接（UI-THEME HANDOFF）
 
-> 交接时刻：2026-12-13 21:03（21:10 更新：M2 已提交）。分支 `independent-main`，HEAD `4308b72`；
-> 工作树干净（M2 的 CSS 打磨已提交，见第二节）。
+> 交接时刻：2026-12-13 21:03 → **21:25 收尾**。分支 `independent-main`，源码 HEAD `a4936e8`
+> （收尾这轮只改 `docs/audit/` 两份文档，`dsh-pet/src` 零改动、工作树干净）。
 > 读法：**先读这一页**（现状 / 改动 / 验收 / 坑 / 下一步）；设计规格回 `UI-THEME.md`；
 > 环境类坑（打包要换盘符、`ELECTRON_RUN_AS_NODE`、只能用 pnpm）见 `HANDOFF.md` 第二节。
+>
+> **收尾这轮做完了什么**：重新打包并覆盖 `E:\verify`（保留 `data/`）→ 打包版复测（首屏注入 / 四套外观 /
+> 四套菜单，各留一张图）→ 液态玻璃下的 fps 读数（**163.8**，空闲 164.6，基线 164.4）→ 经典主题叠图基线
+> （与 `f59dc90^` 构建逐像素对比，**0 差异**；唯一变的是截图工具随机临时目录名那一行）。第八节 2–6 全勾。
 
 ## 一、一句话现状
 
 | 里程碑 | 状态 | 证据 |
 | --- | --- | --- |
-| **M1** 四套外观 + 设置页「外观」卡 + 右键「外观 ▸」+ 首屏注入 | ✅ 完成、已提交、已实测 | 5 个提交（见第二节）；`bash docs/audit/gate.sh` full 全绿；`E:\verify` 打包版实点四套外观 + 四套菜单（`shots/theme-menu-*.png`） |
-| **M2** iOS / macOS 细节 + 对话面板跟主题 | 🟡 已提交，**未打包** | `style.ts` 改动（`4308b72`，见第五节）；截图 `shots/m2-*.png`；单测与门禁已绿；`E:\verify` 里跑的还是 pre-M2 包 |
-| **M3** 玻璃（含 `@supports` 降级）+ 菜单三套 + 打包实测 + 掉帧 | 🟡 部分 | 玻璃降级已提交（`4bcf271`，含单测）、菜单主题已提交（`f59dc90`）；**M2 之后的打包版复测与玻璃掉帧读数未做** |
+| **M1** 四套外观 + 设置页「外观」卡 + 右键「外观 ▸」+ 首屏注入 | ✅ 完成、已提交、已实测 | 5 个提交（见第二节）；`bash docs/audit/gate.sh` full 全绿；`E:\verify` 打包版实点四套外观 + 四套菜单（`shots/theme-menu-*.png`）；经典与 M1 之前逐像素一致（第六节 6.2） |
+| **M2** iOS / macOS 细节 + 对话面板跟主题 | ✅ 完成、已提交、**已打包实测** | `style.ts` 改动（`4308b72`，见第五节）；打包版四套设置页截图 `shots/pkg-settings-*.png`；每套都验过「点 chip 即时预览 → 保存 → `main-config.jsonc` 落盘 → 首屏 HTML 已注入」 |
+| **M3** 玻璃（含 `@supports` 降级）+ 菜单三套 + 打包实测 + 掉帧 | ✅ 完成 | 玻璃降级（`4bcf271`，含单测）、菜单主题（`f59dc90`）；打包版四套菜单截图 `shots/theme-menu-*.png`；玻璃下 fps **163.8**（空闲 164.6 / 基线 164.4，165 Hz 屏） |
 
-接手第一件事：**重新打包覆盖 `E:\verify` 并复测**；M3 只剩「玻璃下的掉帧读数」。
+现在没有待办的实测项：M1/M2/M3 的验收全部有图或读数（第六节）。新需求来时按第九节硬约束改。
 
 ## 二、这条线上已有的提交（按时间）
 
@@ -25,6 +29,11 @@
 | `ca11cd2` | 设置页首屏服务端注入 `data-appearance`，消除「先经典后变色」的闪屏 |
 | `4bcf271` | 菜单液态玻璃在无 `backdrop-filter` 时退成纯色（含 `css.test.ts`） |
 | `4308b72` | M2 视觉打磨：iOS 分组与分隔线缩进、macOS 侧栏分组、三个面板令牌跟主题（见第五节） |
+
+收尾这轮**没有代码提交**（只重建了产物、跑了实测、改了本文件与 `UI-THEME.md`）。
+打包链是 `pnpm run bundle && node scripts/build-desktop-core.mjs && pnpm run dist`，最终产物
+`app.asar` md5 `7d6b119422db5fc3ce3452c468b85368`（`E:\verify\resources\app.asar` 与
+`dist-app\win-unpacked` 两侧一致）。
 
 ## 三、30 秒看懂实现
 
@@ -77,6 +86,9 @@
 - 对话面板：`m2-chat-ios.png`、`m2-chat-glass.png`
 - 助理 / 模型页：`m2-assistant-ios.png`（+`-2`）、`m2-model-ios.png`（+`-2`）
 - M1 的四套设置页与四套菜单：`theme-settings-*.png`、`theme-menu-*.png`
+- 收尾这轮的打包版证据：`pkg-settings-{classic,macos,glass,ios}.png`、
+  `theme-menu-{classic,macos,glass,ios}.png`、经典基线 `preM1-*.png` / `classic-*.png`、
+  差异放大图 `diffcrop-*.png`
 
 ## 六、验收怎么跑
 
@@ -86,7 +98,9 @@ bash docs/audit/gate.sh          # 11 项：secret-scan / typecheck / lint / for
                                  #       / check:runtime / check:openapi / check:i18n / unit / scripts / bundle
 ```
 
-单测口径：**4061 条 / 4058 通过 / 3 skip / 0 失败**（M2 CSS 之后跑过；gate full 于 21:03 再跑一次也全绿）。
+单测口径：**4061 条 / 4058 通过 / 3 skip / 0 失败**。收尾这轮在干净包产出前后又跑了一次 `gate.sh`（mode=full），
+11 项全 PASS：secret-scan / typecheck / lint / format:check / check:cycles / check:runtime / check:openapi /
+check:i18n / unit-tests（4061 条）/ script-tests（76 条）/ bundle。
 
 ```bash
 cd D:/deepseek/pet-xiaobai/dsh-pet
@@ -111,13 +125,50 @@ MSYS2_ARG_CONV_EXCL='*' robocopy dist-app\\win-unpacked E:\\verify /E
 
 实机验收（打包版）：
 
-1. 打开设置页（地址在启动横幅里，带 `#token=`），首屏 `<html data-appearance="…">` 必须**已经是**配置值；
-2. 「设置 → 外观」点四套 → 立即变色 → 「保存设置」→ 重启应用仍是那套；
-3. 右键宠物 →「外观 ▸」四选一 → 1–2 秒后窗口重建；关掉再开就是新样式（当前项带「当前」）；
-4. 菜单四套截图与探针脚本：`shots/theme-menus.mjs`、`shots/theme-probe.mjs`（走 CDP 9222）。
+1. 设置页首屏 `<html data-appearance="…">` 必须**已经是**配置值——看服务端直出的原文最硬：
+   `curl -s http://127.0.0.1:<port>/standalone-ai/ | head -c 120`（`<port>` 在 `<数据根>/standalone-runtime.json`）；
+2. 「设置 → 外观」点四套 → 立即变色 → 「保存设置」→ `main-config.jsonc` 落盘 → 重启应用仍是那套；
+3. 右键宠物 →「外观 ▸」四选一 → 1–2 秒后窗口重建；子菜单里当前项带「当前」；
+4. 菜单四套截图：`shots/theme-menus.mjs`（走 CDP 9222）；单套探针：`shots/theme-probe.mjs`。
 
-> CDP 的前置：`src/host/helper/electron.ts` 的 `DESKTOP_DEBUG_PORT` 默认是 **0**（不开调试端口）。
-> 要连 9222 就临时改成 9222 → `pnpm run bundle` → 重启应用；**用完改回 0 再提交**（现在工作树里是 0）。
+> CDP 的前置（**打包版不用改源码**）：打包应用里桌面 Helper 是 `src/app/main.ts` 用
+> `createRequire(import.meta.url)(helperMain)` 在**同进程**跑的，`src/host/helper/electron.ts` 的
+> `DESKTOP_DEBUG_PORT` 只对「spawn 出去的 Helper」（独立模式 / 宿主模式）生效。所以：开发态要 9222
+> 才临时把常量改成 9222 → `pnpm run bundle`（用完改回 **0**）；**打包版直接带开关启动**：
+> `pet-xiaobai.exe --remote-debugging-port=9222`——release 包天生不带它，关着就是关着。
+
+### 6.1 本轮实测读数（2026-12-13 21:19，打包版）
+
+| 项 | 读数 | 说明 |
+| --- | --- | --- |
+| 首屏注入 | `data-appearance="glass"` | 四套逐套验过：保存后服务端直出的 HTML 属性 == `main-config.jsonc` 的 `appearance` |
+| 设置页四套 | `shots/pkg-settings-{classic,macos,glass,ios}.png` | 每套：点 chip（属性立刻变）→ 截屏 → 「保存设置」→ 回执「已保存设置。」→ 落盘 |
+| 菜单四套 | `shots/theme-menu-{classic,macos,glass,ios}.png` | 每张都打印了菜单根节点的 `data-appearance` |
+| 玻璃掉帧（空闲） | 均值 **164.6** fps（min 163 / max 165 / 30 样本） | 165 Hz 屏；基线 164.4 |
+| 玻璃掉帧（菜单展开） | 均值 **163.8** fps（min 159 / max 165 / 30 样本） | 菜单柱 `background-color: rgba(255,255,255,0.44)`、`backdrop-filter: blur(22px) saturate(1.8)` |
+| 判定 | 无掉帧 | 比基线低 **0.6 fps（-0.4%）**，仍是 60 fps 门槛的 2.7 倍 |
+
+最终干净包（**不带**调试开关、`9222` 确认回 `000`）落地后再读一次空闲：**164.3** fps（29 样本，
+min 159 / max 165）——与上表同档，说明读数不是调试端口带来的。
+
+读数口径（与 `M1-GATE.md` 第八节同一套，只换成打包版与外观）：`GET /pet-xiaobai/fps`
+（打包版要带 `x-pet-xiaobai-token`，值在 `<数据根>/standalone-runtime.json`；实测不带令牌回 403），
+每栏保留 30 个样本 ≈ 1 分钟滑动窗口，**换状态后等满 60 s 再读**才不会被旧样本稀释。
+
+### 6.2 经典主题零覆盖的像素证据（原第八节第 6 项）
+
+做法：`git archive f59dc90^`（M1 之前的 `34588d7`）导出 `dsh-pet/` → `node_modules` 用 junction 复用 →
+`pnpm run bundle` → 用同一支 `scripts/dev/settings-shot.mjs` 拍 `--tab dash|pets`；当前构建再拍
+`--appearance classic` 的同两个分区，Pillow 逐像素比对：
+
+| 图 | 差异像素 |
+| --- | --- |
+| `dash` | **0**（1683×1103 全等） |
+| `pets` 第 1、2 屏 | **0** |
+| `pets` 第 3 屏 | 1618（0.0872%），**全部落在「宠物包目录」那行文字上**——截图工具每次随机生成的临时目录名不同（放大图见 `shots/diffcrop-*.png`） |
+
+结构侧同样是 0：`style.ts` 里 `[data-appearance=classic]` **0 条**（只有 glass 13 / ios 19 / macos 14），
+`shared/menu/css.ts` 里 `classic` **0 次**（glass 6 / ios 5 / macos 5）。经典零覆盖是结构保证，像素只是补证据。
 
 ## 七、已知坑（都真踩过）
 
@@ -133,18 +184,23 @@ MSYS2_ARG_CONV_EXCL='*' robocopy dist-app\\win-unpacked E:\\verify /E
 | `robocopy /E` 被当成路径 | MSYS 参数转换 | `MSYS2_ARG_CONV_EXCL='*'`；退出码 3 也算成功 |
 | 全量门禁偶发 1 条失败 | 已知负载 / 文件系统 flake | 隔离重跑一次（`HANDOFF.md` 6.3、7.3） |
 | 往 `shots/` 放 `.mjs` 中间脚本 | `format:check` 会扫到 | 截图与日志可以放，工具脚本放 `scripts/dev/` |
+| 打包版连不上 9222 | 截图脚本一律 `connectOverCDP` 失败 | 打包版桌面 Helper 在**应用进程内**（见第六节 CDP 说明），改 `DESKTOP_DEBUG_PORT` 再打包对它无效；**带启动参数** `pet-xiaobai.exe --remote-debugging-port=9222` 即可，不用改源码 |
+| 打包版 `GET /pet-xiaobai/fps`（或 `/config`）回 403 | 读 fps / 读配置的探针一片空 | 实测打包版不带令牌会 403（`/health`、`/standalone-ai/*` 不带也行；dev 独立模式里 `/fps` 不带也能读，见 `M1-GATE.md` 第八节）。探针统一带 `x-pet-xiaobai-token`（值在 `<数据根>/standalone-runtime.json`）就不会踩；**为什么打包版更严没查**（不在外观范围），只记现象 |
+| 离屏截图工具的临时目录名会进画面 | 两张「同一页面」的图有上千像素差异 | 那是「宠物包目录」那行文字里的随机临时目录（`settings-shot-XXXX`），不是样式差异；比对时看 `getbbox` 落在哪一行 |
 
 ## 八、下一步（按顺序，做完打勾）
 
 - [x] 1. ~~提交 M2~~ **已完成**（`4308b72`）
-- [ ] 2. `pnpm run bundle && node scripts/build-desktop-core.mjs && pnpm run dist`
-- [ ] 3. 退出 `E:\verify\pet-xiaobai.exe` → robocopy（保留 `data/`）→ 重启应用
-- [ ] 4. 打包版复测：首屏注入 / 四套外观 / 四套菜单（各留一张截图）
-- [ ] 5. M3 掉帧：按 `M1-GATE.md` 第八节跑 fps 探针，**在液态玻璃下**读数；基线是
-      **均值 164.4 fps（165 Hz 屏，min 159 / max 165）**，判定口径「不掉到基线以下太多」
-- [ ] 6. （M1 遗留的严格项）经典主题叠图基线：`--appearance classic` 拍一张，与 M1 之前的包做像素对比。
-      结构上经典是零覆盖，风险低，只是缺一张证据图
-- [ ] 7. 有新进展时回填 `UI-THEME.md` 第九节（本次交接已把它更新到实际状态）
+- [x] 2. `pnpm run bundle && node scripts/build-desktop-core.mjs && pnpm run dist`（收尾这轮跑了两遍：一遍带
+      `DESKTOP_DEBUG_PORT=9222` 排障、一遍干净包；最终 `E:\verify` 里是干净包，md5 见第二节）
+- [x] 3. 退出 `E:\verify\pet-xiaobai.exe` → robocopy（保留 `data/`）→ 重启应用（`data/` 里 `appearance: "glass"` 全程保留）
+- [x] 4. 打包版复测：首屏注入 / 四套外观 / 四套菜单（各留一张截图：`pkg-settings-*.png`、`theme-menu-*.png`）
+- [x] 5. M3 掉帧：玻璃下读数 **163.8**（空闲 164.6），基线 164.4 @165 Hz → 无掉帧（判据与样本见第六节 6.1）
+- [x] 6. （M1 遗留的严格项）经典主题叠图基线：与 `f59dc90^` 构建逐像素对比 **0 差异**（第六节 6.2）
+- [x] 7. 回填 `UI-THEME.md` 第九节（本轮已把它更新到实测状态）
+
+> 剩下能做的只有「等新需求」：外观这条线 M1/M2/M3 都已收口，没有已知遗留项。
+> 真要再动，先读第九节的硬约束，再跑 `bash docs/audit/gate.sh`。
 
 ## 九、硬约束（改之前先看）
 
