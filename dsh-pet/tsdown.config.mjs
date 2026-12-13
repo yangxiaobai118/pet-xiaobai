@@ -110,6 +110,20 @@ export default defineConfig([
   },
   {
     ...shared,
+    // 设置页主体（A1 之后）：`src/standalone/settings-page/app/**` 的真模块打成一份浏览器脚本。
+    // 服务端把它连同 `window.__settingsBoot` 前导一起发出去；与 chat-panel 一样包 IIFE
+    // （刷新页面会重跑脚本，顶层 const/let 重复声明会直接 SyntaxError）。
+    platform: 'browser',
+    target: 'es2020',
+    entry: {
+      settings: 'src/standalone/settings-page/app/index.ts',
+    },
+    noExternal: [],
+    external: [/^node:/],
+    outputOptions: { banner: ';(()=>{', footer: '})();' },
+  },
+  {
+    ...shared,
     // 独立模式设置页里的对话面板（lib/chat-panel.js）：跑在浏览器里，既没有 DSH 注入也没有
     // node_modules，所以 react / react-dom 必须打进产物——这与 client 那份正好相反（那边由宿主提供）。
     // platform 覆盖成 browser，否则 tsdown 会按 node 口径解析并留下 node: 内置依赖。

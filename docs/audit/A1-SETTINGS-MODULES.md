@@ -8,7 +8,7 @@
 
 | 项 | 数字 |
 | --- | --- |
-| 模块数 | **19** 个（已迁 18 个 + 3 块地基：core / overlay / widgets / rows / autostart / history / avatar / model-picker / plugin-host / pets / dash / globals / ai / mcp / assistant(数据层+视图) / memory / pet-card / overview(数据层) + registry + drafts 类型）（`script/*.ts`，另有 3 个测试文件） |
+| 模块数 | **19** 个（已迁 19 个 + 3 块地基：core / overlay / widgets / rows / autostart / history / avatar / model-picker / plugin-host / pets / dash / globals / ai / mcp / assistant(数据层+视图) / memory / pet-card / pet-pack / overview(数据层) + registry + drafts 类型）（`script/*.ts`，另有 3 个测试文件） |
 | 代码行数 | **5233** 行（其中生产代码 ≈ 4800） |
 | 服务端插值 | **16 处**，全在 `core.ts`（10）、`globals.ts`（4）、`avatar.ts`（2） |
 | 装配方式 | `settings-page.ts` 把 19 段字符串 `join('\n')`，包一层 `(function () { … boot(); })();` |
@@ -78,8 +78,8 @@
 
 | 步骤 | 内容 |
 | --- | --- |
-| ① 三个面板 | `memory`(173) ✅ / `pet-card`(150) ✅ / `pet-pack`(187) ⬜ —— 迁完并接到装配（pet-pack 是最后一个） |
-| ② tsdown entry | `app/index.ts` → `lib/settings-page.js`（IIFE）；服务端「读产物 + `window.__settingsBoot` 前导」 |
+| ① 三个面板 | `memory` ✅ / `pet-card` ✅ / `pet-pack` ✅ —— **19/19 全部迁完**；boot 去掉了 extras 注入，直接 import |
+| ② tsdown entry | ✅ 已产出 `lib/settings.js`（IIFE，176 KB，无 ESM export）；⬜ 服务端还没改成读它 |
 | ③ 切开关 | 删旧 `script/*.ts` 与 `settingsScript` |
 | ④ 验收 | `settings.test.ts` 的 vm 用例迁成模块单测；九分区 × 四外观像素 diff |
 

@@ -10,16 +10,20 @@
 import { byId, callApi, setStatus, state } from './core.ts';
 import { aiRequest, populateAi, setAiSelects, wireAiPanel } from './ai.ts';
 import { loadAutostart } from './autostart.ts';
+import { renderPetPackCards } from './pet-pack.ts';
 import { loadPlugins, setPluginChangeHook } from './plugin-host.ts';
 import { loadOverview } from './overview.ts';
 import { initDrafts, currentPets, renderPetsPanel, savePets } from './pets.ts';
 import { registerPanels } from './registry.ts';
 import { createSelect } from './overlay.ts';
-import { modelAreaCards, memoryAreaCards, settingsAreaCards } from './globals.ts';
+import { memoryAreaCards, modelAreaCards, petAreaCards, settingsAreaCards } from './globals.ts';
 import { renderAssistant } from './assistant-render.ts';
 import { renderDash } from './dash.ts';
 import { renderMcp } from './mcp.ts';
 import { selectChatView } from './history.ts';
+import { loadMemoryHistory, memoryView, renderMemory } from './memory.ts';
+import { petCard } from './pet-card.ts';
+import { loadPetPacks } from './pet-pack.ts';
 
 /** 装配时注入的面板实现（目前只剩三个还没迁完的面板需要，迁完后可以整体删掉）。 */
 export interface BootExtras {
@@ -33,45 +37,6 @@ export interface BootExtras {
 
 /** 当前的分区切换实现（供注册表里的 `selectTab` 使用）。 */
 let currentSelectTab: (name: string) => void = () => undefined;
-
-/** 记忆分区的当前状态（没迁完时是空壳）。 */
-interface MemoryPeek {
-  petId: string;
-  loaded: boolean;
-}
-
-/**
- * 还没迁完的三个面板（记忆 / 宠物实例卡 / 宠物包）的注入点。
- *
- * 迁完那天它们在自己模块末尾调一次 `setBootExtras`，装配代码不用改。
- */
-let extras: BootExtras = {
-  memory: { loadHistory: () => undefined, state: () => ({ petId: '', loaded: true }) },
-  petCard: {
-    card: () => {
-      const node = document.createElement('div');
-      node.className = 'card';
-      return node;
-    },
-    areaCards: () => [],
-  },
-  petPack: { render: () => undefined, load: async () => undefined },
-};
-
-/** 注入（或替换）面板实现。 */
-export function setBootExtras(next: Partial<BootExtras>): void {
-  extras = { ...extras, ...next };
-}
-
-/** 取当前注入（单测用）。 */
-export function bootExtras(): BootExtras {
-  return extras;
-}
-
-/** 记忆分区的当前状态（装配的初始加载要用它决定还要不要拉明细）。 */
-function memoryPeek(): MemoryPeek {
-  return extras.memory.state();
-}
 
 /** 切分区：只切显隐；数据类分区进来时刷新一次。 */
 export function selectTab(name: string): void {
@@ -99,9 +64,8 @@ export function selectTab(name: string): void {
     if (cell.dataset.tab === 'settings') void loadAutostart();
     if (cell.dataset.tab === 'memory') {
       void loadOverview();
-      const peek = memoryPeek();
-      const petId = peek.petId || (currentPets()[0] && currentPets()[0].id) || '';
-      if (petId && !peek.loaded) extras.memory.loadHistory(petId);
+      const petId = memoryView.petId || (currentPets()[0] && currentPets()[0].id) || '';
+      if (petId && memoryView.messages === null) void loadMemoryHistory(petId);
     }
   }
 }
@@ -246,16 +210,16 @@ export function registerMigratedPanels(): void {
     loadPets,
     selectTab: (name: string) => currentSelectTab(name),
     renderPetsPanel,
-    petInstanceCard: () => extras.petCard.card(),
-    petAreaCards: () => extras.petCard.areaCards(),
+    petInstanceCard: () => petCard(),
+    petAreaCards: () => petAreaCards(),
     settingsSectionCards: () => settingsAreaCards(),
     modelSectionCards: () => modelAreaCards(),
     memorySectionCards: () => memoryAreaCards(),
-    renderPetPackCards: () => extras.petPack.render(),
+    renderPetPackCards: () => renderPetPackCards(),
     renderDash,
     renderAssistant,
     renderModelStatus: () => undefined,
-    renderMemory: () => undefined,
+    renderMemory,
     renderMcp,
     aiSettings: () => aiRequest('GET'),
   });
@@ -291,9 +255,8 @@ export function boot(): void {
     .then(loadPets)
     .then(loadOverview)
     .then(() => {
-      const peek = memoryPeek();
-      const petId = peek.petId || (currentPets()[0] && currentPets()[0].id) || '';
-      if (petId) extras.memory.loadHistory(petId);
+      const petId = memoryView.petId || (currentPets()[0] && currentPets()[0].id) || '';
+      if (petId) void loadMemoryHistory(petId);
     })
     .catch(() => {
       /* 各分区自己显示失败原因 */
@@ -302,5 +265,5 @@ export function boot(): void {
   // 插件清单、宠物包清单与自启状态都是独立端点：与主数据并行拉，切过去就不必再等。
   void loadPlugins();
   void loadAutostart();
-  void extras.petPack.load();
+  void loadPetPacks();
 }
