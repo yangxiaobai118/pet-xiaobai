@@ -1,6 +1,6 @@
-# dsh-pet 能力清单（M0 源码审计 · CAPABILITY-INVENTORY）
+# pet-xiaobai 能力清单（M0 源码审计 · CAPABILITY-INVENTORY）
 
-- **审计对象**：本机 clone `<REPO_ROOT>`（上游 `PC2005-cloud/dsh-pet`），HEAD `7446334cdb0293a8c3889bde5f57e6da02169c69`，提交日期 2026-12-10；npm 包根为 `app/`（`app/package.json` 版本 **0.4.13**）。仓库根与被审包不是同一层：根目录放文档与素材链，`app/` 才是可发布包。
+- **审计对象**：本机 clone `<REPO_ROOT>`（上游 `PC2005-cloud/pet-xiaobai`），HEAD `7446334cdb0293a8c3889bde5f57e6da02169c69`，提交日期 2026-12-10；npm 包根为 `app/`（`app/package.json` 版本 **0.4.13**）。仓库根与被审包不是同一层：根目录放文档与素材链，`app/` 才是可发布包。
 - **审计日期**：2026-12-11
 - **审计方法**：纯只读源码审计——仅使用 `read` / `glob` / `grep` 采集证据，不执行构建、不安装依赖、不联网、不做 git 操作、不修改任何源码。文件数一律以 `glob` 实际返回条数为准；函数/契约结论以模块头注释与该模块导出签名为准；行号取自 `read` 结果。凡本次无法证实的一律标注「**待人工确认**」，不做推断性断言。
 - **口径说明**：本文「规模」中的行数为 `read` 读到的文件总行数（非代码行，含注释与空行）；文件数为 `glob` 实测条数。src 总量 741（app 5 / client 237 / host 272 / shared 161 / standalone 66）为本轮基线事实。
@@ -169,7 +169,7 @@
 ### 3.11 DSH 插件形态（cordis.patch.yml、plugin 目录）
 
 - **打包声明**：`package.json:114-131` 的 `dsh` 字段：`bundle.patch = ./cordis.patch.yml`、`client.inject = ['@deepseek-ai/dsh-client-connection']`、`client.platform = 'web'`、`compatibility.dshReleases` 三个 release 逐项声明（`0.2.2-alpha.2` / `0.2.2-rc.1` / `0.2.2-rc.5` 全 `compatible`）。
-- **挂载文件**：`app/cordis.patch.yml`（25 行）只有一条 `insert`：`id: dsh-pet` / `name: 'dsh-pet'`（`:23-25`）；注释里写明三条硬约束——id 必须与包名一致、`id` 行不能写行尾注释（商城预检正则）、`name` 解析到 `lib/index.js`（`:12-19`）。
+- **挂载文件**：`app/cordis.patch.yml`（25 行）只有一条 `insert`：`id: pet-xiaobai` / `name: 'pet-xiaobai'`（`:23-25`）；注释里写明三条硬约束——id 必须与包名一致、`id` 行不能写行尾注释（商城预检正则）、`name` 解析到 `lib/index.js`（`:12-19`）。
 - **装配目录**：`src/host/plugin/`（**33 文件**）是「plugin 目录」的真实所指：`setup.ts`（配置/日志/路径装配）、`http-route.ts`、`lifecycle.ts`、`command-{balance,chat,pet}.ts`、`loops.ts`、`session-watch.ts`、`session-notify.ts`、`desktop-helper.ts`、`balance-poll.ts`、`chat-memory.ts`、`todo-reminders.ts`、`work-status-bridge.ts`、`download-report.ts`、`pet-lookup.ts`、`period.ts`、`schedule-rounds.ts`、`memory-orphans.ts`、`completion-settle.ts`、`context.ts`。
 - **插件契约**：`src/host/index.ts:48-50` 导出 `name='pet'` 与 `inject=['webServer','agentDefaultModel','credentials','llm','commands','connection']`；`:56-58` 注释说明装配顺序不能改（`getHandlePetRoute` 惰性取用、`startHelper` 必须最后）。
 - **判断**：**需适配**。`cordis.patch.yml` 与 `dsh` 字段是「以 DSH 插件形式发布」的全部契约；若目标宿主不是 DSH，这份声明和 33 个 plugin 模块都要重写装配层，但**被装配的能力本体**（窗口/动画/菜单/语音/配置）不受影响。

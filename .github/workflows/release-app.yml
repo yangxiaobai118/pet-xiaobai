@@ -11,9 +11,9 @@
 #   ② workflow_dispatch  —— 手动输入 tag，重跑构建并重挂资产（检出该 tag 的代码）
 #
 # 产物（三个 job 各出一份，固定名）：
-#   pet-xiaobai-win-x64.zip         内含 pet-xiaobai-<版本>-win-x64/ 目录，解压后双击 dsh-pet.exe
-#   pet-xiaobai-linux-x64.tar.gz    内含 pet-xiaobai-<版本>-linux-x64/ 目录，解压后跑 ./dsh-pet.sh
-#   pet-xiaobai-mac-arm64.zip       内含 pet-xiaobai-<版本>-mac-arm64/dsh-pet.app，解压后双击打开
+#   pet-xiaobai-win-x64.zip         内含 pet-xiaobai-<版本>-win-x64/ 目录，解压后双击 pet-xiaobai.exe
+#   pet-xiaobai-linux-x64.tar.gz    内含 pet-xiaobai-<版本>-linux-x64/ 目录，解压后跑 ./pet-xiaobai.sh
+#   pet-xiaobai-mac-arm64.zip       内含 pet-xiaobai-<版本>-mac-arm64/pet-xiaobai.app，解压后双击打开
 #   固定名是为了让 releases/latest/download/<资产名> 这条永久链接成立。
 #   Linux 必须用 tar.gz 而不是 zip：zip 不保留 Unix 权限位，解压后可执行文件丢掉 +x。
 #   macOS 必须用 ditto 压 zip：普通 zip 会拆坏 .app 的签名和资源叉。
@@ -171,7 +171,7 @@ jobs:
           gh release upload $env:TAG $zip --clobber
 
   # Linux 与 Windows 同构：同样先出解包目录，再压成固定名资产挂到同一个 Release。
-  # 与 Windows 的差别只有三处：runner、压缩格式（tar.gz 保权限位）、启动入口（dsh-pet.sh）。
+  # 与 Windows 的差别只有三处：runner、压缩格式（tar.gz 保权限位）、启动入口（pet-xiaobai.sh）。
   build-linux:
     # 省 Actions 分钟：私有仓库里 ubuntu runner 与 windows 同价，而 Linux 绿色包不在 v1 验收范围。
     # 要恢复就把下面这行删掉。
@@ -249,15 +249,15 @@ jobs:
           # -a 保留权限位与符号链接（Electron 目录里有指向版本号目录的链接）
           cp -a dist-app/linux-unpacked/. "$stage/$inner/"
           # 不依赖 electron-builder 是否保留 +x：这里补一次，tar 才能把权限位带进包
-          chmod +x "$stage/$inner/dsh-pet" "$stage/$inner/dsh-pet.sh"
+          chmod +x "$stage/$inner/pet-xiaobai" "$stage/$inner/pet-xiaobai.sh"
           # 不带 --owner/--group：解压方以自己的身份落盘，避免出现陌生的数字属主
           tar -czf "$out" -C "$stage" "$inner"
 
           size=$(( $(stat -c %s "$out") / 1024 / 1024 ))
           echo "tar.gz: $out（${size} MB）"
           if [ "$size" -lt 50 ]; then echo "tar.gz 体积异常（${size} MB），疑似打包缺失" >&2; exit 1; fi
-          tar -tzf "$out" | grep -qx "$inner/dsh-pet" || { echo "包里缺 dsh-pet 主程序" >&2; exit 1; }
-          tar -tzf "$out" | grep -qx "$inner/dsh-pet.sh" || { echo "包里缺 dsh-pet.sh 启动脚本" >&2; exit 1; }
+          tar -tzf "$out" | grep -qx "$inner/pet-xiaobai" || { echo "包里缺 pet-xiaobai 主程序" >&2; exit 1; }
+          tar -tzf "$out" | grep -qx "$inner/pet-xiaobai.sh" || { echo "包里缺 pet-xiaobai.sh 启动脚本" >&2; exit 1; }
 
       - name: 上传构建产物（发布失败也能下载排查）
         uses: actions/upload-artifact@v4
@@ -368,7 +368,7 @@ jobs:
           inner="pet-xiaobai-$version-mac-arm64"
           out="$GITHUB_WORKSPACE/pet-xiaobai-mac-arm64.zip"
           stage="$GITHUB_WORKSPACE/stage"
-          app="dist-app/mac-arm64/dsh-pet.app"
+          app="dist-app/mac-arm64/pet-xiaobai.app"
 
           if [ ! -d "$app" ]; then echo "找不到 $app" >&2; exit 1; fi
           rm -rf "$stage"
@@ -380,7 +380,7 @@ jobs:
           size=$(( $(stat -f %z "$out") / 1024 / 1024 ))
           echo "zip: $out（${size} MB）"
           if [ "$size" -lt 50 ]; then echo "zip 体积异常（${size} MB），疑似打包缺失" >&2; exit 1; fi
-          unzip -l "$out" | grep -q "$inner/dsh-pet.app/Contents/MacOS/dsh-pet" || { echo "包里缺 dsh-pet.app 主程序" >&2; exit 1; }
+          unzip -l "$out" | grep -q "$inner/pet-xiaobai.app/Contents/MacOS/pet-xiaobai" || { echo "包里缺 pet-xiaobai.app 主程序" >&2; exit 1; }
 
       - name: 上传构建产物（发布失败也能下载排查）
         uses: actions/upload-artifact@v4

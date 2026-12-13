@@ -31,7 +31,7 @@ pet-xiaobai 是一个**独立的桌面应用**：装好即可运行，不需要 
 
 ```bash
 git clone https://github.com/yangxiaobai118/pet-xiaobai.git
-cd pet-xiaobai/dsh-pet
+cd pet-xiaobai/pet-xiaobai
 
 pnpm install --frozen-lockfile   # 必须用 pnpm：仓库没有 package-lock.json
 pnpm run typecheck               # 可选：先确认类型没问题
@@ -118,7 +118,7 @@ $env:AZURE_SPEECH_REGION = "eastasia"
 | Linux | `$XDG_DATA_HOME/independent-ai-pet`（缺省 `~/.local/share`） |
 
 配置（`main-config.jsonc`）、日志、宠物素材、语音缓存都在这里。
-**首次启动**会从旧位置 `<DSH 主目录>/dsh-pet` 复制一次，源目录保留不删。
+**首次启动**会从旧位置 `<DSH 主目录>/pet-xiaobai` 复制一次，源目录保留不删。
 
 便携模式：在程序根下建 `data/` 并放一个 `.enabled` 标记，数据就跟着程序走。
 
@@ -146,9 +146,9 @@ cd app
 pnpm install --frozen-lockfile && pnpm run bundle
 
 # dsh web 场景
-dsh plugin --profile web add file:<仓库绝对路径>/dsh-pet
+dsh plugin --profile web add file:<仓库绝对路径>/pet-xiaobai
 # DSH 桌面应用场景
-dsh plugin --profile desktop add file:<仓库绝对路径>/dsh-pet
+dsh plugin --profile desktop add file:<仓库绝对路径>/pet-xiaobai
 ```
 
-插件形态的数据目录是 `<DSH 主目录>/dsh-pet`（与独立模式分开），两者互不影响。
+插件形态的数据目录是 `<DSH 主目录>/pet-xiaobai`（与独立模式分开），两者互不影响。

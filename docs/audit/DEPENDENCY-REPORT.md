@@ -1,6 +1,6 @@
-# dsh-pet 依赖审计报告（M0 · DEPENDENCY-REPORT）
+# pet-xiaobai 依赖审计报告（M0 · DEPENDENCY-REPORT）
 
-- **审计对象**：本机 clone `<REPO_ROOT>`（上游 `PC2005-cloud/dsh-pet`），HEAD `7446334cdb0293a8c3889bde5f57e6da02169c69`（2026-12-10）；被审包为 `app/`（`app/package.json` 版本 **0.4.13**）。
+- **审计对象**：本机 clone `<REPO_ROOT>`（上游 `PC2005-cloud/pet-xiaobai`），HEAD `7446334cdb0293a8c3889bde5f57e6da02169c69`（2026-12-10）；被审包为 `app/`（`app/package.json` 版本 **0.4.13**）。
 - **审计日期**：2026-12-11
 - **审计方法**：纯只读静态审计——只用 `read` / `glob` / `grep`，读取 `app/package.json`、`app/pnpm-lock.yaml`、`app/pnpm-workspace.yaml`、`app/electron-builder.yml`、源码 import 语句，以及 `app/node_modules/.pnpm/` 下已安装包的 `package.json` 许可字段。**未执行** `pnpm install` / `npm ls` / `license-checker` / 任何 git 或网络操作，因此依赖树统计是**lockfile 口径**，不是运行期解析结果；所有数字均给出统计方法与误差范围。
 - **口径**：`^` 依赖写「声明范围 → lock 解析版本」；未在本次读取到许可字段的一律写「待核」，不做推断。
@@ -141,7 +141,7 @@
 | 预编译原生 addon（peer 链） | `node-addon-require-builtin@0.1.10`（9 个平台子包），是 `@deepseek-ai/cordis-plugin-loader` 的**可选 peer**（`pnpm-lock.yaml:215-217`） | 否 | **否**（peer 由宿主提供） |
 | Electron 运行时本体 | `@electron/get` 下载的 `electron.exe`（`electronVersion: 45.5.0`，`electron-builder.yml:42`） | 否 | 是（打包产物的一份） |
 
-> **结论**：`npm i dsh-pet` 与绿色包都不会触发任何 node-gyp / prebuild 编译；零原生模块成立。唯一需要留意的不是构建，而是**体积**：dev 链里为多平台准备的可选二进制让 lockfile 显得比实际安装大得多。
+> **结论**：`npm i pet-xiaobai` 与绿色包都不会触发任何 node-gyp / prebuild 编译；零原生模块成立。唯一需要留意的不是构建，而是**体积**：dev 链里为多平台准备的可选二进制让 lockfile 显得比实际安装大得多。
 
 ---
 
@@ -193,7 +193,7 @@
 **仓库内的授权原文**（唯一权威来源，须以此为准）：
 - `README.md:336`：代码 MIT。
 - `README.md:337`：素材（动画 / 提示词 / 源视频）「允许开源使用，具体授权参考角色原型的形象授权」。
-- `README.md:338`：二创在 GitHub 仓库、产品官网等公开渠道**须署名** `https://github.com/PC2005-cloud/dsh-pet`。
+- `README.md:338`：二创在 GitHub 仓库、产品官网等公开渠道**须署名** `https://github.com/PC2005-cloud/pet-xiaobai`。
 - `README.md:339`：形象为社区二创的 DeepSeek「大肥鱼」（鲸鱼娘），**非官方形象**；原型「溟月」出自 B 站 @上善无形，DeepSeek 版设计出自 B 站 @ZipZipPipe。
 - `README.md:340`：形象授权 **CC BY-NC-SA 4.0**（署名 · **非商业** · 相同方式共享），并引用声明原文「不可以以任何形式商业化」。
 - `app/README.md:7`：`许可：代码 MIT；素材禁止商用；二创在公开渠道须署名`。
@@ -232,7 +232,7 @@
 | DeepSeek 版设计 | B 站 @ZipZipPipe（https://space.bilibili.com/4168597） |
 | 许可证 | CC BY-NC-SA 4.0 |
 | 商用 | 禁止（「不可以以任何形式商业化」） |
-| 署名要求 | 公开渠道须附 https://github.com/PC2005-cloud/dsh-pet |
+| 署名要求 | 公开渠道须附 https://github.com/PC2005-cloud/pet-xiaobai |
 | 授权声明原文 | https://www.bilibili.com/opus/1247156596114456581 |
 | 确认人 / 日期 | 待填 |
 

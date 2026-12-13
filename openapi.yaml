@@ -1,11 +1,11 @@
 openapi: 3.1.0
 
 info:
-  title: dsh-pet HTTP API
+  title: pet-xiaobai HTTP API
   version: 0.4.13
   summary: DSH 桌宠插件的宿主 HTTP 接口
   description: |
-    dsh-pet 的宿主（host）半侧通过 DSH 的 `webServer` 服务注册**一条前缀路由** `/pet-xiaobai`，
+    pet-xiaobai 的宿主（host）半侧通过 DSH 的 `webServer` 服务注册**一条前缀路由** `/pet-xiaobai`，
     浏览器半侧、桌面 Electron 半侧、以及设置页全都消费同一份实现（`handlePetRoute`）。
     本文件是该路由的公开契约：任何第三方插件 / 脚本都可以按此访问桌宠能力。
 
@@ -73,7 +73,7 @@ info:
 
 externalDocs:
   description: 项目仓库与使用说明
-  url: https://github.com/PC2005-cloud/dsh-pet
+  url: https://github.com/PC2005-cloud/pet-xiaobai
 
 servers:
   - url: http://127.0.0.1:{port}
@@ -3910,7 +3910,7 @@ paths:
                     type: string
                     description: |
                       DSH profile 名，用于拼接卸载命令
-                      `dsh plugin --profile <名> remove dsh-pet`。反推不出时为空串。
+                      `dsh plugin --profile <名> remove pet-xiaobai`。反推不出时为空串。
 
   /pet-xiaobai/models:
     get:
@@ -4156,7 +4156,7 @@ paths:
               schema:
                 type: string
         "404":
-          description: "素材不存在（`dsh-pet: asset not found`）"
+          description: "素材不存在（`pet-xiaobai: asset not found`）"
           content:
             text/plain:
               schema:
@@ -4497,7 +4497,7 @@ paths:
       description: |
         按素材根回一张角色参考图（通常是三视图），给第三方插件自己做生图时保持角色一致用。
 
-        **dsh-pet 不代调生图模型**：这个端点只交付「什么叫像这只角色」，出图、模型、key 与
+        **pet-xiaobai 不代调生图模型**：这个端点只交付「什么叫像这只角色」，出图、模型、key 与
         计费都在调用方。所以它不需要图像服务商配置，也不消耗宿主的额度。
 
         查找顺序：`pet/<素材根>-character.<ext>`（pet pack 自带）→ 包内
@@ -4540,7 +4540,7 @@ paths:
         "400":
           description: 缺 `root`，或 `root` 含路径分隔符等非法字符（`text/plain`）。
         "404":
-          description: "该素材根没有角色参考图（`text/plain`，正文 `dsh-pet: character not found`）。"
+          description: "该素材根没有角色参考图（`text/plain`，正文 `pet-xiaobai: character not found`）。"
 
   /pet-xiaobai/logo:
     get:
@@ -4697,7 +4697,7 @@ paths:
                 type: string
                 format: binary
         "404":
-          description: "音效不存在（`dsh-pet: sound not found`）"
+          description: "音效不存在（`pet-xiaobai: sound not found`）"
           content:
             text/plain:
               schema:
@@ -4720,7 +4720,7 @@ paths:
                 type: string
                 format: binary
         "404":
-          description: "字体不存在（`dsh-pet: font not found`）"
+          description: "字体不存在（`pet-xiaobai: font not found`）"
           content:
             text/plain:
               schema:
@@ -4773,13 +4773,13 @@ paths:
                 type: string
                 format: binary
         "400":
-          description: "素材根含非法字符（`dsh-pet: invalid asset root`）"
+          description: "素材根含非法字符（`pet-xiaobai: invalid asset root`）"
           content:
             text/plain:
               schema:
                 type: string
         "404":
-          description: "图片不存在（`dsh-pet: pic not found`）"
+          description: "图片不存在（`pet-xiaobai: pic not found`）"
           content:
             text/plain:
               schema:

@@ -3,7 +3,7 @@
 | 项 | 值 |
 | --- | --- |
 | 审计对象 | `yangxiaobai118/pet-xiaobai`，commit `7446334cdb0293a8c3889bde5f57e6da02169c69` |
-| 包根 | `<REPO_ROOT>\dsh-pet` |
+| 包根 | `<REPO_ROOT>\pet-xiaobai` |
 | 执行日期 | 2026-12-11 00:16–00:24（Asia/Shanghai） |
 | 执行方式 | 每步独立子进程，记录命令、起止时间、耗时、退出码与完整原始输出 |
 | 原始日志 | `<WORKSPACE>\m0\logs\*.log`（本表所有数字均可回溯到具体文件） |
@@ -138,12 +138,12 @@ $ node scripts/ensure-electron.mjs
 ```
 独立模式服务已监听 http://127.0.0.1:3080/
 [app] 桌面判定：pets=1，桌面可见=1（main）→ hasDesktopPet=true tray=true
-dsh-pet desktop helper started (config: http://127.0.0.1:3080/dsh-pet-7340/config)
+pet-xiaobai desktop helper started (config: http://127.0.0.1:3080/dsh-pet-7340/config)
 
-===== dsh-pet 独立模式（不需要 DSH）=====
-  插件        dsh-pet@0.4.13  <REPO_ROOT>\dsh-pet
+===== pet-xiaobai 独立模式（不需要 DSH）=====
+  插件        pet-xiaobai@0.4.13  <REPO_ROOT>\pet-xiaobai
   路由        http://127.0.0.1:3080/dsh-pet-7340/
-  数据目录    <USERPROFILE>\.dsh\dsh-pet（默认 DSH 目录）
+  数据目录    <USERPROFILE>\.dsh\pet-xiaobai（默认 DSH 目录）
   宠物        main(size=462, display=desktop)
   桌面小窗    1 只
   AI          未配置或未启用，不发送模型请求
@@ -155,10 +155,10 @@ DPI 探针实测（桌面 Helper）：
 ```
 displays: {"hull":{"x":0,"y":0,"width":2560,"height":1392},"panels":[{"x":0,"y":0,"width":2560,"height":1440}],"primaryIndex":0}
 forcedScaleFactor=1 primaryScale=1.1799999475479126 petScale=1.1799999475479126
-dsh-pet desktop helper stable for 3m
+pet-xiaobai desktop helper stable for 3m
 ```
 
-要点　**这是 M1 主验收「不装 DSH 可启动」的既存证据**——独立模式今天就已经能跑，不需要新建内核。另外注意「数据目录」仍指向 `<USERPROFILE>\.dsh\dsh-pet`，即 v1.3 4.2 要求的 `%APPDATA%/independent-ai-pet/` 尚未落实。
+要点　**这是 M1 主验收「不装 DSH 可启动」的既存证据**——独立模式今天就已经能跑，不需要新建内核。另外注意「数据目录」仍指向 `<USERPROFILE>\.dsh\pet-xiaobai`，即 v1.3 4.2 要求的 `%APPDATA%/independent-ai-pet/` 尚未落实。
 
 ### 09 桌面模式
 
@@ -176,7 +176,7 @@ ERROR:net\disk_cache\cache_util_win.cc:25 Unable to move the cache: 拒绝访问
 ERROR:gpu\ipc\host\gpu_disk_cache.cc:737 Gpu Cache Creation failed: -2
 ```
 
-原因：桌面 Helper 的 `--user-data-dir` 固定为 `<USERPROFILE>\%APPDATA%\pet-xiaobai-electron-helper`，而本机**已有**一套安装版 dsh-pet 在该目录运行（见下），两个实例争同一个 profile。**不影响启动与渲染，但属多实例隔离缺陷**，已登记为 RISK-REGISTER R-05。
+原因：桌面 Helper 的 `--user-data-dir` 固定为 `<USERPROFILE>\%APPDATA%\pet-xiaobai-electron-helper`，而本机**已有**一套安装版 pet-xiaobai 在该目录运行（见下），两个实例争同一个 profile。**不影响启动与渲染，但属多实例隔离缺陷**，已登记为 RISK-REGISTER R-05。
 
 ### 10 打包
 
@@ -185,8 +185,8 @@ ERROR:gpu\ipc\host\gpu_disk_cache.cc:737 Gpu Cache Creation failed: -2
 • detected workspace root for project using lock file  pm=pnpm
 • packaging  platform=win32 arch=x64 electron=45.5.0 appOutDir=dist-app\win-unpacked
 • using custom unpacked Electron distribution  electronDist=<USERPROFILE>\.dsh\electron
-• updating asar integrity executable resource  executablePath=dist-app\win-unpacked\dsh-pet.exe
-• signing with signtool.exe  path=dist-app\win-unpacked\dsh-pet.exe
+• updating asar integrity executable resource  executablePath=dist-app\win-unpacked\pet-xiaobai.exe
+• signing with signtool.exe  path=dist-app\win-unpacked\pet-xiaobai.exe
 ```
 
 产物：`dist-app/win-unpacked` 428 MB，其中 `resources/app.asar` 73.9 MB（含 webm 55.8 MB）。
@@ -249,7 +249,7 @@ OpenAPI 文档校验全部通过。
 ## 六、复现方式
 
 ```bash
-# 目录：<REPO_ROOT>\dsh-pet
+# 目录：<REPO_ROOT>\pet-xiaobai
 pnpm install --frozen-lockfile
 pnpm run typecheck && pnpm test && pnpm run lint && pnpm run bundle && pnpm run test:scripts
 pnpm run ensure:electron && pnpm run start:desktop

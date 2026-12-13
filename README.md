@@ -4,7 +4,7 @@
 
 Windows 10/11 优先，Linux / macOS 可构建（尚未进验收门禁）。
 
-> 本仓库是 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet) 的独立化分支，基线为上游 `0.4.13`（提交 `7446334`）。
+> 本仓库是 [PC2005-cloud/pet-xiaobai](https://github.com/PC2005-cloud/pet-xiaobai) 的独立化分支，基线为上游 `0.4.13`（提交 `7446334`）。
 
 ## 它是什么
 
@@ -21,7 +21,7 @@ Windows 10/11 优先，Linux / macOS 可构建（尚未进验收门禁）。
 
 ```bash
 git clone https://github.com/yangxiaobai118/pet-xiaobai.git
-cd pet-xiaobai/dsh-pet
+cd pet-xiaobai/pet-xiaobai
 pnpm install --frozen-lockfile      # 仓库只带 pnpm-lock.yaml，不要用 npm ci
 pnpm run bundle                     # tsdown 5 个入口 → lib/
 pnpm run ensure:electron            # 下载 Electron 45.5.0 到 $DSH_HOME/electron
@@ -114,7 +114,7 @@ bash docs/audit/gate.sh quick      # 跳过单测，只跑静态检查与构建
 
 ## 用户数据
 
-独立模式的数据根在 `%APPDATA%\independent-ai-pet`（macOS `~/Library/Application Support/`，Linux `$XDG_DATA_HOME`）。首次启动会从旧位置 `<DSH 主目录>/dsh-pet` 复制一次，**源目录保留不删**。便携模式（程序根下 `data/` + `.enabled` 标记）仍然有效。
+独立模式的数据根在 `%APPDATA%\independent-ai-pet`（macOS `~/Library/Application Support/`，Linux `$XDG_DATA_HOME`）。首次启动会从旧位置 `<DSH 主目录>/pet-xiaobai` 复制一次，**源目录保留不删**。便携模式（程序根下 `data/` + `.enabled` 标记）仍然有效。
 
 ## 许可
 
@@ -122,4 +122,4 @@ bash docs/audit/gate.sh quick      # 跳过单测，只跑静态检查与构建
 
 ## 致谢
 
-上游 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet) 提供了完整的桌宠实现与素材链；本分支在其基础上做独立化、可验证性与许可合规改造。
+上游 [PC2005-cloud/pet-xiaobai](https://github.com/PC2005-cloud/pet-xiaobai) 提供了完整的桌宠实现与素材链；本分支在其基础上做独立化、可验证性与许可合规改造。

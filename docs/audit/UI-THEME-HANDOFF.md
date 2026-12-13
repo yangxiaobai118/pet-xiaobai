@@ -103,7 +103,7 @@ bash docs/audit/gate.sh          # 11 项：secret-scan / typecheck / lint / for
 check:i18n / unit-tests（4061 条）/ script-tests（76 条）/ bundle。
 
 ```bash
-cd D:/deepseek/pet-xiaobai/dsh-pet
+cd D:/deepseek/pet-xiaobai/pet-xiaobai
 # 设置页截图（离屏 Electron + 临时数据根，不用起真应用）
 node scripts/dev/settings-shot.mjs --tab settings --appearance ios --out shots/m2-settings-ios.png
 # --tab 可用：dash / chat / assistant / model / mcp / plugins / pets / memory / settings
@@ -113,7 +113,7 @@ node scripts/dev/settings-shot.mjs --tab settings --appearance ios --out shots/m
 打包并覆盖 `E:\verify`：
 
 ```bash
-cd D:/deepseek/pet-xiaobai/dsh-pet
+cd D:/deepseek/pet-xiaobai/pet-xiaobai
 pnpm run bundle && node scripts/build-desktop-core.mjs && pnpm run dist
 # dist 只是 electron-builder 的薄封装，不会替你重建 lib/ 与 shared-core.js
 

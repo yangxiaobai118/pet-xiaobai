@@ -8,7 +8,7 @@
 #   3. asar 打开：素材（webm 51 MB）留在包内由主进程 fs 读取；没有原生模块需要 unpack。
 appId: com.pc2005.pet-xiaobai
 productName: pet-xiaobai
-copyright: dsh-pet contributors
+copyright: pet-xiaobai contributors
 
 directories:
   output: dist-app
@@ -52,7 +52,7 @@ win:
     - dir
 
 # Linux 与 Windows 同构：只出解包目录（绿色包），分发时整个压成 tar.gz。
-# 必须用 tar 而不是 zip：zip 不保留 Unix 权限位，解压后 `dsh-pet` 没有 +x，用户只会看到「双击没反应」。
+# 必须用 tar 而不是 zip：zip 不保留 Unix 权限位，解压后 `pet-xiaobai` 没有 +x，用户只会看到「双击没反应」。
 linux:
   icon: assets/logo.png
   category: Utility
@@ -69,7 +69,7 @@ linux:
     - from: scripts/packaging/pet-xiaobai.desktop
       to: pet-xiaobai.desktop
 
-# macOS 与另外两端一样只出目录形态：dist-app/mac-arm64/dsh-pet.app（Intel 为 mac/）。
+# macOS 与另外两端一样只出目录形态：dist-app/mac-arm64/pet-xiaobai.app（Intel 为 mac/）。
 # identity "-" 是临时签名，没有开发者证书也能在本机打开；未公证，不能当官方 Release 分发。
 # 图标由 scripts/dist.mjs 放大成 icns 后经 --config.mac.icon 传入（源图只有 256）。
 mac:

@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 审计对象 | `yangxiaobai118/pet-xiaobai`（`PC2005-cloud/dsh-pet` 的 clone），commit `7446334cdb0293a8c3889bde5f57e6da02169c69`（2026-12-10） |
+| 审计对象 | `yangxiaobai118/pet-xiaobai`（`PC2005-cloud/pet-xiaobai` 的 clone），commit `7446334cdb0293a8c3889bde5f57e6da02169c69`（2026-12-10） |
 | 包根 | `app/`（package.json 在子目录，不在仓库根） |
 | 审计日期 | 2026-12-11 |
 | 审计方法 | 只读源码 + 引用关系检索；不含修改、不含构建 |
@@ -76,7 +76,7 @@ v1.3 用「16 个文件 / 19 处 import」描述耦合面。实测该口径**低
 | `app/package.json` `dsh.client.inject` | `["@deepseek-ai/dsh-client-connection"]` | 仅浏览器插件形态需要；独立应用不走此字段 |
 | `app/package.json` `dsh.compatibility.dshReleases` | 3 个版本声明 | 跟随上游更新，不构成耦合 |
 | `app/package.json` `peerDependencies` | 9 个 `@deepseek-ai/*` + react/react-dom | 按 v1.3 3.4 全部降为可选；缺失时走内置实现 |
-| `app/cordis.patch.yml` | 25 行，1 条 `insert`（id/name 均为 `dsh-pet`） | M5 移入 `src/adapters/dsh/` |
+| `app/cordis.patch.yml` | 25 行，1 条 `insert`（id/name 均为 `pet-xiaobai`） | M5 移入 `src/adapters/dsh/` |
 | `app/tsdown.config.mjs:42,58,76,106` | `/^@deepseek-ai\//` 外部化；3 个 shim 的 `alias` 与 `noExternal` | M1 反转默认：内核实现内部化，DSH 适配层才外部化 |
 
 ## 五、已有解耦成果（M1 的起点，不要重写）

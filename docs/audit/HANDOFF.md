@@ -6,8 +6,8 @@
 | --- | --- |
 | 仓库 | `yangxiaobai118/pet-xiaobai`（Private），本地 `<WORKSPACE>\pet-xiaobai` |
 | 工作分支 | `independent-main`（上游 `main` 保存在 remote `upstream`） |
-| 上游基线 | `PC2005-cloud/dsh-pet` @ `7446334`，tag `baseline-v0.4.13` |
-| 包目录 | `app/`（**目录名仍是 dsh-pet，是有意保留**，见「不要做的事」） |
+| 上游基线 | `PC2005-cloud/pet-xiaobai` @ `7446334`，tag `baseline-v0.4.13` |
+| 包目录 | `app/`（**目录名仍是 pet-xiaobai，是有意保留**，见「不要做的事」） |
 | 当前进度 | M3 已开工（**先读 `docs/audit/M3-SCOPE.md`**：契约层已落地，run/tool/approval 按该文件分阶段做）。M1 收口完成；M2 的六项已全部落地：T1 / T2 / T3（Azure 设置页、路由前缀迁移）/ R-21 / 密钥加密（safeStorage）/ 8 语言字典门禁 / 模型失败错误码 / **流式首字埋点**。M2 只剩「用真实服务商量一次首字数」这一动作（埋点已就绪） |
 
 ## 一、这个仓库现在是什么
@@ -409,7 +409,7 @@
 ## 四、不要做的事
 
 - **不要改 `app/` 目录名**：所有脚本、CI、文档、`files` 白名单都按它写死，收益仅为观感。
-- **不要改 `docs/audit/*` 里的 `dsh-pet` 路径**：那是审计当时的真实事实（包目录至今仍叫 dsh-pet），改了等于伪造证据。
+- **不要改 `docs/audit/*` 里的 `pet-xiaobai` 路径**：那是审计当时的真实事实（包目录至今仍叫 pet-xiaobai），改了等于伪造证据。
 - **不要用 `pnpm run build` 代替 `bundle`**：前者会改写 `package.json` 的 `files` 字段。
 - **不要让 `tsdown` 带着旧 `lib/` 构建**：配置是 `clean: false`，移除依赖后旧 chunk 会残留（R-18 就是这样发现的）。改依赖后先 `rm -rf lib dist-app`。
 
@@ -534,7 +534,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 **独立模式读图（照 DSH `dsh-llm/lib/types/content.js` 的降级口径）**
 | 提交 | 内容 |
 | --- | --- |
-| `003d9e4` | 能读到附件字节 → `{type:'image_url', url:'data:…'}`；读不到 → DSH 那句占位文本 `[image omitted because this model accepts text only; attachment sha256:xxxxxxxx]`，**对话不中断**；Anthropic 分支折成占位；`AiRuntime.readImage` 由 `create.ts` 注入，直接读 `<DSH_PET_DATA_DIR 或 home/dsh-pet>/attachments/<sha256>` |
+| `003d9e4` | 能读到附件字节 → `{type:'image_url', url:'data:…'}`；读不到 → DSH 那句占位文本 `[image omitted because this model accepts text only; attachment sha256:xxxxxxxx]`，**对话不中断**；Anthropic 分支折成占位；`AiRuntime.readImage` 由 `create.ts` 注入，直接读 `<DSH_PET_DATA_DIR 或 home/pet-xiaobai>/attachments/<sha256>` |
 | （`7638074`）| 早期版本遇图即抛错，已被 `003d9e4` 取代——**别再走"抛错"这条** |
 
 **原生 `tool_calls`（完成）**

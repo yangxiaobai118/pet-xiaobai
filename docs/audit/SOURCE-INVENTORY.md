@@ -1,6 +1,6 @@
-# dsh-pet 源码清单（SOURCE-INVENTORY）
+# pet-xiaobai 源码清单（SOURCE-INVENTORY）
 
-审计对象：本机克隆 `<REPO_ROOT>`（上游 `PC2005-cloud/dsh-pet`），HEAD = `7446334cdb0293a8c3889bde5f57e6da02169c69`，提交日期 2026-12-10；包根目录为 `app/`（`package.json` 位于 `app/package.json`，不在仓库根）。
+审计对象：本机克隆 `<REPO_ROOT>`（上游 `PC2005-cloud/pet-xiaobai`），HEAD = `7446334cdb0293a8c3889bde5f57e6da02169c69`，提交日期 2026-12-10；包根目录为 `app/`（`package.json` 位于 `app/package.json`，不在仓库根）。
 审计日期：2026-12-11。
 审计方法：只读源码 + 引用关系核对（`read` / `glob` / `grep`），未执行任何构建、测试或 git 操作；仓库内文件计数以 glob 实际结果为据，交接给定值另行标注。
 
@@ -116,7 +116,7 @@ tsdown 5 个入口（`tsdown.config.mjs:36-127`）与产物：
 | `dev/mock-server.mjs` | 桌面 Helper 自测的 mock 宿主：只实现 `/dsh-pet-7340` 下 4 条只读端点，素材从包内 `assets/webm` 读，thumb 路径越界即 400（`scripts/dev/mock-server.mjs:1-19`） | `dev:mock` |
 | `dev/subpath-proxy.mjs` | 子路径部署复现工具：剥掉 `/app/DeepSeek-Harness/fngateway` 前缀转发给本机 DSH，Cookie 与请求头原样透传（复现 issue #242）（`scripts/dev/subpath-proxy.mjs:1-18`） | `dev:subpath` |
 | `packaging/linux-launcher.sh` | Linux 绿色包启动入口：正常启动，失败时用 `--no-sandbox` 重试一次（与宿主 `child.ts` 的回退语义一致）（`scripts/packaging/linux-launcher.sh:1-18`） | 由 `electron-builder.yml:66-68` 作为 extraFiles 带入 |
-| `packaging/dsh-pet.desktop` | 自定位的 .desktop 启动器（`Exec` 用 `%k` 找自身目录，不写死绝对路径、不写 Icon）（`scripts/packaging/dsh-pet.desktop:1-13`） | 同上 |
+| `packaging/pet-xiaobai.desktop` | 自定位的 .desktop 启动器（`Exec` 用 `%k` 找自身目录，不写死绝对路径、不写 Icon）（`scripts/packaging/pet-xiaobai.desktop:1-13`） | 同上 |
 
 ## 6. 配置文件清单
 
@@ -131,7 +131,7 @@ tsdown 5 个入口（`tsdown.config.mjs:36-127`）与产物：
 | `.prettierignore` | 格式化忽略清单 |
 | `tsdown.config.mjs` | 5 入口构建配置（第 3 节） |
 | `electron-builder.yml` | `asar: true`、`npmRebuild: false`、`electronVersion: 45.5.0`；`files` 白名单只带 `lib/**`、`runtime/**`、`assets/{webm,fonts,pic,memes,sound}` + `config.jsonc` + `logo.png`；`win/linux/mac` 的 `target` 均为 `dir`（`electron-builder.yml:21-81`）；`extraMetadata.main: runtime/bootstrap.mjs`（第 18-19 行） |
-| `cordis.patch.yml` | 一条 `insert`：`id: dsh-pet`、`name: dsh-pet`（`cordis.patch.yml:23-25`）；文件头写明 id 必须与包名一致、插件行不能写行尾注释（商城预检正则） |
+| `cordis.patch.yml` | 一条 `insert`：`id: pet-xiaobai`、`name: pet-xiaobai`（`cordis.patch.yml:23-25`）；文件头写明 id 必须与包名一致、插件行不能写行尾注释（商城预检正则） |
 | `pnpm-workspace.yaml` | `packages: []`（单包工程）+ `allowBuilds`、`minimumReleaseAgeExclude`（一串 `@deepseek-ai/*` 与 `openai`）、`overrides.rolldown: 1.0.0-beta.7`（`pnpm-workspace.yaml:1-35`） |
 | `pnpm-lock.yaml` | lockfileVersion 9.0（交接实测） |
 

@@ -102,7 +102,7 @@ node app/scripts/publish.mjs
 ```bash
 git rev-parse HEAD
 gh release create v{版本} \
-  --repo PC2005-cloud/dsh-pet \
+  --repo PC2005-cloud/pet-xiaobai \
   --title 'pet-xiaobai v{版本}' \
   --notes-file RELEASE-v{版本}.md \
   --target {完整 SHA}

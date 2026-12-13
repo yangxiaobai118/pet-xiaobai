@@ -2,9 +2,9 @@
 
 | 项 | 值 |
 | --- | --- |
-| 审计对象 | `yangxiaobai118/pet-xiaobai`（clone 自 `PC2005-cloud/dsh-pet`），commit `7446334cdb0293a8c3889bde5f57e6da02169c69`（2026-12-10） |
+| 审计对象 | `yangxiaobai118/pet-xiaobai`（clone 自 `PC2005-cloud/pet-xiaobai`），commit `7446334cdb0293a8c3889bde5f57e6da02169c69`（2026-12-10） |
 | 基线标签 | `baseline-v0.4.13` |
-| 包根 | `<REPO_ROOT>\dsh-pet` |
+| 包根 | `<REPO_ROOT>\pet-xiaobai` |
 | 审计日期 | 2026-12-11 |
 | 依据文档 | `<WORKSPACE>\pet-agent-plan\独立AI桌面宠物Agent平台_实施方案_v1.3.docx`（全文见同名 `_全文.txt`，1273 行） |
 | 结论 | **M0 通过。** 原项目可运行、耦合面已量化、能力清单已对账、迁移路径已给出可执行落位规则 |
@@ -107,7 +107,7 @@ standalone  → 伪 ctx 与模型门面提升进 core
 | 1 | `app/src/standalone/context.ts` → `src/core/host-api/context.ts` | `git mv` 搬迁（连同唯一引用它的 `llm-facade.ts`），24 处 import 路径改写 | `tsc --noEmit` 通过 | **已完成** `e11f90d` |
 | 2 | `app/src/host/index.ts` | `apply(ctx: any)` → 收宽入参 + 内部收窄为 `HostContext`，删掉 `eslint-disable`；新增 `core/host-api/types.ts` 定义 13 项服务契约 | 类型检查通过 | **已完成** `eae387d` |
 | 3 | `app/src/standalone/shims/*.ts`（3 个） | `git mv` 到 `src/adapters/dsh/shims/`，tsdown alias 与源码守卫路径同步 | 适配层目录就位 | **已完成** `e11f90d`（搬迁）+ `091d3e8`（端口化）：`adapters/dsh` 之外 0 处值导入、0 处类型导入——`grep -rn "from '@deepseek-ai" app/src --include=*.ts \| grep -v adapters/dsh` 为空；三件事收进 `core/host-api` 契约，真实现由 `adapters/dsh/ports.ts` 注入 |
-| 4 | 用户数据根 | 新增 `appDataDir()` 与 `migrateLegacyDataDir()`；`resolveStartupDataDir` 默认分支改为产品数据目录（`%APPDATA%/independent-ai-pet`），首次启动从 `<DSH 主目录>/dsh-pet` 复制一次 | 独立模式横幅显示「产品数据目录」且数据可用 | **已完成**（R-03 闭环，见 RISK-REGISTER 第四节） |
+| 4 | 用户数据根 | 新增 `appDataDir()` 与 `migrateLegacyDataDir()`；`resolveStartupDataDir` 默认分支改为产品数据目录（`%APPDATA%/independent-ai-pet`），首次启动从 `<DSH 主目录>/pet-xiaobai` 复制一次 | 独立模式横幅显示「产品数据目录」且数据可用 | **已完成**（R-03 闭环，见 RISK-REGISTER 第四节） |
 | 5 | `app/electron-builder.yml:78` | `identity: "-"` → `identity: '-'` | `pnpm run format:check` 转绿（R-15） | **已完成** `019ad17` |
 
 每一步的完成判据都是「8 项门禁全绿 + 3246 条单测 0 失败」，三次提交的实测结果均为 3245 pass / 0 fail / 1 skip。
@@ -159,7 +159,7 @@ standalone  → 伪 ctx 与模型门面提升进 core
 | 1 | **GPL-3.0 依赖怎么处置** | `@andresaya/edge-tts` 是运行依赖且打进 `app.asar` | 换成 MIT/Apache 实现，或改为运行期可选依赖（不进产物）；M2 语音产品化前必须定 |
 | 2 | 仓库名与目录名 | origin 实际是 `yangxiaobai118/pet-xiaobai`（空仓库），本地 `<REPO_ROOT>`；v1.3 写 `independent-ai-pet` | 沿用现名，不做重命名（重命名要改 remote 与全部文档） |
 | 3 | 分支名 | 已在 `independent-main` 上打 `baseline-v0.4.13` | 沿用 `independent-main`，与上游 `main` 区分 |
-| 4 | 用户数据目录 | 仍写 `%USERPROFILE%\.dsh\dsh-pet`，与已安装版 dsh-pet 共用 | M1 切到 `%APPDATA%/independent-ai-pet`，并做一次性迁移 |
+| 4 | 用户数据目录 | 仍写 `%USERPROFILE%\.dsh\pet-xiaobai`，与已安装版 pet-xiaobai 共用 | M1 切到 `%APPDATA%/independent-ai-pet`，并做一次性迁移 |
 | 5 | 是否启用 CI | 草案已就绪但未启用 | 等第 1 项定案后启用（避免 GPL 扫描误报把 CI 长期染红） |
 | 6 | Node 版本口径 | 本机 26.15.0，`engines` 要求 >=22.12.0，CI 草案钉 22.12.0 | 本地也建议用 22.12 复测一次（R-08） |
 

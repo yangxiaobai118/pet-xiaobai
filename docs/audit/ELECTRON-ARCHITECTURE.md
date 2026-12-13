@@ -1,6 +1,6 @@
-# dsh-pet Electron 架构审计（ELECTRON-ARCHITECTURE）
+# pet-xiaobai Electron 架构审计（ELECTRON-ARCHITECTURE）
 
-审计对象：本机克隆 `<REPO_ROOT>`（上游 `PC2005-cloud/dsh-pet`），HEAD = `7446334cdb0293a8c3889bde5f57e6da02169c69`，提交日期 2026-12-10；包根 `app/`。Electron 版本固定 `45.5.0`（`app/electron-builder.yml:42`、`app/scripts/ensure-electron.mjs:19`）。
+审计对象：本机克隆 `<REPO_ROOT>`（上游 `PC2005-cloud/pet-xiaobai`），HEAD = `7446334cdb0293a8c3889bde5f57e6da02169c69`，提交日期 2026-12-10；包根 `app/`。Electron 版本固定 `45.5.0`（`app/electron-builder.yml:42`、`app/scripts/ensure-electron.mjs:19`）。
 审计日期：2026-12-11。
 审计方法：只读源码 + 引用关系核对（`read` / `glob` / `grep`），未启动应用、未运行测试；所有结论标注仓库相对路径与行号，无法从源码判定的一律写「待人工确认」。
 

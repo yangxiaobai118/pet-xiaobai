@@ -1,7 +1,7 @@
 # ============================================================================
 # HEVC-with-Alpha 素材流水线（与素材同仓，外层主仓库专用）
 #
-# 作用：把本仓库 dsh-pet 的透明 VP9 WebM（app/assets/webm/*.webm）批量转成
+# 作用：把本仓库 pet-xiaobai 的透明 VP9 WebM（app/assets/webm/*.webm）批量转成
 #       Safari 原生支持的 HEVC-with-Alpha .mov，供插件在 Safari 上透明播放。
 #
 # 设计：流水线与素材同仓——workflow 用 actions/checkout 拿到本仓库，直接对
@@ -123,7 +123,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release.outputs.tag }}
-          name: dsh-pet macOS 素材（HEVC-alpha .mov）${{ steps.release.outputs.tag }}
+          name: pet-xiaobai macOS 素材（HEVC-alpha .mov）${{ steps.release.outputs.tag }}
           body: |
             macOS 桌宠透明播放素材（HEVC-with-Alpha .mov，hvc1 tag）。
 
