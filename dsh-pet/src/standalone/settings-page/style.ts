@@ -119,6 +119,8 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 .pathValue{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,"SF Mono",Consolas,monospace;font-size:11.5px}
 .hintInline{font-weight:400;font-size:12px;color:var(--dsw-alias-label-tertiary)}
 .testRow{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+/* 「新增通道」那一排：下拉按内容宽，别把整行占满、把按钮挤到下一行。 */
+.testRow select{flex:none;width:auto;min-width:200px;max-width:260px}
 .combo{position:relative;display:flex;align-items:center}
 .combo input{padding-right:40px}
 .comboToggle{position:absolute;right:4px;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:var(--dsw-radius-xs);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer}
@@ -201,6 +203,8 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 .rowMain{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .rowTitle{font-size:13px;font-weight:500;color:var(--dsw-alias-label-primary)}
 .rowDesc{font-size:12px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 「缺什么配置」这类说明必须整段看得完：单行省略号会把关键的变量名吃掉（用户反馈看不全）。 */
+.rowItem.wrapRow .rowDesc{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5}
 .chatTabs{display:flex;gap:8px;padding:10px 30px 0;max-width:var(--dsh-content-width);width:100%;margin:0 auto}
 .chip{height:28px;padding:0 12px;border:1px solid var(--dsw-alias-border-l4);border-radius:999px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer}
 .chip[aria-pressed=true]{background:var(--dsw-static-neutral-bluish-1000);border-color:transparent;color:#fff}

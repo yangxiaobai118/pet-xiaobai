@@ -28,9 +28,9 @@ function badge(kind, text) {
   return make('span', { class: 'badge ' + kind }, [make('span', { class: 'badgeDot' }), make('span', { text: text })]);
 }
 
-/** 一行「图标 + 标题/说明 + 右侧状态」。 */
-function rowItem(icon, title, desc, state) {
-  return make('div', { class: 'rowItem' }, [
+/** 一行「图标 + 标题/说明 + 右侧状态」；extraClass 用来放开长说明（wrapRow 不省略号）。 */
+function rowItem(icon, title, desc, state, extraClass) {
+  return make('div', { class: 'rowItem' + (extraClass ? ' ' + extraClass : '') }, [
     make('span', { class: 'rowIcon', text: icon }),
     make('div', { class: 'rowMain' }, [
       make('span', { class: 'rowTitle', text: title }),

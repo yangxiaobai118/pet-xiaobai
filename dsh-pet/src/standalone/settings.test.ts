@@ -232,21 +232,23 @@ async function setupPage(options: PageOptions = {}): Promise<Page> {
         };
       }
       if (url.endsWith('/assistant/channels')) {
-        // 通道卡片要能画到三种类型：飞书（已配）、Telegram（已配）、webhook（还没加）。
+        // 通道卡片要能画到三种类型：飞书（已配）、Telegram（已存但缺白名单 → pending）、
+        // webhook 还没加。PUT 回来同一份，顺带验「保存后表单收起 + 回执说明谁没生效」。
+        const channels = [
+          { id: 'feishu', type: 'feishu', enabled: true, hasVerificationToken: true, hasBotWebhook: true },
+          { id: 'telegram', type: 'telegram', enabled: true, hasBotToken: true },
+        ];
+        const reason =
+          'Telegram 通道已拿到 bot token，但没有白名单：在「通道配置 → 允许的发送者」里填你的数字 user id' +
+          '（或设 DSH_PET_TELEGRAM_ALLOWED_SENDERS=<数字 user id,...>；要谁都能指挥就 DSH_PET_TELEGRAM_ALLOW_ALL=1）后才会对外服务';
         return {
           ok: true,
           status: 200,
           json: async () => ({
             ok: true,
             channels: [{ id: 'loopback', label: '回环通道（本机自测）', approvals: true }],
-            pending: [],
-            config: {
-              channels: [
-                { id: 'feishu', type: 'feishu', enabled: true, hasVerificationToken: true, hasBotWebhook: true },
-                { id: 'telegram', type: 'telegram', enabled: true, hasBotToken: true },
-              ],
-              overridden: {},
-            },
+            pending: [{ id: 'telegram', label: 'Telegram', reason }],
+            config: { channels, overridden: {} },
           }),
         };
       }
@@ -414,6 +416,9 @@ test('settings shell is accessible, self contained, and never saves browser secr
   assert.doesNotMatch(settingsScript, /localStorage|sessionStorage|document\.cookie|innerHTML/);
   assert.doesNotMatch(settingsPage, /https?:\/\/(?!example)/);
   assert.match(settingsStyle, /focus-visible/);
+  // 「缺什么配置」这类长说明不能被单行省略号截断（用户反馈只看到「缺 DSH_PET_TE…」）。
+  assert.match(settingsStyle, /\.rowItem\.wrapRow \.rowDesc\{white-space:normal/);
+  assert.match(settingsScript, /badge\('warn', '缺配置'\),\s*'wrapRow'/, '未启用那几行用 wrapRow 放开长度');
 });
 
 test('同一页两套保存：按钮与回执都说清「保存什么」，不让人点错', () => {
@@ -626,9 +631,9 @@ test('助理通道支持 Telegram：填 bot token 即可（原生长轮询，不
   assert.match(settingsScript, /DSH_PET_TELEGRAM_BOT_TOKEN/, '环境变量覆盖提示里带 token 变量');
 });
 
-test('助理通道卡：Telegram 行按类型画出来，「添加通道」点一下真的多一行（渲染跑一遍）', async () => {
-  // 回归：上一版把「提交体」那段代码误拼进了卡片渲染里，渲染 telegram 行时抛 ReferenceError，
-  // 表现就是「点添加通道没反应」。这条用例把卡片真的画一遍、真点一下，专抓这一类「拼串拼错」。
+test('助理通道卡：折叠摘要 + 编辑/测试连接/删除 + 添加通道（渲染跑一遍）', async () => {
+  // 回归 + 交互契约：上一版把「提交体」那段误拼进渲染，画 telegram 行就 ReferenceError，
+  // 表现是「点添加通道没反应」。这条用例把卡片真的画一遍、真点几下，专抓「拼串拼错」。
   const page = await setupPage({ assistantPanel: true });
   const cell = page.navCells[0];
   assert.ok(cell && cell.listeners.click, '助理导航格要接到点击上');
@@ -636,38 +641,100 @@ test('助理通道卡：Telegram 行按类型画出来，「添加通道」点�
   await settle();
   await settle();
 
-  const texts = (): string[] => page.nodesOf('assistant-cards').map((node) => String(node.textContent || ''));
+  // 假 DOM 不像真 DOM 那样在 textContent='' 时清掉旧孩子：这里只认「上一次快照之后新画的」。
+  const marks = new Map<string, number>();
+  const snap = (id: string): void => {
+    marks.set(id, page.element(id).children.length);
+  };
+  const freshOf = (id: string): FakeDOMNode[] =>
+    page
+      .element(id)
+      .children.slice(marks.get(id) ?? 0)
+      .flatMap((kid) => walkAll(kid));
+  const textsOf = (id: string): string[] => freshOf(id).map((node) => String(node.textContent || ''));
+  /** 树里文字正好是 label 的那个节点（按钮 / 摘要行）。 */
+  const nodeText = (list: FakeDOMNode[], label: string): FakeDOMNode | undefined =>
+    list.find((node) => node.textContent === label);
+  /** 某条通道那一行（行的第二个孩子是 rowMain，其第一句就是标题）。 */
+  const rowOf = (list: FakeDOMNode[], title: string): FakeDOMNode | undefined =>
+    list.find((node) => {
+      const main = Array.isArray(node.children) ? (node.children[1] as FakeDOMNode | undefined) : undefined;
+      const first = main && Array.isArray(main.children) ? (main.children[0] as FakeDOMNode | undefined) : undefined;
+      return first !== undefined && first.textContent === title;
+    });
+  const buttonIn = (row: FakeDOMNode | undefined, label: string): FakeDOMNode | undefined =>
+    row ? walkAll(row).find((node) => node.textContent === label) : undefined;
+  const click = async (node: FakeDOMNode | undefined, label: string): Promise<void> => {
+    assert.ok(node && node.listeners && node.listeners.click, '「' + label + '」要能点');
+    await node.listeners.click();
+    await settle();
+  };
+
+  const first = page.nodesOf('assistant-cards');
+  const firstTexts = first.map((node) => String(node.textContent || ''));
   assert.ok(page.element('assistant-cards').children.length > 0, '通道卡片要画出来（渲染不能抛异常）');
-  assert.ok(texts().includes('Telegram 机器人（telegram）'), '文件里那条 telegram 要按 Telegram 画，不能错画成飞书');
-  assert.ok(texts().includes('飞书（feishu）'), '飞书行照常画');
-
-  const add = page.nodesOf('assistant-cards').find((node) => node.textContent === '添加通道');
-  assert.ok(add && add.listeners && add.listeners.click, '「添加通道」按钮要画出来、要能点');
-  // 真浏览器里 <select> 的默认值就是第一项；测试替身不会自动选，这里手动给上。
-  const select = page
-    .nodesOf('assistant-cards')
-    .find((node) => node.attrs && node.attrs.id === 'assistant-channel-new');
-  assert.ok(select, '「新增通道」下拉要画出来');
-  (select as unknown as { value: string }).value = 'webhook';
-  await add.listeners.click();
-  await settle();
-
-  const after = texts();
-  assert.ok(after.includes('通用 webhook（webhook）'), '点一下要真的多出一条（webhook 是唯一还没加的类型）');
+  assert.ok(firstTexts.includes('飞书（feishu）'), '飞书行照常画');
+  assert.ok(firstTexts.includes('Telegram 机器人（telegram）'), '文件里那条 telegram 要按 Telegram 画，不能错画成飞书');
+  assert.ok(firstTexts.includes('已保存 · 启用中'), '摘要行要说清这条通道存没存过');
+  // 每条通道三个按钮：编辑 / 测试连接 / 删除（用户要求）。
+  const telegramRow = rowOf(first, 'Telegram 机器人（telegram）');
+  for (const label of ['编辑', '测试连接', '删除']) {
+    assert.ok(buttonIn(telegramRow, label), '通道行要有「' + label + '」按钮');
+  }
+  assert.ok(!firstTexts.includes('Bot Token（@BotFather 给的那串）'), '没点「编辑」前不该把表单铺开');
+  // 没生效的原因折叠着也要看得见（用户反馈：存了却没生效，不知道缺什么）。
   assert.ok(
-    after.some((text) => text.indexOf('已加一条「通用 webhook」') >= 0),
+    firstTexts.some((text) => text.indexOf('没生效：') === 0 && text.includes('允许的发送者')),
+    '折叠行里要写出为什么没生效，而且整句都要在',
+  );
+
+  // 点「编辑」→ 表单展开；再点「收起」→ 收回一行。
+  snap('assistant-cards');
+  await click(buttonIn(telegramRow, '编辑'), '编辑');
+  const opened = freshOf('assistant-cards');
+  const openedTexts = opened.map((node) => String(node.textContent || ''));
+  assert.ok(openedTexts.includes('Bot Token（@BotFather 给的那串）'), '点「编辑」后表单要铺开');
+
+  snap('assistant-cards');
+  await click(buttonIn(rowOf(opened, 'Telegram 机器人（telegram）'), '收起'), '收起');
+  const closed = freshOf('assistant-cards');
+  const closedTexts = closed.map((node) => String(node.textContent || ''));
+  assert.ok(!closedTexts.includes('Bot Token（@BotFather 给的那串）'), '「收起」后表单不再占地方');
+  assert.ok(closedTexts.includes('已保存 · 启用中'), '收起后还是那一行摘要');
+
+  // 保存：回执要如实说「谁还没生效」，保存完表单全部收起。
+  snap('assistant-cards');
+  await click(nodeText(closed, '保存并生效'), '保存并生效');
+  await settle();
+  const saved = freshOf('assistant-cards');
+  const savedTexts = saved.map((node) => String(node.textContent || ''));
+  assert.ok(
+    savedTexts.some((text) => text.indexOf('已保存（') === 0 && text.includes('还没生效')),
+    '有通道没配齐时，回执不能只说「已保存并生效」',
+  );
+  assert.ok(!savedTexts.includes('Bot Token（@BotFather 给的那串）'), '保存后表单要收起');
+
+  // 添加通道：按钮能点、点完立刻多一条（并且是展开的，好让人直接填）。
+  snap('assistant-cards');
+  const select = saved.find((node) => node.attrs && node.attrs.id === 'assistant-channel-new');
+  assert.ok(select, '「新增通道」下拉要画出来');
+  // 真浏览器里 <select> 的默认值就是第一项；测试替身不会自动选，这里手动给上。
+  (select as unknown as { value: string }).value = 'webhook';
+  await click(nodeText(saved, '添加通道'), '添加通道');
+  const afterTexts = textsOf('assistant-cards');
+  assert.ok(afterTexts.includes('通用 webhook（webhook）'), '点一下要真的多出一条（webhook 是唯一还没加的类型）');
+  assert.ok(afterTexts.includes('入站共享密钥（Authorization: Bearer）'), '新加的那条要展开，直接能填');
+  assert.ok(
+    afterTexts.some((text) => text.indexOf('已加一条「通用 webhook」') >= 0),
     '加完要给回执，不能点了没反应',
   );
 
   // MCP 服务清单是同一套「加一行」动作：按钮也要真的能点、点了要多一行并给回执。
-  const addServer = page.nodesOf('mcp-cards').find((node) => node.textContent === '增加一台服务');
-  assert.ok(addServer && addServer.listeners && addServer.listeners.click, '「增加一台服务」按钮要画出来、要能点');
-  await addServer.listeners.click();
-  await settle();
+  const mcpNodes = page.nodesOf('mcp-cards');
+  snap('mcp-cards');
+  await click(nodeText(mcpNodes, '增加一台服务'), '增加一台服务');
   assert.ok(
-    page
-      .nodesOf('mcp-cards')
-      .some((node) => node.textContent === '已加一台服务：填完名字与命令后点「保存并重连」才会真的连。'),
+    textsOf('mcp-cards').some((text) => text === '已加一台服务：填完名字与命令后点「保存并重连」才会真的连。'),
     'MCP 加一台也要给回执（不能点了没反应）',
   );
 });

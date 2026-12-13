@@ -153,8 +153,8 @@ export function feishuConfigFrom(env: NodeJS.ProcessEnv, file?: FeishuFileConfig
     return {
       ok: false,
       reason:
-        '飞书通道已拿到凭证，但没有白名单：设置 DSH_PET_FEISHU_ALLOWED_SENDERS=' +
-        '<open_id,...>（或 DSH_PET_FEISHU_ALLOW_ALL=1 显式放开，或在面板里填）后才对外服务',
+        '飞书通道已拿到凭证，但没有白名单：在「通道配置 → 允许的发送者」里填 <open_id,...>' +
+        '（或设 DSH_PET_FEISHU_ALLOWED_SENDERS=<open_id,...>；要谁都能指挥就 DSH_PET_FEISHU_ALLOW_ALL=1）后才会对外服务',
     };
   }
   return {
@@ -196,8 +196,8 @@ export function webhookConfigFrom(env: NodeJS.ProcessEnv, file?: WebhookFileConf
     return {
       ok: false,
       reason:
-        'webhook 通道已拿到凭证，但没有白名单：设置 DSH_PET_WEBHOOK_ALLOWED_SENDERS=' +
-        '<id,...>（或 DSH_PET_WEBHOOK_ALLOW_ALL=1 显式放开，或在面板里填）后才对外服务',
+        'webhook 通道已拿到凭证，但没有白名单：在「通道配置 → 允许的发送者」里填 <id,...>' +
+        '（或设 DSH_PET_WEBHOOK_ALLOWED_SENDERS=<id,...>；要谁都能指挥就 DSH_PET_WEBHOOK_ALLOW_ALL=1）后才会对外服务',
     };
   }
   return { ok: true, config: { inboundSecret, outboundUrl, allowedSenders, allowAll } };
@@ -234,8 +234,8 @@ export function telegramConfigFrom(env: NodeJS.ProcessEnv, file?: TelegramFileCo
     return {
       ok: false,
       reason:
-        'Telegram 通道已拿到 bot token，但没有白名单：设置 DSH_PET_TELEGRAM_ALLOWED_SENDERS=' +
-        '<数字 user id,...>（或 DSH_PET_TELEGRAM_ALLOW_ALL=1 显式放开，或在面板里填）后才对外服务',
+        'Telegram 通道已拿到 bot token，但没有白名单：在「通道配置 → 允许的发送者」里填你的数字 user id' +
+        '（或设 DSH_PET_TELEGRAM_ALLOWED_SENDERS=<数字 user id,...>；要谁都能指挥就 DSH_PET_TELEGRAM_ALLOW_ALL=1）后才会对外服务',
     };
   }
   return { ok: true, config: { botToken, allowedSenders, allowedChats, allowAll } };

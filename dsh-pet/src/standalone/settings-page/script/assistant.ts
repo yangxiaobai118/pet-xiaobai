@@ -96,6 +96,8 @@ const assistantChannelView = {
   /** 「测试连接」的每行结果与进行态（按下标存，重画不丢）。 */
   probes: {},
   probing: {},
+  /** 展开着表单的那几条（按 id 记）：列表默认只留一行摘要，点「编辑」才铺开。 */
+  open: {},
   saving: false,
   overwrite: false,
   note: '',
@@ -217,6 +219,21 @@ function setAssistantChannelRow(index, key, value) {
   delete assistantChannelView.issues[index];
 }
 
+/** 折叠时那一行要说清的事：存没存过、启用没有、到底生效了没有。 */
+function assistantChannelState(row, saved, live, pending) {
+  if (!saved) return '未保存：填完点「保存并生效」';
+  if (row.enabled === false) return '已保存 · 已停用（不注册，也不报缺配置）';
+  if (live) return '已保存 · 已生效（正在收消息）';
+  if (pending) return '已保存 · 还没生效：缺什么见下面';
+  return '已保存 · 启用中';
+}
+
+/** 展开/收起一条通道的表单（三条全铺开太长，也找不到重点）。 */
+function toggleAssistantChannel(id) {
+  assistantChannelView.open[id] = assistantChannelView.open[id] !== true;
+  renderAssistant();
+}
+
 /** 加一条通道（每种类型只能一条，id 就用类型名）。 */
 function addAssistantChannel(type) {
   if (!Array.isArray(assistantChannelView.draft)) assistantChannelView.draft = [];
@@ -245,6 +262,7 @@ function addAssistantChannel(type) {
   assistantChannelView.probing = {};
   assistantChannelView.noteBad = false;
   assistantChannelView.note = '已加一条「' + assistantTypeLabel(type) + '」：填完点「保存并生效」才会真的注册。';
+  assistantChannelView.open[type] = true;
   renderAssistant();
   // 新行在列表末尾：把光标放到这一行第一个密钥框上，省得自己找（列表长时尤其明显）。
   const first = byId('assistant-ch-' + type + '-' + assistantFirstKeyField(type));
@@ -275,6 +293,7 @@ async function removeAssistantChannel(index) {
     if (!ok) return;
   }
   assistantChannelView.draft.splice(index, 1);
+  delete assistantChannelView.open[row.id];
   assistantChannelView.dirty = true;
   assistantChannelView.issues = {};
   assistantChannelView.probes = {};
@@ -351,16 +370,30 @@ async function saveAssistantChannels(overwrite, successNote) {
       assistantChannelView.overwrite = result.needOverwrite === true;
       assistantChannelView.note = String(result.message || '保存失败。');
       assistantChannelView.noteBad = true;
+      // 被拒的那几条展开：红字就在那一行下面，不展开等于没提示。
+      for (const key of Object.keys(issues)) {
+        const row = Array.isArray(assistantChannelView.draft) ? assistantChannelView.draft[Number(key)] : null;
+        if (row) assistantChannelView.open[row.id] = true;
+      }
       return;
     }
     if (result && Array.isArray(result.channels)) {
       overview = Object.assign({}, overview || {}, { channels: result });
       assistantChannelView.dirty = false;
       assistantChannelView.overwrite = false;
-      assistantChannelView.note = successNote || '已保存并生效（' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '）';
+      const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      // 存进去了不等于生效了：没配齐的通道会留在 pending，回执必须说出来，否则用户以为已经能用了。
+      const pendingAfter = Array.isArray(result.pending) ? result.pending : [];
+      assistantChannelView.note = successNote || (pendingAfter.length === 0
+        ? '已保存并生效（' + stamp + '）'
+        : '已保存（' + stamp + '），但 ' +
+          pendingAfter.map((one) => String(one.label || one.id)).join('、') +
+          ' 还没生效：原因见上面「未启用」卡（最常见是白名单没填）。');
       assistantChannelView.noteBad = false;
       const savedChannels = result.config && Array.isArray(result.config.channels) ? result.config.channels : [];
       assistantChannelView.savedIds = new Set(savedChannels.map((one) => String(one.id || '')));
+      // 保存完把表单收起来：列表回到一行摘要，一眼看到「现在是什么状态」。
+      assistantChannelView.open = {};
     }
   } catch (error) {
     assistantChannelView.note = error && error.message ? error.message : String(error);
@@ -424,8 +457,9 @@ function assistantChannelField(row, index, overridden, field, label, options) {
 }
 
 /** 「通道配置」卡：在面板里填凭证与白名单，保存即写受控文件并重新装配。 */
-function assistantChannelConfigCard(config, liveChannels) {
+function assistantChannelConfigCard(config, liveChannels, pendingChannels) {
   const rows = Array.isArray(assistantChannelView.draft) ? assistantChannelView.draft : [];
+  const liveIds = new Set((Array.isArray(liveChannels) ? liveChannels : []).map((one) => String(one.id || '')));
   const types = ['feishu', 'telegram', 'webhook'].filter((type) => !rows.some((row) => row.type === type));
   const overriddenOf = (type) => {
     const block = config && config.overridden ? config.overridden[type] : null;
@@ -443,81 +477,95 @@ function assistantChannelConfigCard(config, liveChannels) {
     head.push(make('p', { class: 'empty', text: '正在读通道配置…' }));
   }
 
+  const pendingNow = Array.isArray(pendingChannels) ? pendingChannels : [];
   const body = rows.length === 0
     ? [make('p', { class: 'empty', text: '还没有配置真 IM 通道。选一种类型加一条，填完保存即生效。' })]
     : rows.map((row, index) => {
         const overridden = overriddenOf(row.type);
         const issue = assistantChannelView.issues[index];
-        const fields = [];
-        const enabledId = 'assistant-ch-enabled-' + row.type;
-        const enabled = make('input', { type: 'checkbox', id: enabledId, checked: row.enabled !== false });
-        enabled.addEventListener('change', () => {
-          setAssistantChannelRow(index, 'enabled', enabled.checked);
-        });
-        fields.push(make('label', { class: 'rowCheck', for: enabledId }, [
-          enabled,
-          make('span', { class: 'rowCheckTitle', text: '启用这条通道（停用后不注册，也不报缺配置）' }),
-        ]));
-        if (row.type === 'telegram') {
-          fields.push(assistantChannelField(row, index, overridden, 'botToken', 'Bot Token（@BotFather 给的那串）', {
-            password: true,
-            saved: row.hasBotToken,
-            placeholder: row.hasBotToken ? '' : '123456789:AAE...（只填这一项就能收消息）',
-          }));
-        } else if (row.type === 'webhook') {
-          fields.push(assistantChannelField(row, index, overridden, 'inboundSecret', '入站共享密钥（Authorization: Bearer）', {
-            password: true,
-            saved: row.hasInboundSecret,
-            placeholder: row.hasInboundSecret ? '' : '填一个随机串',
-          }));
-          fields.push(assistantChannelField(row, index, overridden, 'outboundUrl', '出站地址（POST 一个 JSON）', {
-            placeholder: 'https://example.test/assistant',
-          }));
-        } else {
-          fields.push(assistantChannelField(row, index, overridden, 'verificationToken', '事件订阅 Verification Token', {
-            password: true,
-            saved: row.hasVerificationToken,
-            placeholder: row.hasVerificationToken ? '' : '飞书后台给的那串',
-          }));
-          fields.push(assistantChannelField(row, index, overridden, 'botWebhook', '自定义机器人 webhook', {
-            password: true,
-            saved: row.hasBotWebhook,
-            placeholder: row.hasBotWebhook ? '' : 'https://open.feishu.cn/open-apis/bot/v2/hook/...',
-          }));
-          fields.push(assistantChannelField(row, index, overridden, 'encryptKey', 'Encrypt Key（可选）', {
-            password: true,
-            saved: row.hasEncryptKey,
-            placeholder: '配了事件加密才填',
-          }));
-          fields.push(assistantChannelField(row, index, overridden, 'signSecret', '机器人签名密钥（可选）', {
-            password: true,
-            saved: row.hasSignSecret,
-            placeholder: '开了签名校验才填',
-          }));
-        }
-        const sendersPlaceholder = row.type === 'feishu'
-          ? 'ou_xxx, ou_yyy'
-          : row.type === 'telegram' ? '你的数字 user id，如 123456789' : 'alice, bob';
-        fields.push(assistantChannelField(row, index, overridden, 'allowedSenders', '允许的发送者（逗号分隔）', {
-          placeholder: sendersPlaceholder,
-          hint: row.type === 'telegram'
-            ? 'Telegram 的发送者 id 是一串数字（找 @userinfobot 要）。空 = 谁都不理。'
-            : '空 = 谁都不理（没配 ALLOW_ALL 时默认拒绝）。',
-        }));
-        if (row.type === 'feishu') {
-          fields.push(assistantChannelField(row, index, overridden, 'allowedChats', '允许的会话（逗号分隔，可选）', {
-            placeholder: 'oc_xxx',
-            hint: '空 = 不限制会话，仍受发送者白名单约束。',
-          }));
-        }
-        if (row.type === 'telegram') {
-          fields.push(assistantChannelField(row, index, overridden, 'allowedChats', '允许的会话（逗号分隔，可选）', {
-            placeholder: '123456789 或群 -1001234567890',
-            hint: '空 = 不限制会话，仍受发送者白名单约束；群里要 @机器人 才算发给它。',
-          }));
-        }
-        if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
+        const pendingOne = pendingNow.find((one) => one && String(one.id) === row.id);
+        const savedId = assistantChannelView.savedIds !== null && assistantChannelView.savedIds.has(row.id);
+        const expanded = assistantChannelView.open[row.id] === true;
         const probe = assistantChannelView.probes[index];
+        const fields = [];
+        if (expanded) {
+          const enabledId = 'assistant-ch-enabled-' + row.type;
+          const enabled = make('input', { type: 'checkbox', id: enabledId, checked: row.enabled !== false });
+          enabled.addEventListener('change', () => {
+            setAssistantChannelRow(index, 'enabled', enabled.checked);
+          });
+          fields.push(make('label', { class: 'rowCheck', for: enabledId }, [
+            enabled,
+            make('span', { class: 'rowCheckTitle', text: '启用这条通道（停用后不注册，也不报缺配置）' }),
+          ]));
+          if (row.type === 'telegram') {
+            fields.push(assistantChannelField(row, index, overridden, 'botToken', 'Bot Token（@BotFather 给的那串）', {
+              password: true,
+              saved: row.hasBotToken,
+              placeholder: row.hasBotToken ? '' : '123456789:AAE...（只填这一项就能收消息）',
+            }));
+          } else if (row.type === 'webhook') {
+            fields.push(assistantChannelField(row, index, overridden, 'inboundSecret', '入站共享密钥（Authorization: Bearer）', {
+              password: true,
+              saved: row.hasInboundSecret,
+              placeholder: row.hasInboundSecret ? '' : '填一个随机串',
+            }));
+            fields.push(assistantChannelField(row, index, overridden, 'outboundUrl', '出站地址（POST 一个 JSON）', {
+              placeholder: 'https://example.test/assistant',
+            }));
+          } else {
+            fields.push(assistantChannelField(row, index, overridden, 'verificationToken', '事件订阅 Verification Token', {
+              password: true,
+              saved: row.hasVerificationToken,
+              placeholder: row.hasVerificationToken ? '' : '飞书后台给的那串',
+            }));
+            fields.push(assistantChannelField(row, index, overridden, 'botWebhook', '自定义机器人 webhook', {
+              password: true,
+              saved: row.hasBotWebhook,
+              placeholder: row.hasBotWebhook ? '' : 'https://open.feishu.cn/open-apis/bot/v2/hook/...',
+            }));
+            fields.push(assistantChannelField(row, index, overridden, 'encryptKey', 'Encrypt Key（可选）', {
+              password: true,
+              saved: row.hasEncryptKey,
+              placeholder: '配了事件加密才填',
+            }));
+            fields.push(assistantChannelField(row, index, overridden, 'signSecret', '机器人签名密钥（可选）', {
+              password: true,
+              saved: row.hasSignSecret,
+              placeholder: '开了签名校验才填',
+            }));
+          }
+          const sendersPlaceholder = row.type === 'feishu'
+            ? 'ou_xxx, ou_yyy'
+            : row.type === 'telegram' ? '你的数字 user id，如 123456789' : 'alice, bob';
+          fields.push(assistantChannelField(row, index, overridden, 'allowedSenders', '允许的发送者（逗号分隔）', {
+            placeholder: sendersPlaceholder,
+            hint: row.type === 'telegram'
+              ? 'Telegram 的发送者 id 是一串数字（找 @userinfobot 要）。空 = 谁都不理。'
+              : '空 = 谁都不理（没配 ALLOW_ALL 时默认拒绝）。',
+          }));
+          if (row.type === 'feishu') {
+            fields.push(assistantChannelField(row, index, overridden, 'allowedChats', '允许的会话（逗号分隔，可选）', {
+              placeholder: 'oc_xxx',
+              hint: '空 = 不限制会话，仍受发送者白名单约束。',
+            }));
+          }
+          if (row.type === 'telegram') {
+            fields.push(assistantChannelField(row, index, overridden, 'allowedChats', '允许的会话（逗号分隔，可选）', {
+              placeholder: '123456789 或群 -1001234567890',
+              hint: '空 = 不限制会话，仍受发送者白名单约束；群里要 @机器人 才算发给它。',
+            }));
+          }
+          if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
+        }
+        // 没生效的原因与「测试连接」的结果折叠着也要看得见：否则点完感觉什么都没发生。
+        if (pendingOne && row.enabled !== false) {
+          fields.push(make('p', {
+            class: 'fieldHint',
+            'data-error': 'true',
+            text: '没生效：' + String(pendingOne.reason || '（原因未给出）'),
+          }));
+        }
         if (probe) {
           fields.push(make('p', {
             class: 'fieldHint',
@@ -526,21 +574,21 @@ function assistantChannelConfigCard(config, liveChannels) {
             text: (probe.state === 'ok' ? '✓ ' : probe.state === 'bad' ? '✗ ' : '… ') + String(probe.text),
           }));
         }
+        const stateLine = assistantChannelState(row, savedId, liveIds.has(row.id), pendingOne !== undefined) +
+          (overridden.length > 0 ? ' · 有 ' + String(overridden.length) + ' 个字段被环境变量覆盖（只读）' : '');
         return make('div', { class: 'rowItem tall' }, [
           make('span', { class: 'rowIcon', text: '⇄' }),
           make('div', { class: 'rowMain' }, [
-            make('span', {
-              class: 'rowTitle',
-              text: assistantTypeLabel(row.type) + '（' + row.id + '）',
-            }),
-            make('span', {
-              class: 'rowDesc',
-              text: overridden.length > 0
-                ? '有 ' + String(overridden.length) + ' 个字段被环境变量覆盖（只读）'
-                : (row.enabled !== false ? '配齐后保存即注册' : '已停用'),
-            }),
+            make('span', { class: 'rowTitle', text: assistantTypeLabel(row.type) + '（' + row.id + '）' }),
+            make('span', { class: 'rowDesc', text: stateLine }),
           ].concat(fields)),
           make('span', { class: 'rowActions' }, [
+            make('button', {
+              class: 'btn ghost',
+              type: 'button',
+              text: expanded ? '收起' : '编辑',
+              onclick: () => toggleAssistantChannel(row.id),
+            }),
             make('button', {
               class: 'btn ghost',
               type: 'button',
@@ -553,7 +601,7 @@ function assistantChannelConfigCard(config, liveChannels) {
         ]);
       });
 
-  // 加一条：紧挨着保存按钮那一排（列表长了也不用滚到底去找），用实心按钮——灰字点起来像没反应。
+  // 加一条：放在列表下面一行（不给列表垫高），实心按钮——灰字点起来像没反应。没得加就整行不出现。
   const addRow = [];
   if (types.length > 0) {
     const select = make('select', { id: 'assistant-channel-new' });
@@ -569,10 +617,8 @@ function assistantChannelConfigCard(config, liveChannels) {
         text: '添加通道',
         onclick: () => addAssistantChannel(select.value),
       }),
-      make('span', { class: 'fieldHint', text: '每种类型一条；加完填密钥，再点「保存并生效」。' }),
+      make('span', { class: 'fieldHint', text: '加完填密钥，再点「保存并生效」。' }),
     );
-  } else {
-    addRow.push(make('span', { class: 'fieldHint', text: '三种通道都已加上了（每种类型一条）。' }));
   }
 
   const actions = [
@@ -614,21 +660,23 @@ function assistantChannelConfigCard(config, liveChannels) {
   const liveLine = make('p', {
     class: 'fieldHint',
     id: 'assistant-live',
-    text: live.length === 0
-      ? '当前还没有真 IM 通道生效（回环通道只在本机）。'
-      : '当前已生效：' + live.map((one) => String(one.id || '')).join('、') +
-        '（保存后这里会刷新；通道状态见上面的「通道」卡）',
+    text: (live.length === 0
+      ? '当前还没有真 IM 通道生效（回环通道只在本机）'
+      : '当前已生效：' + live.map((one) => String(one.id || '')).join('、')) +
+      (pendingNow.length > 0
+        ? ' · 未生效：' + pendingNow.map((one) => String(one.label || one.id)).join('、') + '（原因见上面「未启用」卡）'
+        : ''),
   });
   return cardWith(
     '通道配置',
-    '凭证与白名单存到 <数据根>/assistant-channels.json（0600 / 仅当前用户）。环境变量优先：被覆盖的字段在下面是只读的；密钥只回「有没有」，值不回显。',
-    // 保存动作放最上面：填完直接看得到，不用滚到卡片底部找。
+    '凭证与白名单存到 <数据根>/assistant-channels.json（0600 / 仅当前用户）。环境变量优先：被覆盖的字段在下面是只读的；密钥只回「有没有」，值不回显。每条通道平时只占一行摘要，点「编辑」才铺开表单。',
+    // 保存动作与通道摘要都放最上面：加完/保存完就能看到那条通道现在是什么状态。
     [].concat(
       head,
       [liveLine],
       [make('div', { class: 'testRow' }, actions)],
-      [make('div', { class: 'testRow' }, addRow)],
       [make('div', { class: 'rowList' }, body)],
+      addRow.length > 0 ? [make('div', { class: 'testRow' }, addRow)] : [],
     ),
   );
 }
@@ -685,10 +733,17 @@ function renderAssistant() {
       });
 
   // 没起起来的通道：凭证缺项一律说清（面板不猜、不假装可用）。
+  // 未启用：原因必须整段看得完（wrapRow 不省略号），否则用户只看到「缺 DSH_PET_TE…」这种半截话。
   const pendingRows = pendingChannels.length === 0
     ? []
     : pendingChannels.map((item) =>
-        rowItem('⊘', String(item.label || item.id) + '（未启用）', String(item.reason || ''), badge('warn', '缺配置')),
+        rowItem(
+          '⊘',
+          String(item.label || item.id) + '（未启用）',
+          String(item.reason || ''),
+          badge('warn', '缺配置'),
+          'wrapRow',
+        ),
       );
 
   // 会话映射：外部会话 → 内部会话 id / 宠物 / 轮数。
@@ -748,12 +803,12 @@ function renderAssistant() {
     channelCards.push(
       cardWith(
         '未启用',
-        '这些通道已经认到了配置，但还差东西——在下面的「通道配置」里补齐（或补环境变量）后点保存即可生效。',
+        '这些通道还没配齐（缺凭证或白名单）——在下面的「通道配置」里补齐（或补环境变量）后点保存即可生效。',
         [make('div', { class: 'rowList' }, pendingRows)],
       ),
     );
   }
-  channelCards.push(assistantChannelConfigCard(channelConfig, channels));
+  channelCards.push(assistantChannelConfigCard(channelConfig, channels, pendingChannels));
   mount(host, [
     ...channelCards,
     cardWith('会话映射', '外部会话 → 内部会话 id；重启也从 assistant-sessions.json 接着用。', [
