@@ -8,7 +8,7 @@
 
 | 项 | 数字 |
 | --- | --- |
-| 模块数 | **19** 个（已迁 17 个 + 3 块地基：core / overlay / widgets / rows / autostart / history / avatar / model-picker / plugin-host / pets / dash / globals / ai / mcp / assistant(数据层+视图) / overview(数据层) + registry + drafts 类型）（`script/*.ts`，另有 3 个测试文件） |
+| 模块数 | **19** 个（已迁 18 个 + 3 块地基：core / overlay / widgets / rows / autostart / history / avatar / model-picker / plugin-host / pets / dash / globals / ai / mcp / assistant(数据层+视图) / memory / pet-card / overview(数据层) + registry + drafts 类型）（`script/*.ts`，另有 3 个测试文件） |
 | 代码行数 | **5233** 行（其中生产代码 ≈ 4800） |
 | 服务端插值 | **16 处**，全在 `core.ts`（10）、`globals.ts`（4）、`avatar.ts`（2） |
 | 装配方式 | `settings-page.ts` 把 19 段字符串 `join('\n')`，包一层 `(function () { … boot(); })();` |
@@ -78,7 +78,7 @@
 
 | 步骤 | 内容 |
 | --- | --- |
-| ① 三个面板 | `memory`(173) / `pet-card`(150) / `pet-pack`(187) —— 迁完并各自 `setBootExtras` 注册 |
+| ① 三个面板 | `memory`(173) ✅ / `pet-card`(150) ✅ / `pet-pack`(187) ⬜ —— 迁完并接到装配（pet-pack 是最后一个） |
 | ② tsdown entry | `app/index.ts` → `lib/settings-page.js`（IIFE）；服务端「读产物 + `window.__settingsBoot` 前导」 |
 | ③ 切开关 | 删旧 `script/*.ts` 与 `settingsScript` |
 | ④ 验收 | `settings.test.ts` 的 vm 用例迁成模块单测；九分区 × 四外观像素 diff |
@@ -92,3 +92,18 @@
 
 > 旧的 `script/*.ts` 在 ⑬ 之前**一行都不删**：迁移期两套并存，页面只跑旧的那套，新模块由 `tsc` 与单测覆盖。
 > 这样任何一步中断，页面都还是能用的。
+
+## 五、改名决定（2026-12-13，用户拍板）
+
+`dsh-pet` 这个上游名字要从**路径与代码**里清掉。口径与顺序已定：
+
+| 项 | 决定 |
+| --- | --- |
+| 替换值 | 一律 `pet-xiaobai`；**包目录 `dsh-pet/` 改成 `app/`**（避免 `pet-xiaobai/pet-xiaobai` 套娃） |
+| 标识符 | `dsh-pet-*`（CSS 类、CSS 变量、日志前缀、运行时名）→ `pet-xiaobai-*` |
+| 兼容 | 旧路由 `/dsh-pet-7340`、旧数据目录 `%APPDATA%/dsh-pet` **只保留「读兼容 + 一次性迁移」**，不再用于任何新用途；迁移后不再新增该字面量 |
+| 文档 | docs 里的历史记录改成「旧前缀，已改名」的表述（不再把它当现行标识） |
+| 顺序 | **先做完 A1 切换（三个面板 + 产物 + 服务端切换 + 像素验收），再统一改名** |
+| 兜底 | 改名单独一个提交，前后各跑 `gate.sh` full + 打包版实测；CSS 类改名要同时改 `src/**`、`runtime/electron-helper/**` 与 `shared-core.js` 的构建源 |
+
+现状规模（2026-12-13 摸底）：**338 个文件、928 处 `dsh-pet`**，其中 `dsh-pet-*` 标识符约 600 处。
