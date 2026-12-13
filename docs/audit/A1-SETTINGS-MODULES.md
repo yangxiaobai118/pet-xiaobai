@@ -8,7 +8,7 @@
 
 | 项 | 数字 |
 | --- | --- |
-| 模块数 | **19** 个（已迁 13 个 + 3 块地基：core / overlay / widgets / rows / autostart / history / avatar / model-picker / plugin-host / pets / dash / globals / overview(数据层) + registry + drafts 类型）（`script/*.ts`，另有 3 个测试文件） |
+| 模块数 | **19** 个（已迁 14 个 + 3 块地基：core / overlay / widgets / rows / autostart / history / avatar / model-picker / plugin-host / pets / dash / globals / ai / overview(数据层) + registry + drafts 类型）（`script/*.ts`，另有 3 个测试文件） |
 | 代码行数 | **5233** 行（其中生产代码 ≈ 4800） |
 | 服务端插值 | **16 处**，全在 `core.ts`（10）、`globals.ts`（4）、`avatar.ts`（2） |
 | 装配方式 | `settings-page.ts` 把 19 段字符串 `join('\n')`，包一层 `(function () { … boot(); })();` |
@@ -64,7 +64,9 @@
 | ⑩d `app/pets.ts` 草稿与保存 | ✅ | 13 条用例：四项归一化（权重/记忆/MCP/全局默认语义）、`initDrafts`（外观落到 `<html>`、缺条目回 main）、`physicsBody` 不凭空补键、`petsBody` 三类空值语义、两条保存链路（`PUT /config` / `POST /pet-config`）、`user-config-unparsable` → 确认后 `force=1`、取消无第二次请求、分区编排走注册表 |
 | ⑩e `app/dash.ts` 首页分区 | ✅ | 7 条用例：六档文案、取当前宠物的快照气泡、语音/识别标签（DSH 专属实现不列）、六张卡的内容、无数据时不画、脏数据不编数字；`selectTab` 走注册表 |
 | ⑩f `app/globals.ts` 四组全局卡片 | ✅ | 8 条用例：四组卡片数量、外观 chip 即时预览+置脏、十个开关、DSH 专属识别实现不列、记忆实现切换显隐、动作频率自动补足被夹住、路径清单空态、覆盖同步两路。外观三份表（名字/标题/说明）进启动数据 |
-| ⑩g 最后一个 hub 面板：`ai`(363) | ⬜ 下一步 | 把卡片登记为 `modelSectionCards`，`aiRequest` 挪进注册表的 `aiSettings()` 钩子 |
+| ⑩g `app/ai.ts` AI 服务商面板 | ✅ | 7 条用例：服务商目录与 profile 回填、密钥状态与坏密钥文件提示、切服务商禁用余额、余额三种 shape 与四类失败、保存只提交当前服务商那栏（其余原样保留）、测试连接三态、余额查询。协议下拉改成 `setAiSelects()` 注入 |
+
+**hub 组已收口**（⑩ 全部完成）。剩下的是三个大面板 + 装配 + 切换：
 | ⑪ 收尾：`assistant`(993) / `mcp`(682) / `boot`(198) + `app/index.ts` | ⬜ | boot 是装配入口，最后迁 |
 | ⑫ 三个大面板（assistant 993 / mcp 682 / boot 198）+ 入口 `app/index.ts` | ⬜ | |
 | ⑬ tsdown entry + 服务端读产物 + 删旧路径 | ⬜ | 切换前先拍九分区 × 四外观基线图 |
