@@ -170,7 +170,7 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 | `DELETE /pet-xiaobai/todos/{id}` | 删除一条（幂等） |
 
 - `GET /todos` 的每条待办会带一个 `noteCount`（关联的笔记篇数）。它由宿主与笔记清单 join 得出，不落盘；`POST` / `PATCH` 的响应里没有它。删除待办时会自动把关联的笔记解绑（笔记本身保留）。
-- 数据落在 `$DSH_HOME/dsh-pet/todos.json`，一份用户级清单、不分宠物。
+- 数据落在 `$DSH_HOME/app/todos.json`，一份用户级清单、不分宠物。
 
 ## 十一、笔记
 
@@ -186,7 +186,7 @@ pet-xiaobai 的宿主半侧向 DSH 自己的 Web 服务注册了**一条前缀�
 - `todoId` 必须指向存在的待办，否则回 `bad-request`；指向不存在时**不会**静默改成 `null`。
 - 一次待办可以挂多篇笔记，一篇笔记最多挂一条待办。没有 `GET /notes/{id}`：正文随清单一次性返回。
 - 请求体上限 1 MiB（待办是 16 KiB），因为正文可以很长。
-- 数据落在 `$DSH_HOME/dsh-pet/notes.json`，与待办并列但各自一个文件。
+- 数据落在 `$DSH_HOME/app/notes.json`，与待办并列但各自一个文件。
 
 ---
 

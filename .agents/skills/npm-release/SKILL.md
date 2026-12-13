@@ -19,9 +19,9 @@ user-invocable: true
 
 ## 前提
 
-- 插件在仓库的 `dsh-pet/` 子目录；所有 `npm run` 门禁都在 `dsh-pet/` 下执行。
-- npm 发布只经 `dsh-pet/scripts/publish.mjs`，不要直接 `npm publish`。
-- `git add` 一律在仓库根执行，路径带 `dsh-pet/` 前缀；在 `dsh-pet/` 里写 `git add INSTALL.md` 会报 pathspec 不存在。
+- 插件在仓库的 `app/` 子目录；所有 `npm run` 门禁都在 `app/` 下执行。
+- npm 发布只经 `app/scripts/publish.mjs`，不要直接 `npm publish`。
+- `git add` 一律在仓库根执行，路径带 `app/` 前缀；在 `app/` 里写 `git add INSTALL.md` 会报 pathspec 不存在。
 
 ## 第一步：改版本声明
 
@@ -31,26 +31,26 @@ user-invocable: true
 
 | 位置 | 字段 | 要求 |
 | --- | --- | --- |
-| `dsh-pet/package.json` | `version` | 发版号本体 |
+| `app/package.json` | `version` | 发版号本体 |
 | `openapi.yaml` | `info.version` | 与 package.json 完全一致 |
 
 ### 一处开发环境版本
 
-`INSTALL.md` 里那一行兼容性说明（「本插件当前在 dsh **`x.y.z-rc.n`** 下开发并测试」）。写的是当前开发测试用的 DSH 版本，必须与 `dsh-pet/package.json` 的 `peerDependencies` / `devDependencies` 里 `@deepseek-ai/*` 的版本对齐；两边不一致时以依赖声明为准。
+`INSTALL.md` 里那一行兼容性说明（「本插件当前在 dsh **`x.y.z-rc.n`** 下开发并测试」）。写的是当前开发测试用的 DSH 版本，必须与 `app/package.json` 的 `peerDependencies` / `devDependencies` 里 `@deepseek-ai/*` 的版本对齐；两边不一致时以依赖声明为准。
 
 ### 其他相关项（按需，不要无脑改）
 
-- `dsh-pet/package.json` 的 `dsh.compatibility.dshReleases`：只保留最新三个 DSH 版本，新增一版就删最旧一版；没有新 DSH 版本就不动。
+- `app/package.json` 的 `dsh.compatibility.dshReleases`：只保留最新三个 DSH 版本，新增一版就删最旧一版；没有新 DSH 版本就不动。
 - `peerDependencies` / `devDependencies` 里的 `@deepseek-ai/*`：DSH 升级时才同步，且两处一起改。
-- `dsh-pet/pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`：随 DSH 版本同步。
-- `dsh-pet/pnpm-lock.yaml`：只有依赖真的变了才重新生成，版本号改动不需要动 lockfile。
-- Electron 版本：`dsh-pet/scripts/ensure-electron.mjs` 的 `VERSION` 与 `dsh-pet/electron-builder.yml` 的 `electronVersion` **必须一起改**（配置文件里写了这条约定）。只在用户明确要求升级桌面运行时的时候动。
+- `app/pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`：随 DSH 版本同步。
+- `app/pnpm-lock.yaml`：只有依赖真的变了才重新生成，版本号改动不需要动 lockfile。
+- Electron 版本：`app/scripts/ensure-electron.mjs` 的 `VERSION` 与 `app/electron-builder.yml` 的 `electronVersion` **必须一起改**（配置文件里写了这条约定）。只在用户明确要求升级桌面运行时的时候动。
 
 版本号和上面每一项改动都要在弹窗里让用户确认，确认后才落笔。
 
 ## 第二步：发布前校验
 
-在 `dsh-pet/` 下依次真跑，记录每条 exit code：
+在 `app/` 下依次真跑，记录每条 exit code：
 
 ```bash
 npm run build
@@ -81,7 +81,7 @@ npm run test:scripts
 在仓库根执行：
 
 ```bash
-node dsh-pet/scripts/publish.mjs
+node app/scripts/publish.mjs
 ```
 
 脚本会自己核对 npmjs 登录、检查该版本是否已被占用、跑一遍 `prepack`（build + typecheck/lint/cycles/runtime/format + prepack-check + openapi），最后上传。
@@ -146,7 +146,7 @@ dsh plugin --profile web add pet-xiaobai@{版本}
 
 - **现象**：原因与现在变成什么样。（#123）
 
-**Full Changelog**: https://github.com/PC2005-cloud/dsh-pet/compare/v{上一版}...v{版本}
+**Full Changelog**: https://github.com/PC2005-cloud/app/compare/v{上一版}...v{版本}
 ````
 
 ### 硬性要求

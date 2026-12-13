@@ -3388,7 +3388,7 @@ paths:
       summary: 读取合并后的成品配置
       description: |
         返回**合并成品**：内置默认（`assets/config.jsonc`）与用户层
-        （`$DSH_HOME/dsh-pet/main-config.jsonc`）深度合并后的结果，
+        （`$DSH_HOME/app/main-config.jsonc`）深度合并后的结果，
         每个条目的字段都已填满（动画池、权重、物理参数、工作状态文案等），
         浏览器/桌面/设置页直接消费，**无需任何校验或兜底**。
 
@@ -3539,7 +3539,7 @@ paths:
 
         **层归属由宿主反查，调用方不要传**：`id` 在合并后是**全局唯一**的（`mergePet` 会跳过
         重复实例），宿主用 `findPetInstance` 定位后按条目归属决定写哪个文件——`main` 条目写
-        `$DSH_HOME/dsh-pet/main-config.jsonc`，文件宠物写 `pet/<前缀>-config.json`（`.jsonc` 同样支持）。
+        `$DSH_HOME/app/main-config.jsonc`，文件宠物写 `pet/<前缀>-config.json`（`.jsonc` 同样支持）。
 
         写入语义与 `PUT /config` 一致：白名单重建 + 磁盘原值透传（不抹掉手写的精调字段）。
         写盘后同样**异步**重启桌面 Helper、不阻塞响应——响应可能来不及送达（发起者往往就是
@@ -3888,17 +3888,17 @@ paths:
                   todos:
                     type: string
                     description: |
-                      待办数据文件绝对路径（`$DSH_HOME/dsh-pet/todos.json`）。
+                      待办数据文件绝对路径（`$DSH_HOME/app/todos.json`）。
                       一份用户级数据、不分宠物：清单正文、到期时间与完成状态都在这里，删掉等于清空待办。
                   notes:
                     type: string
                     description: |
-                      笔记数据文件绝对路径（`$DSH_HOME/dsh-pet/notes.json`）。
+                      笔记数据文件绝对路径（`$DSH_HOME/app/notes.json`）。
                       与待办并列但各存一个文件：标题、正文、分类、置顶/归档状态与关联待办都在这里，删掉等于清空笔记。
                   logs:
                     type: string
                     description: |
-                      统一日志文件绝对路径（`$DSH_HOME/dsh-pet/logs.txt`）。
+                      统一日志文件绝对路径（`$DSH_HOME/app/logs.txt`）。
                       桌面版 DSH 没有控制台，插件的运行日志全部落在这一个文件上，
                       单文件上限 1 MB，写满后只保留最新的 512 KB。
                   storage:
@@ -4735,13 +4735,13 @@ paths:
         静态图，两种形式：
 
         - `/pet-xiaobai/pic/<名>.png` → 通知图标、拖拽光标、玩法图等静态图（`<名>` 可含子目录）：
-          用户目录 `$DSH_HOME/dsh-pet/pic/` 优先，其次包内 `assets/pic/`，逐文件覆盖。
+          用户目录 `$DSH_HOME/app/pic/` 优先，其次包内 `assets/pic/`，逐文件覆盖。
           用户层在包外，插件升级重装只会还原包内素材，不会冲掉用户放进去的同名文件。
         - `/pet-xiaobai/pic/memes/<素材根>/<名>.png` → 表情包（碎碎念/对话配图用的图），
           按素材根决定**素材归属**，与动画（`/thumb`）同一套语义：
           1. `pet/<素材根>-memes/` 存在（种类自带表情包）：**只查该目录**，查不到即 `404` 显式报错，
              **绝不回落**别的目录；
-          2. 不存在：用户目录 `$DSH_HOME/dsh-pet/memes/` 优先，其次包内 `assets/memes/`（逐文件合并，
+          2. 不存在：用户目录 `$DSH_HOME/app/memes/` 优先，其次包内 `assets/memes/`（逐文件合并，
              与 `main-animation/<ext> → 包内 assets/<ext>` 的主素材链同构）。
 
           素材根 = 该宠物的条目 key（`assetRoot`：主配置宠物为 `main`，文件宠物为配置文件前缀）。
@@ -5006,7 +5006,7 @@ paths:
       summary: 读取待办清单
       description: |
         返回全部待办，已按「未完成在前、到期越近越靠前、无期限垫底、已完成最后」排序。
-        数据落在插件的用户目录（`<DSH_HOME>/dsh-pet/todos.json`），浏览器端与桌面端共用同一份。
+        数据落在插件的用户目录（`<DSH_HOME>/app/todos.json`），浏览器端与桌面端共用同一份。
 
         **提醒由宿主定时器驱动，不依赖页面是否打开**：距到期越近提醒越密——
         进入 7 天内开始提醒（24h → 12h → 4h → 1h → 20m → 5m 逐级变密），
@@ -5132,7 +5132,7 @@ paths:
       summary: 读取笔记清单
       description: |
         返回全部笔记（含正文），已按「置顶在前、其余按最近修改倒序、再按创建时刻倒序」排序。
-        数据落在插件的用户目录（`<DSH_HOME>/dsh-pet/notes.json`），浏览器端与桌面端共用同一份。
+        数据落在插件的用户目录（`<DSH_HOME>/app/notes.json`），浏览器端与桌面端共用同一份。
 
         清单一次给全，搜索与分类筛选都在客户端做——面板就挂在宠物头顶，为每次输入多跑一趟不值得。
       responses:

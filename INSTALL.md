@@ -142,7 +142,7 @@ $env:AZURE_SPEECH_REGION = "eastasia"
 独立运行已经覆盖全部功能。需要时：
 
 ```bash
-cd dsh-pet
+cd app
 pnpm install --frozen-lockfile && pnpm run bundle
 
 # dsh web 场景

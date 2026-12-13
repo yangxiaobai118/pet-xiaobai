@@ -28,7 +28,7 @@ concurrency:
 
 defaults:
   run:
-    working-directory: dsh-pet
+    working-directory: app
 
 jobs:
   gate:
@@ -49,7 +49,7 @@ jobs:
         with:
           node-version: '22.12.0'
           cache: pnpm
-          cache-dependency-path: dsh-pet/pnpm-lock.yaml
+          cache-dependency-path: app/pnpm-lock.yaml
 
       # 仓库只有 pnpm-lock.yaml，没有 package-lock.json。
       # 不要改成 npm ci：npm 不认 pnpm-workspace.yaml 里的 overrides / allowBuilds /

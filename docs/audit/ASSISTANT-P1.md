@@ -1,7 +1,7 @@
 # 助理 P1（真 IM 通道：飞书 + 通用 webhook）
 
-> 落位：`dsh-pet/src/host/assistant/channels/`（`feishu.ts` / `webhook.ts` / `approval-commands.ts` /
-> `plan.ts`）、`dsh-pet/src/host/assistant/{channel,surface}.ts`、`dsh-pet/src/host/routes/assistant.ts`。
+> 落位：`app/src/host/assistant/channels/`（`feishu.ts` / `webhook.ts` / `approval-commands.ts` /
+> `plan.ts`）、`app/src/host/assistant/{channel,surface}.ts`、`app/src/host/routes/assistant.ts`。
 > 对应 `HANDOFF.md` 7.2 第 1 项与 7.4 第 2 项；P0 的四层结构（见 `ASSISTANT-P0.md`）一行没改。
 
 ## 一、这次加了什么
@@ -88,7 +88,7 @@ export DSH_PET_WEBHOOK_ALLOWED_SENDERS=alice
 ## 五、自测
 
 ```bash
-cd dsh-pet
+cd app
 pnpm run bundle
 node scripts/dev/assistant-e2e.mjs        # 回环 + 飞书两条链路，含批准/拒绝
 ```

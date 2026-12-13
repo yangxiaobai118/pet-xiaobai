@@ -69,7 +69,7 @@ POST /pet-xiaobai/chat?pet=run-probe&surface=web   {"text":"第三次"}
 ## 五、复现方式
 
 ```bash
-cd dsh-pet
+cd app
 # 1) 全量门禁（含单测）
 bash ../docs/audit/gate.sh
 
@@ -79,7 +79,7 @@ node --experimental-strip-types --import ./scripts/test-register.mjs \
 
 # 3) 取消链路（需要两个终端）
 node /path/to/fake-llm.mjs                       # 本地假模型（首字延迟可控）
-cd dsh-pet && node lib/standalone.js --local --port 3092
+cd app && node lib/standalone.js --local --port 3092
 # 另一终端：按第二节的命令依次执行 /chat → /agent/runs → /agent/run/:id/cancel
 ```
 

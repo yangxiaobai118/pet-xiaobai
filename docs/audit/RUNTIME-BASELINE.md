@@ -93,7 +93,7 @@ $ tsc --noEmit && tsc -p tsconfig.test.json
 ```
 ✖ 排队等到客户端早已放弃：直接丢弃，不再白合成一次 (11.2366ms)
   AssertionError [ERR_ASSERTION]: 等待条件超时
-      at waitFor (file:///<REPO_ROOT>/dsh-pet/src/host/voice/speak.test.ts:63:10)
+      at waitFor (file:///<REPO_ROOT>/app/src/host/voice/speak.test.ts:63:10)
       at async withService.staleWaitMs (…/speak.test.ts:341:9)
 ```
 
@@ -137,7 +137,7 @@ $ node scripts/ensure-electron.mjs
 
 ```
 独立模式服务已监听 http://127.0.0.1:3080/
-[dsh-pet] 桌面判定：pets=1，桌面可见=1（main）→ hasDesktopPet=true tray=true
+[app] 桌面判定：pets=1，桌面可见=1（main）→ hasDesktopPet=true tray=true
 dsh-pet desktop helper started (config: http://127.0.0.1:3080/dsh-pet-7340/config)
 
 ===== dsh-pet 独立模式（不需要 DSH）=====

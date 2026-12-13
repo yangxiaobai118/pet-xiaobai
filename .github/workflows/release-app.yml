@@ -52,8 +52,8 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        # 包在 dsh-pet/ 子目录：所有 run 步骤默认在那里执行
-        working-directory: dsh-pet
+        # 包在 app/ 子目录：所有 run 步骤默认在那里执行
+        working-directory: app
 
     steps:
       - name: 检出目标 tag 的代码
@@ -163,7 +163,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # zip 打在仓库根（GITHUB_WORKSPACE），而本 job 的 run 步骤默认 cwd 是 dsh-pet/：
+          # zip 打在仓库根（GITHUB_WORKSPACE），而本 job 的 run 步骤默认 cwd 是 app/：
           # 必须用绝对路径，否则 gh 会报 no matches found（实测踩过）。
           $zip = Join-Path $env:GITHUB_WORKSPACE 'dsh-pet-win-x64.zip'
           if (-not (Test-Path $zip)) { Write-Error "找不到待上传的 zip：$zip"; exit 1 }
@@ -180,7 +180,7 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: dsh-pet
+        working-directory: app
 
     steps:
       - name: 检出目标 tag 的代码
@@ -300,7 +300,7 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: dsh-pet
+        working-directory: app
 
     steps:
       - name: 检出目标 tag 的代码

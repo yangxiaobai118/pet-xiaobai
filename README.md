@@ -64,7 +64,7 @@ Linux 走 libsecret/kwallet）后写入 `standalone-ai.json`，磁盘上搜不�
 ## 目录结构
 
 ```
-dsh-pet/
+app/
   src/
     app/          Electron 主进程：窗口、托盘、单实例
     client/       React UI：桌宠渲染、设置中心、聊天面板、8 语言
@@ -88,7 +88,7 @@ bash docs/audit/gate.sh            # secret-scan → typecheck → lint → form
 bash docs/audit/gate.sh quick      # 跳过单测，只跑静态检查与构建
 ```
 
-**第一项是密钥扫描**（`dsh-pet/scripts/check-secrets.mjs`）：凭据一旦进入 Git 历史就删不掉，只能轮换，所以拦在提交之前。支持 `--all`（全部已跟踪文件）与 `--history`（全历史）。
+**第一项是密钥扫描**（`app/scripts/check-secrets.mjs`）：凭据一旦进入 Git 历史就删不掉，只能轮换，所以拦在提交之前。支持 `--all`（全部已跟踪文件）与 `--history`（全历史）。
 
 单测：`pnpm test`（3264 条）；脚本测试：`pnpm run test:scripts`（62 条）。
 

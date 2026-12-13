@@ -7,7 +7,7 @@
 | 仓库 | `yangxiaobai118/pet-xiaobai`（Private），本地 `<WORKSPACE>\pet-xiaobai` |
 | 工作分支 | `independent-main`（上游 `main` 保存在 remote `upstream`） |
 | 上游基线 | `PC2005-cloud/dsh-pet` @ `7446334`，tag `baseline-v0.4.13` |
-| 包目录 | `dsh-pet/`（**目录名仍是 dsh-pet，是有意保留**，见「不要做的事」） |
+| 包目录 | `app/`（**目录名仍是 dsh-pet，是有意保留**，见「不要做的事」） |
 | 当前进度 | M3 已开工（**先读 `docs/audit/M3-SCOPE.md`**：契约层已落地，run/tool/approval 按该文件分阶段做）。M1 收口完成；M2 的六项已全部落地：T1 / T2 / T3（Azure 设置页、路由前缀迁移）/ R-21 / 密钥加密（safeStorage）/ 8 语言字典门禁 / 模型失败错误码 / **流式首字埋点**。M2 只剩「用真实服务商量一次首字数」这一动作（埋点已就绪） |
 
 ## 一、这个仓库现在是什么
@@ -23,7 +23,7 @@
 7. **M2 密钥加密（safeStorage）**：桌面应用用 Electron `safeStorage`（Windows DPAPI）加密整个密钥文件（信封 `pet-xiaobai-secret`），旧明文文件加载时自动改写；纯 Node 的独立 CLI 无系统密钥 → 明文 + 文件权限，并在启动日志里明说；CLI 读到密文文件时明确失败（`needs-cipher`）且不覆盖。启动日志新增一行「密钥存储：系统加密 … / 文件权限保护 …」。
 8. **T3-Azure 可视化配置（`ec61953`）**：设置页保存 Azure 语音密钥/区域到受控密钥文件；宿主按「设置页 → 凭据通道 → 环境变量」逐字段回落。密钥不进 `main-config.jsonc`、不回显。
 9. **T2 动画 fps 埋点**：渲染端 rAF 计数 → `pet:fps` → Helper 主进程 → `POST /dsh-pet-7340/fps`，`GET /fps` 读聚合。**实测均值 164.4 fps**（min 159 / max 165，约 58s），M1 唯一未测指标补上（`M1-GATE.md` 第八节）。窗口不可见时不上报（rAF 被节流得到的 0 不是「动画卡」）。
-10. **T1 凭据端口化（M2 第一件）**：`credentials` / `paths` / `llm.messages` 三件事从「host 直接 import 宿主包」改为 `core/host-api` 契约 + `adapters/dsh` 注入；Azure TTS 密钥/区域改为凭据通道优先、环境变量兜底。**结果**：`dsh-pet/src` 里 `from '@deepseek-ai` 只剩 `adapters/dsh/` 内；产物侧 `lib/standalone.js`、`lib/app.js` 的 `@deepseek-ai` 引用数均为 **0**，`lib/index.js` 恰好 3 个外部引用（就是这三个端口）。
+10. **T1 凭据端口化（M2 第一件）**：`credentials` / `paths` / `llm.messages` 三件事从「host 直接 import 宿主包」改为 `core/host-api` 契约 + `adapters/dsh` 注入；Azure TTS 密钥/区域改为凭据通道优先、环境变量兜底。**结果**：`app/src` 里 `from '@deepseek-ai` 只剩 `adapters/dsh/` 内；产物侧 `lib/standalone.js`、`lib/app.js` 的 `@deepseek-ai` 引用数均为 **0**，`lib/index.js` 恰好 3 个外部引用（就是这三个端口）。
 
 11. **M2 8 语言字典门禁**：新增 `pnpm run check:i18n`（`scripts/check-i18n.mjs`），自动发现
     `src/**/locales/index.ts`，逐模块检查「8 个语种齐且顺序固定 / 键集与 zh 一致 / 占位符与中文一一对应 /
@@ -380,7 +380,7 @@
 - Azure：`createAzureConfigResolver(credentials)` 先读凭据通道的 `AZURE_SPEECH_KEY` / `AZURE_SPEECH_REGION`，读不到回落同名环境变量；`ResolveAzureConfig` 允许异步。
 - 替身只有一份：`core/host-api/llm-messages.ts`（shim 只做再导出），它认两种协议（独立模式的整块 + DSH 的 `text-delta`/`block-end`/`finish`）——端口化之前独立模式只认整块，遇到 delta 会读成空文本。
 
-**验收（实测）**：`grep -rn "from '@deepseek-ai" dsh-pet/src --include=*.ts | grep -v adapters/dsh` **为空**；`bash docs/audit/gate.sh` 8 项全绿；单测 **3287 条 / 0 失败 / 1 skip**（原 3264 条 + 新增 23 条：端口契约、替身拼装、Azure 通道优先级）。
+**验收（实测）**：`grep -rn "from '@deepseek-ai" app/src --include=*.ts | grep -v adapters/dsh` **为空**；`bash docs/audit/gate.sh` 8 项全绿；单测 **3287 条 / 0 失败 / 1 skip**（原 3264 条 + 新增 23 条：端口契约、替身拼装、Azure 通道优先级）。
 
 **未验证**：DSH 宿主侧只做了「语义等价 + 产物级检查」，本机没有可跑的 DSH；`lib/index.js` 里三个 `@deepseek-ai/*` 仍是外部依赖（由宿主提供），行为需在装了 DSH 的机器上对照一次。
 
@@ -408,7 +408,7 @@
 
 ## 四、不要做的事
 
-- **不要改 `dsh-pet/` 目录名**：所有脚本、CI、文档、`files` 白名单都按它写死，收益仅为观感。
+- **不要改 `app/` 目录名**：所有脚本、CI、文档、`files` 白名单都按它写死，收益仅为观感。
 - **不要改 `docs/audit/*` 里的 `dsh-pet` 路径**：那是审计当时的真实事实（包目录至今仍叫 dsh-pet），改了等于伪造证据。
 - **不要用 `pnpm run build` 代替 `bundle`**：前者会改写 `package.json` 的 `files` 字段。
 - **不要让 `tsdown` 带着旧 `lib/` 构建**：配置是 `clean: false`，移除依赖后旧 chunk 会残留（R-18 就是这样发现的）。改依赖后先 `rm -rf lib dist-app`。
@@ -416,7 +416,7 @@
 ## 五、常用命令
 
 ```bash
-cd dsh-pet
+cd app
 pnpm install --frozen-lockfile
 bash ../docs/audit/gate.sh          # 9 项门禁（含密钥扫描与 8 语言字典）
 pnpm run check:i18n                 # 只跑语言字典检查（8 语言 × 键集 / 占位符 / 完整性）

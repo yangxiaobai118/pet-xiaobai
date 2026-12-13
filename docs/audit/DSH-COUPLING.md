@@ -3,7 +3,7 @@
 | 项 | 值 |
 | --- | --- |
 | 审计对象 | `yangxiaobai118/pet-xiaobai`（`PC2005-cloud/dsh-pet` 的 clone），commit `7446334cdb0293a8c3889bde5f57e6da02169c69`（2026-12-10） |
-| 包根 | `dsh-pet/`（package.json 在子目录，不在仓库根） |
+| 包根 | `app/`（package.json 在子目录，不在仓库根） |
 | 审计日期 | 2026-12-11 |
 | 审计方法 | 只读源码 + 引用关系检索；不含修改、不含构建 |
 
@@ -33,18 +33,18 @@ v1.3 用「16 个文件 / 19 处 import」描述耦合面。实测该口径**低
 
 | # | 文件:行 | 形式 | 目标包 | 强度 | 迁移动作 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `dsh-pet/src/host/index.ts:38` | 值导入 `credentialRef` | `dsh-credentials` | 中 | 走 `shims/dsh-credentials`（已存在），M1 提为内核 `CredentialRef` |
-| 2 | `dsh-pet/src/host/index.ts:149` | `ctx.credentials.resolve(credentialRef('DEEPSEEK_API_KEY'))` | 宿主服务 | 强 | 内核凭据服务，M2 |
-| 3 | `dsh-pet/src/host/plugin/balance-poll.ts:13` | 值导入 `credentialRef` | `dsh-credentials` | 中 | 同 #1 |
-| 4 | `dsh-pet/src/host/plugin/balance-poll.ts:112` | `ctx.credentials.resolve(...)` | 宿主服务 | 强 | 同 #2 |
-| 5 | `dsh-pet/src/host/plugin/setup.ts:11` | 值导入 `resolveDshHome` | `dsh-home-paths` | 中 | shim 已存在，M1 提为内核路径服务 |
-| 6 | `dsh-pet/src/host/plugin/setup.ts:99` | `resolveDshHome()` | —— | 中 | 同上；默认值应改为 `%APPDATA%/independent-ai-pet` |
-| 7 | `dsh-pet/src/host/chat.ts:13` | 值导入 `BlockAssembler` / `createAssistantMessage` / `createUserMessage` / `ReasoningEffortId` | `dsh-llm` | 中 | shim 已有等价实现，M2 收编为内核消息工厂 |
-| 8 | `dsh-pet/src/host/whisper.ts:13` | 值导入 `BlockAssembler` / `createUserMessage` / `ReasoningEffortId` | `dsh-llm` | 中 | 同 #7 |
-| 9 | `dsh-pet/src/client/app.ts:40` | `require('@deepseek-ai/dsh-client-ui-primitives')` | `dsh-client-ui-primitives` | 中 | 浏览器侧由宿主注入；独立应用需本地产出等价组件 |
-| 10 | `dsh-pet/src/client/app.ts:25` | `import type * as PrimitivesNS` | 同上 | 弱 | 类型别名替换 |
-| 11 | `dsh-pet/src/client/command-faces.ts:9` | `import type { IconProps }` | 同上 | 弱 | 同上 |
-| 12 | `dsh-pet/src/client/chat/runtime.ts:8` | `import type { Button, ImageLightbox, Modal }` | 同上 | 弱 | 同上 |
+| 1 | `app/src/host/index.ts:38` | 值导入 `credentialRef` | `dsh-credentials` | 中 | 走 `shims/dsh-credentials`（已存在），M1 提为内核 `CredentialRef` |
+| 2 | `app/src/host/index.ts:149` | `ctx.credentials.resolve(credentialRef('DEEPSEEK_API_KEY'))` | 宿主服务 | 强 | 内核凭据服务，M2 |
+| 3 | `app/src/host/plugin/balance-poll.ts:13` | 值导入 `credentialRef` | `dsh-credentials` | 中 | 同 #1 |
+| 4 | `app/src/host/plugin/balance-poll.ts:112` | `ctx.credentials.resolve(...)` | 宿主服务 | 强 | 同 #2 |
+| 5 | `app/src/host/plugin/setup.ts:11` | 值导入 `resolveDshHome` | `dsh-home-paths` | 中 | shim 已存在，M1 提为内核路径服务 |
+| 6 | `app/src/host/plugin/setup.ts:99` | `resolveDshHome()` | —— | 中 | 同上；默认值应改为 `%APPDATA%/independent-ai-pet` |
+| 7 | `app/src/host/chat.ts:13` | 值导入 `BlockAssembler` / `createAssistantMessage` / `createUserMessage` / `ReasoningEffortId` | `dsh-llm` | 中 | shim 已有等价实现，M2 收编为内核消息工厂 |
+| 8 | `app/src/host/whisper.ts:13` | 值导入 `BlockAssembler` / `createUserMessage` / `ReasoningEffortId` | `dsh-llm` | 中 | 同 #7 |
+| 9 | `app/src/client/app.ts:40` | `require('@deepseek-ai/dsh-client-ui-primitives')` | `dsh-client-ui-primitives` | 中 | 浏览器侧由宿主注入；独立应用需本地产出等价组件 |
+| 10 | `app/src/client/app.ts:25` | `import type * as PrimitivesNS` | 同上 | 弱 | 类型别名替换 |
+| 11 | `app/src/client/command-faces.ts:9` | `import type { IconProps }` | 同上 | 弱 | 同上 |
+| 12 | `app/src/client/chat/runtime.ts:8` | `import type { Button, ImageLightbox, Modal }` | 同上 | 弱 | 同上 |
 
 要点　#1–#8 全部落在 6 个 host 文件里，且其中 4 个（`dsh-credentials` / `dsh-home-paths` / `dsh-llm`）**已经有可用替身**。也就是说「值导入」这一层，M1 只需把 shim 从 `src/standalone/shims/` 提为全局唯一入口，不需要重写调用方。真正需要新写的只有 #9 的浏览器侧组件与第二节的宿主服务。
 
@@ -52,7 +52,7 @@ v1.3 用「16 个文件 / 19 处 import」描述耦合面。实测该口径**低
 
 这一节是本审计最重要的产出：**它才是「不装 DSH 能不能跑」的真实判据。**
 
-| 服务 | 使用形态 | 引用点（节选，均为 `dsh-pet/src/` 下） | 缺省后果 |
+| 服务 | 使用形态 | 引用点（节选，均为 `app/src/` 下） | 缺省后果 |
 | --- | --- | --- | --- |
 | `ctx.webServer` | `register(spec)` / `port` / `getOrigin()` | `host/plugin/http-route.ts:75`；`host/plugin/desktop/spawn.ts:79,108` | 全部 HTTP 路由（23 个域）注册失败，设置页与聊天面板打不开 |
 | `ctx.credentials` | `resolve(ref)` | `host/index.ts:149`；`host/plugin/balance-poll.ts:112` | 余额与对话取不到密钥，显式失败 |
@@ -72,24 +72,24 @@ v1.3 用「16 个文件 / 19 处 import」描述耦合面。实测该口径**低
 
 | 位置 | 内容 | 处置 |
 | --- | --- | --- |
-| `dsh-pet/package.json` `dsh.bundle.patch` | `./cordis.patch.yml` | 保留为可选适配清单，M5 前不动 |
-| `dsh-pet/package.json` `dsh.client.inject` | `["@deepseek-ai/dsh-client-connection"]` | 仅浏览器插件形态需要；独立应用不走此字段 |
-| `dsh-pet/package.json` `dsh.compatibility.dshReleases` | 3 个版本声明 | 跟随上游更新，不构成耦合 |
-| `dsh-pet/package.json` `peerDependencies` | 9 个 `@deepseek-ai/*` + react/react-dom | 按 v1.3 3.4 全部降为可选；缺失时走内置实现 |
-| `dsh-pet/cordis.patch.yml` | 25 行，1 条 `insert`（id/name 均为 `dsh-pet`） | M5 移入 `src/adapters/dsh/` |
-| `dsh-pet/tsdown.config.mjs:42,58,76,106` | `/^@deepseek-ai\//` 外部化；3 个 shim 的 `alias` 与 `noExternal` | M1 反转默认：内核实现内部化，DSH 适配层才外部化 |
+| `app/package.json` `dsh.bundle.patch` | `./cordis.patch.yml` | 保留为可选适配清单，M5 前不动 |
+| `app/package.json` `dsh.client.inject` | `["@deepseek-ai/dsh-client-connection"]` | 仅浏览器插件形态需要；独立应用不走此字段 |
+| `app/package.json` `dsh.compatibility.dshReleases` | 3 个版本声明 | 跟随上游更新，不构成耦合 |
+| `app/package.json` `peerDependencies` | 9 个 `@deepseek-ai/*` + react/react-dom | 按 v1.3 3.4 全部降为可选；缺失时走内置实现 |
+| `app/cordis.patch.yml` | 25 行，1 条 `insert`（id/name 均为 `dsh-pet`） | M5 移入 `src/adapters/dsh/` |
+| `app/tsdown.config.mjs:42,58,76,106` | `/^@deepseek-ai\//` 外部化；3 个 shim 的 `alias` 与 `noExternal` | M1 反转默认：内核实现内部化，DSH 适配层才外部化 |
 
 ## 五、已有解耦成果（M1 的起点，不要重写）
 
 | 资产 | 路径 | 作用 |
 | --- | --- | --- |
-| 伪 ctx | `dsh-pet/src/standalone/context.ts`（196 行） | 实现 `webServer` / `effect` / `logger` / `on` / `commands` / `credentials` / `llm` / `agentDefaultModel` / `connection`，单项 effect 失败不拖垮插件 |
-| 模型门面 | `dsh-pet/src/standalone/llm-facade.ts` | `ctx.llm` 替身：有独立 AI 服务时转调，没有时显式不可用 |
-| 服务商名录 | `dsh-pet/src/standalone/services.ts`（152 行） | `deepseek-official` / `opencode-go` / `commandcode` / `custom` 四家的协议与地址唯一来源 |
-| 传输层 | `dsh-pet/src/standalone/ai-transport.ts`、`ai-provider/*`（10 文件） | openai-compatible 与 anthropic 两条协议分支、模型清单、连接测试、限额 |
-| 3 个 shim | `dsh-pet/src/standalone/shims/{dsh-llm,dsh-credentials,dsh-home-paths}.ts` | 各 13–40 行，只做转调或显式降级 |
-| 文件日志 | `dsh-pet/src/host/log-file.ts` | 无 `ctx.logger` 时的落盘出口，已支持复用 |
-| 独立 HTTP 边界 | `dsh-pet/src/standalone/server/*`（5 文件） | 按 `RegisteredRoute` 匹配，不硬编码前缀 |
+| 伪 ctx | `app/src/standalone/context.ts`（196 行） | 实现 `webServer` / `effect` / `logger` / `on` / `commands` / `credentials` / `llm` / `agentDefaultModel` / `connection`，单项 effect 失败不拖垮插件 |
+| 模型门面 | `app/src/standalone/llm-facade.ts` | `ctx.llm` 替身：有独立 AI 服务时转调，没有时显式不可用 |
+| 服务商名录 | `app/src/standalone/services.ts`（152 行） | `deepseek-official` / `opencode-go` / `commandcode` / `custom` 四家的协议与地址唯一来源 |
+| 传输层 | `app/src/standalone/ai-transport.ts`、`ai-provider/*`（10 文件） | openai-compatible 与 anthropic 两条协议分支、模型清单、连接测试、限额 |
+| 3 个 shim | `app/src/standalone/shims/{dsh-llm,dsh-credentials,dsh-home-paths}.ts` | 各 13–40 行，只做转调或显式降级 |
+| 文件日志 | `app/src/host/log-file.ts` | 无 `ctx.logger` 时的落盘出口，已支持复用 |
+| 独立 HTTP 边界 | `app/src/standalone/server/*`（5 文件） | 按 `RegisteredRoute` 匹配，不硬编码前缀 |
 
 结论　M1 的正确动作是「提升 + 反转」而不是「重写」：把 `standalone/context.ts` 提升为 `src/core/host-api`，让 host 与 client 也走同一套；把 `tsdown` 的默认从「外部化 @deepseek-ai」反转成「外部化 adapters/dsh」。这与 v1.3 1.4 的判断一致，但**工作量比 v1.3 估计的更小**，因为替身不是要新建的，而是已经跑通的。
 
@@ -107,7 +107,7 @@ v1.3 用「16 个文件 / 19 处 import」描述耦合面。实测该口径**低
 
 | 编号 | 断言 | 验证命令 |
 | --- | --- | --- |
-| C1 | `src/` 除 `adapters/dsh/` 外无 `@deepseek-ai/*` 值导入 | `grep -rn "from '@deepseek-ai" dsh-pet/src --include=*.ts \| grep -v adapters/dsh` 输出为空 |
+| C1 | `src/` 除 `adapters/dsh/` 外无 `@deepseek-ai/*` 值导入 | `grep -rn "from '@deepseek-ai" app/src --include=*.ts \| grep -v adapters/dsh` 输出为空 |
 | C2 | 除 `adapters/dsh/` 外无 `ctx.` 直接取用宿主服务 | 以 `core/host-api` 的接口类型替代 `ctx`，靠 `tsc --noEmit` 编译失败来兜底 |
 | C3 | 干净机器不装 DSH 可启动 | 新 Windows 用户下 `pnpm run standalone` 与 `pnpm run start:desktop` 均可跑 |
 | C4 | `pnpm ls @deepseek-ai --depth 0` 为空或全为 optional | 依赖 manifest 检查 |

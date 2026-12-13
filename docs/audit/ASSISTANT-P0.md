@@ -1,6 +1,6 @@
 # 助理 P0（回环通道 + 会话映射 + 审批转发）
 
-> 落位：`dsh-pet/src/host/assistant/`、`dsh-pet/src/host/routes/assistant.ts`。
+> 落位：`app/src/host/assistant/`、`app/src/host/routes/assistant.ts`。
 > 对应 `HANDOFF.md` 7.4 第 1 项；四层结构的**决策与不变量**记在这份文件里，代码里只留摘要。
 
 ## 一、四层结构
@@ -52,7 +52,7 @@
 ## 五、自测
 
 ```bash
-cd dsh-pet
+cd app
 pnpm run bundle
 node scripts/dev/assistant-e2e.mjs
 ```

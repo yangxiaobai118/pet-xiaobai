@@ -1,26 +1,26 @@
 # dsh-pet Electron 架构审计（ELECTRON-ARCHITECTURE）
 
-审计对象：本机克隆 `<REPO_ROOT>`（上游 `PC2005-cloud/dsh-pet`），HEAD = `7446334cdb0293a8c3889bde5f57e6da02169c69`，提交日期 2026-12-10；包根 `dsh-pet/`。Electron 版本固定 `45.5.0`（`dsh-pet/electron-builder.yml:42`、`dsh-pet/scripts/ensure-electron.mjs:19`）。
+审计对象：本机克隆 `<REPO_ROOT>`（上游 `PC2005-cloud/dsh-pet`），HEAD = `7446334cdb0293a8c3889bde5f57e6da02169c69`，提交日期 2026-12-10；包根 `app/`。Electron 版本固定 `45.5.0`（`app/electron-builder.yml:42`、`app/scripts/ensure-electron.mjs:19`）。
 审计日期：2026-12-11。
 审计方法：只读源码 + 引用关系核对（`read` / `glob` / `grep`），未启动应用、未运行测试；所有结论标注仓库相对路径与行号，无法从源码判定的一律写「待人工确认」。
 
 ## 1. 进程模型
 
-三种运行形态，进程拓扑不同，共用同一份桌面 Helper（`dsh-pet/runtime/electron-helper/main.js`，CJS，见 `dsh-pet/runtime/electron-helper/package.json:1-7`）：
+三种运行形态，进程拓扑不同，共用同一份桌面 Helper（`app/runtime/electron-helper/main.js`，CJS，见 `app/runtime/electron-helper/package.json:1-7`）：
 
 **形态 A：DSH 插件 + 双进程（`dsh web` / 桌面应用宿主内）**
-- 宿主半侧（`lib/index.js`，Cordis 插件）用 `child_process.spawn` 拉起 Electron 子进程执行 `runtime/electron-helper/main.js`；spawn 是唯一入口，环境经 `helperSpawnEnv()` 构造，会删掉 `ELECTRON_RUN_AS_NODE`、注入 `DSH_PET_HOST_PID` 与每次新生成的 `DSH_PET_CALLBACK_TOKEN`（`dsh-pet/src/host/helper/child.ts:163-178`）。
-- 父子通道是 **bridge 模式**（`DSH_PET_BRIDGE=1` 时）：渲染端每个请求写成一行 JSON 到子进程 stdout 上送，宿主应答不走近 0 号管道（Electron 主进程在 Windows 上收不到 piped stdin），改由 Helper 开 `127.0.0.1` 随机端口 HTTP 回调，按 id 唤醒等待中的请求（`dsh-pet/runtime/electron-helper/main.js:199-202`、`dsh-pet/runtime/electron-helper/main/bridge.js:1-8`、`41-45`）。
+- 宿主半侧（`lib/index.js`，Cordis 插件）用 `child_process.spawn` 拉起 Electron 子进程执行 `runtime/electron-helper/main.js`；spawn 是唯一入口，环境经 `helperSpawnEnv()` 构造，会删掉 `ELECTRON_RUN_AS_NODE`、注入 `DSH_PET_HOST_PID` 与每次新生成的 `DSH_PET_CALLBACK_TOKEN`（`app/src/host/helper/child.ts:163-178`）。
+- 父子通道是 **bridge 模式**（`DSH_PET_BRIDGE=1` 时）：渲染端每个请求写成一行 JSON 到子进程 stdout 上送，宿主应答不走近 0 号管道（Electron 主进程在 Windows 上收不到 piped stdin），改由 Helper 开 `127.0.0.1` 随机端口 HTTP 回调，按 id 唤醒等待中的请求（`app/runtime/electron-helper/main.js:199-202`、`app/runtime/electron-helper/main/bridge.js:1-8`、`41-45`）。
 - 自定义 scheme `dsh-pet-bridge` 承担渲染端全部请求，注册为 `standard/secure/supportFetchAPI/stream/bypassCSP/corsEnabled`（`main.js:184-196`）。
 
 **形态 B：独立应用 / 打包绿色包（单进程）**
-- 一个 Electron 进程里同时装「本机 HTTP 服务 + 插件宿主半边 + 桌面 Helper」：`src/app/main.ts` 先 `startRouter()` 拿到端口，再 `apply(context.ctx)`，最后 `createRequire(...)(helperMain)` 把 Helper 同进程加载（`dsh-pet/src/app/main.ts:152-197`）。
+- 一个 Electron 进程里同时装「本机 HTTP 服务 + 插件宿主半边 + 桌面 Helper」：`src/app/main.ts` 先 `startRouter()` 拿到端口，再 `apply(context.ctx)`，最后 `createRequire(...)(helperMain)` 把 Helper 同进程加载（`app/src/app/main.ts:152-197`）。
 - 同进程模式靠环境变量约定：`DSH_PET_IN_PROCESS=1`、`DSH_PET_APP_MODE=1`、`DSH_PET_OPEN_TARGET=standalone`，并**删除** `DSH_PET_HOST_PID`（同进程里设了会自己杀自己，`src/app/main.ts:159-168`）。Helper 侧据此注册同进程重建钩子 `globalThis.__dshPetRebuildUi`（`main.js:265-271`）。
-- 该形态下渲染端不再走 bridge：`BASE = ORIGIN + '/dsh-pet-7340'`（HTTP 直连本机服务，`dsh-pet/runtime/electron-helper/constants.js:167-169`）。
+- 该形态下渲染端不再走 bridge：`BASE = ORIGIN + '/dsh-pet-7340'`（HTTP 直连本机服务，`app/runtime/electron-helper/constants.js:167-169`）。
 
 **形态 C：DPI 探测臂**
-- 打包应用的真正入口是 `runtime/bootstrap.mjs`（`electron-builder.yml:16-19` 的 `extraMetadata.main`）：按 `DSH_PET_DPI_PROBE === '1'` 分叉——探测臂 `require('./electron-helper/main.js')`，应用臂 `await import('../lib/app.js')`；任何异常都写一行 stderr 后 `exit(1)`（打包应用无控制台，否则只剩「双击没反应」，`dsh-pet/runtime/bootstrap.mjs:13-28`）。
-- **为什么 main 不能直接指向 `lib/app.js`：** 探测子进程是用 `process.execPath` 重新拉起同一份入口并带 `--dsh-pet-dpi-probe` 的（`dsh-pet/runtime/electron-helper/main/dpi.js:106`、`153`）。若入口是 `lib/app.js`，探测进程会先执行 `requestSingleInstanceLock()` 并被父进程持有的锁挡掉、直接 `app.exit(0)`（`src/app/main.ts:94-99`），拿不到 `dsh-pet-primary-scale:` 那一行输出，父进程只能空等超时。`bootstrap.mjs` 把分叉提前到 `lib/app.js` 被求值之前，正是为了这条路（`electron-builder.yml:16-19` 的注释与 `main.js:273-279` 的探测臂一致）。
+- 打包应用的真正入口是 `runtime/bootstrap.mjs`（`electron-builder.yml:16-19` 的 `extraMetadata.main`）：按 `DSH_PET_DPI_PROBE === '1'` 分叉——探测臂 `require('./electron-helper/main.js')`，应用臂 `await import('../lib/app.js')`；任何异常都写一行 stderr 后 `exit(1)`（打包应用无控制台，否则只剩「双击没反应」，`app/runtime/bootstrap.mjs:13-28`）。
+- **为什么 main 不能直接指向 `lib/app.js`：** 探测子进程是用 `process.execPath` 重新拉起同一份入口并带 `--dsh-pet-dpi-probe` 的（`app/runtime/electron-helper/main/dpi.js:106`、`153`）。若入口是 `lib/app.js`，探测进程会先执行 `requestSingleInstanceLock()` 并被父进程持有的锁挡掉、直接 `app.exit(0)`（`src/app/main.ts:94-99`），拿不到 `dsh-pet-primary-scale:` 那一行输出，父进程只能空等超时。`bootstrap.mjs` 把分叉提前到 `lib/app.js` 被求值之前，正是为了这条路（`electron-builder.yml:16-19` 的注释与 `main.js:273-279` 的探测臂一致）。
 
 **preload**
 - 每个宠物窗口一个 preload：`runtime/electron-helper/preload.js`，只做 IPC 转发、不持状态、不做判定（`preload.js:1-9`）。`ipcRenderer` 在整个 `runtime/` 里只出现在这一个文件（grep 实测），渲染端脚本通过 `window.petBridge` 访问。
@@ -101,13 +101,13 @@
 
 ## 5. 素材加载路径（asar 内 `assets/webm` 如何被读取）
 
-1. 渲染端不直接读文件，统一拼 URL：`BASE = BRIDGE ? 'dsh-pet-bridge://dsh-pet/dsh-pet-7340' : ORIGIN + '/dsh-pet-7340'`（`runtime/electron-helper/constants.js:167-169`）。
+1. 渲染端不直接读文件，统一拼 URL：`BASE = BRIDGE ? 'dsh-pet-bridge://app/dsh-pet-7340' : ORIGIN + '/dsh-pet-7340'`（`runtime/electron-helper/constants.js:167-169`）。
 2. 动画地址 = `assetBase + 文件名 + '.webm'`，`assetBase = BASE + '/thumb/' + 素材根 + '/'`（`sprite.js:98-100`、`sprite/playback.js:39`）。
 3. 该 URL 落到宿主半侧的 `/thumb` 路由：`src/host/routes/assets.ts` 先拆 scope，再按「用户层优先、包内兜底」的固定次序查文件，扩展名只允许 `.webm`/`.mov`，否则 400（`assets.ts:22-27`、`125-126`、`136`、`146-153`）。
 4. 路径守卫与流式应答在 `src/host/http.ts`：`resolveAsset()` 把相对路径限定在给定根内（`http.ts:76`、`5`），命中后 `createReadStream` 输出，并支持单段 `Range`（视频中途补数据必须支持，`http.ts:8`、`105`、`134-168`）。
 5. 打包后素材在 **asar 内**：`PACKAGE_ROOT` 由 `lib` 产物位置反推包根（`src/host/paths.ts:12`），打包即指向 `resources/app.asar`；`electron-builder.yml:8` 写明「asar 打开：素材（webm 51 MB）留在包内由主进程 fs 读取；没有原生模块需要 unpack」，即依赖 Electron 对 asar 的 fs 透明读取，未使用 `asarUnpack`。
 6. bridge 模式（插件形态）二进制不过管道：宿主只回绝对路径，由 Helper 自行读盘并按 `Range` 应答（`main.js:199-202`、`main/bridge.js:12`、`runtime/electron-helper/range.js`）。
-7. 前端素材白名单是两处独立真源（`package.json` 的 `files` 与 `electron-builder.yml` 的 `files`），注释明确「新增素材目录时必须两边都加，否则打包应用里那个功能静默失效」（`electron-builder.yml:26-27`；`dsh-pet/package.json:61-75`）。
+7. 前端素材白名单是两处独立真源（`package.json` 的 `files` 与 `electron-builder.yml` 的 `files`），注释明确「新增素材目录时必须两边都加，否则打包应用里那个功能静默失效」（`electron-builder.yml:26-27`；`app/package.json:61-75`）。
 
 ## 6. 安全现状
 
@@ -145,7 +145,7 @@
 | 渲染端权限门禁 | **缺失**：无 `setPermissionRequestHandler`，无截图授权 | 需补权限回调（至少覆盖 `desktopCapturer` 与未来媒体设备） | `runtime/` grep 无命中；`ipc.js:208-224` |
 | 导航 / 新窗口限制 | **缺失**：无 `will-navigate`、无 `setWindowOpenHandler` | 当前仅加载本地文件，风险有限，但无硬门禁 | `runtime/` grep 无命中；`windows.js:375` 用 `loadFile` |
 | 渲染进程沙箱 | **未开**：`sandbox: false`；Windows 默认关 GPU 沙箱 | 与「最小权限 preload」目标相反；开 `sandbox: true` 需先改造 preload（当前 `require('electron')` 依赖未沙箱化） | `windows.js:312`；`main.js:141-151` |
-| `utilityProcess` 跑插件 | **不存在**：无插件宿主，`utilityProcess` 全仓零命中；`pet pack` 只是素材 + 配置数据 | 属架构级新增，不是改造 | grep `utilityProcess` 无命中；`dsh-pet/package.json:61-75`（发布物只含素材） |
+| `utilityProcess` 跑插件 | **不存在**：无插件宿主，`utilityProcess` 全仓零命中；`pet pack` 只是素材 + 配置数据 | 属架构级新增，不是改造 | grep `utilityProcess` 无命中；`app/package.json:61-75`（发布物只含素材） |
 | child process 跑 MCP | **不存在**：全仓无 MCP 相关代码（`grep -i mcp` 无命中） | 属全新子系统 | `src` grep 无命中 |
 | 单实例 / 进程边界 | 单实例锁只在应用形态；插件形态依赖宿主；Helper 无锁 | 若目标要求「插件进程级隔离」，需引入进程边界与锁策略 | `src/app/main.ts:93-99`；`main.js:205-209` |
 | 子进程通道鉴权 | **已具备**（可作为目标架构的现成基础）：每次拉起生成退出令牌、`timingSafeEqual` 定长比较、回调端口仅回环 | 可复用，但只覆盖 `/quit`，业务请求无逐条鉴权 | `src/host/helper/child.ts:156-176`；`main/bridge.js:17-23` |

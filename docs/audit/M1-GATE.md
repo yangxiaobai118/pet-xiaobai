@@ -112,7 +112,7 @@ run3 = 870 ms
 
 **因此本轮不下「绿色包不可用」的结论**，改为「**在本环境无法验证**」。要在干净机器（普通命令行或双击启动、无受限令牌）上复验，命令与判定标准见 RISK-REGISTER R-19。
 
-补一条直接证据：仓库代码里已经记录过同一症状。`dsh-pet/runtime/electron-helper/main.js:143-150` 的注释原文写着——
+补一条直接证据：仓库代码里已经记录过同一症状。`app/runtime/electron-helper/main.js:143-150` 的注释原文写着——
 
 > 装了虚拟显示器（ToDesk / 远程桌面 IDD 之类）时，GPU 进程沙箱会在初始化阶段以 STATUS_BREAKPOINT 反复崩掉，浏览器进程随即以 0x80000003 退出……`--disable-gpu` 与 `--use-angle` 无效，`--disable-gpu-sandbox` 有效。
 
@@ -127,7 +127,7 @@ run3 = 870 ms
 ```powershell
 # 冷启动（独立模式，跑 3 次取中位）
 $sw = [Diagnostics.Stopwatch]::StartNew()
-$p = Start-Process node -ArgumentList 'lib/standalone.js' -WorkingDirectory 'dsh-pet' -PassThru -RedirectStandardOutput out.txt
+$p = Start-Process node -ArgumentList 'lib/standalone.js' -WorkingDirectory 'app' -PassThru -RedirectStandardOutput out.txt
 while (-not (Select-String -Path out.txt -Pattern '已监听' -Quiet)) { Start-Sleep -Milliseconds 25 }
 $sw.ElapsedMilliseconds
 taskkill /PID $p.Id /T /F
@@ -151,7 +151,7 @@ fps 已于 2026-12-12 补测通过（见第八节）。
 ## 八、fps 复测步骤（2026-12-12 实测）
 
 ```bash
-cd dsh-pet
+cd app
 pnpm run bundle && pnpm run build:desktop-core     # 缺 shared-core.js 时渲染端根本起不来
 # 用程序目录数据（仓库已 gitignore）放一只桌面宠物，不要动用户真实配置
 cat > data/main-config.jsonc <<'JSON'

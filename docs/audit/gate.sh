@@ -9,16 +9,16 @@
 # 退出码：0 = 全部门禁通过（含"已知失败"降级为警告）；非 0 = 出现了新的失败。
 #
 # 已知失败（KNOWN_FAIL）：上游 HEAD 7446334 自身不通过的项。
-# 现状只有一项：format:check 在 dsh-pet/electron-builder.yml:78
+# 现状只有一项：format:check 在 app/electron-builder.yml:78
 #   期望 identity: '-'，实际 identity: "-"（YAML 引号风格）。
 # M0 的硬约束是"不修改任何源码"，所以这里只降级为警告并打印修复提示，
 # 已知失败（KNOWN_FAIL）：机制保留，当前为空。
-# M0 期唯一一项是 format:check（dsh-pet/electron-builder.yml:78 期望 identity: '-'），
+# M0 期唯一一项是 format:check（app/electron-builder.yml:78 期望 identity: '-'），
 # 已在 M1 开局用一个字符的提交修掉，故不再豁免：任何一项失败都判失败。
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PKG_DIR="$REPO_ROOT/dsh-pet"
+PKG_DIR="$REPO_ROOT/app"
 MODE="${1:-full}"
 KNOWN_FAIL=""
 

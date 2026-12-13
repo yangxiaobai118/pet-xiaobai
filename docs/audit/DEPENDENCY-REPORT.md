@@ -1,8 +1,8 @@
 # dsh-pet 依赖审计报告（M0 · DEPENDENCY-REPORT）
 
-- **审计对象**：本机 clone `<REPO_ROOT>`（上游 `PC2005-cloud/dsh-pet`），HEAD `7446334cdb0293a8c3889bde5f57e6da02169c69`（2026-12-10）；被审包为 `dsh-pet/`（`dsh-pet/package.json` 版本 **0.4.13**）。
+- **审计对象**：本机 clone `<REPO_ROOT>`（上游 `PC2005-cloud/dsh-pet`），HEAD `7446334cdb0293a8c3889bde5f57e6da02169c69`（2026-12-10）；被审包为 `app/`（`app/package.json` 版本 **0.4.13**）。
 - **审计日期**：2026-12-11
-- **审计方法**：纯只读静态审计——只用 `read` / `glob` / `grep`，读取 `dsh-pet/package.json`、`dsh-pet/pnpm-lock.yaml`、`dsh-pet/pnpm-workspace.yaml`、`dsh-pet/electron-builder.yml`、源码 import 语句，以及 `dsh-pet/node_modules/.pnpm/` 下已安装包的 `package.json` 许可字段。**未执行** `pnpm install` / `npm ls` / `license-checker` / 任何 git 或网络操作，因此依赖树统计是**lockfile 口径**，不是运行期解析结果；所有数字均给出统计方法与误差范围。
+- **审计方法**：纯只读静态审计——只用 `read` / `glob` / `grep`，读取 `app/package.json`、`app/pnpm-lock.yaml`、`app/pnpm-workspace.yaml`、`app/electron-builder.yml`、源码 import 语句，以及 `app/node_modules/.pnpm/` 下已安装包的 `package.json` 许可字段。**未执行** `pnpm install` / `npm ls` / `license-checker` / 任何 git 或网络操作，因此依赖树统计是**lockfile 口径**，不是运行期解析结果；所有数字均给出统计方法与误差范围。
 - **口径**：`^` 依赖写「声明范围 → lock 解析版本」；未在本次读取到许可字段的一律写「待核」，不做推断。
 
 ---
@@ -11,12 +11,12 @@
 
 | 类别 | 数量 | 说明 | 证据 |
 | --- | --- | --- | --- |
-| `dependencies`（runtime） | **6** | 随 npm 包安装到用户侧 | `dsh-pet/package.json:106-113` |
-| `peerDependencies` | **11** | 其中 **9 个 `@deepseek-ai/*`** + `react` + `react-dom`，由宿主提供，本包不打包 | `dsh-pet/package.json:132-144` |
-| `devDependencies` | **26** | 构建 / 类型 / lint / 打包 / 浏览器测试 | `dsh-pet/package.json:145-172` |
+| `dependencies`（runtime） | **6** | 随 npm 包安装到用户侧 | `app/package.json:106-113` |
+| `peerDependencies` | **11** | 其中 **9 个 `@deepseek-ai/*`** + `react` + `react-dom`，由宿主提供，本包不打包 | `app/package.json:132-144` |
+| `devDependencies` | **26** | 构建 / 类型 / lint / 打包 / 浏览器测试 | `app/package.json:145-172` |
 | 直接依赖合计 | **43** | 6 + 11 + 26 | 同上 |
-| 包管理器 | **pnpm**（lockfile v9.0） | 不是 npm | `dsh-pet/pnpm-lock.yaml:1`；`dsh-pet/pnpm-lock.yaml:3-5`（`autoInstallPeers: true`） |
-| `engines.node` | `>=22.12.0` | 下限由 `@electron/get@5.1.0` 的 engines 决定 | `dsh-pet/package.json:103-105`；`:40` 注释 |
+| 包管理器 | **pnpm**（lockfile v9.0） | 不是 npm | `app/pnpm-lock.yaml:1`；`app/pnpm-lock.yaml:3-5`（`autoInstallPeers: true`） |
+| `engines.node` | `>=22.12.0` | 下限由 `@electron/get@5.1.0` 的 engines 决定 | `app/package.json:103-105`；`:40` 注释 |
 
 > **与任务书转述的一处修正**：peer 里的 `@deepseek-ai/*` 不是 8 个而是 **9 个**（多出 `@deepseek-ai/dsh-llm`）。见 `package.json:133-141`。
 
@@ -101,7 +101,7 @@
 
 ### 3.1 统计方法（可复现）
 
-对 `dsh-pet/pnpm-lock.yaml`（**5380 行**）做结构性 grep：
+对 `app/pnpm-lock.yaml`（**5380 行**）做结构性 grep：
 
 | 统计量 | 方法 | 结果 |
 | --- | --- | --- |
@@ -115,7 +115,7 @@
 
 - **lockfile 口径：595 个「包@版本」、595 个安装实例、约 1190 个 lock 条目 + 1 个 importer**。相对 43 个直接依赖，传递依赖约 **560 余个版本级条目**。
 - **误差 1（口径偏大）**：595 里包含**全平台可选二进制**（`@rolldown/binding-*` 11 个、`@oxc-parser/binding-*` 10 个、`@oxc-resolver/binding-*` 12 个、`@oxc-transform/binding-*` 10 个、`node-addon-require-builtin-*` 9 个），单平台实际安装量明显小于 595。本次未按 `os`/`cpu` 字段逐条过滤——那需要执行脚本，超出只读审计范围。
-- **误差 2（无法交叉验证）**：`dsh-pet/node_modules/.pnpm/` 目录存在（说明依赖已安装），但目录数需 shell 计数，本次未统计，故无法核对「lock 条数 = 实际目录数」。
+- **误差 2（无法交叉验证）**：`app/node_modules/.pnpm/` 目录存在（说明依赖已安装），但目录数需 shell 计数，本次未统计，故无法核对「lock 条数 = 实际目录数」。
 - **误差 3（peer 自动安装）**：`pnpm-lock.yaml:3-5` 开 `autoInstallPeers: true`，peer 依赖被真实装进树里；`importers:` 段只列 `dependencies`/`devDependencies`，所以「直接依赖 43」与「importer 条目 32」不是同一口径（差的 11 个就是 peer）。
 - **明确声明：以上为估算，不伪造精确安装包数**。要拿到精确值需在可执行环境跑 `pnpm licenses list --json` / `pnpm list --depth Infinity`。
 
@@ -152,7 +152,7 @@
 | 事实 | 证据 |
 | --- | --- |
 | 9 个 `@deepseek-ai/*` peer 全部在公共 registry 可解析、可安装，锁定到 **0.2.2-rc.5**（`cordis` 为 4.1.0），已实测可安装 | `pnpm-lock.yaml:32-111`（importers 段逐个列出 `specifier` 与 `version`）；任务书给出的 0.2.2-rc.5 实测结论 |
-| 已装进本机 `node_modules/.pnpm/`（存在 `@deepseek-ai+cordis@4.1.0…`、`@deepseek-ai+dsh-llm@0.2.2-rc.5…` 等目录） | `glob dsh-pet/node_modules/.pnpm/*/node_modules/@deepseek-ai/cordis/package.json` 命中 |
+| 已装进本机 `node_modules/.pnpm/`（存在 `@deepseek-ai+cordis@4.1.0…`、`@deepseek-ai+dsh-llm@0.2.2-rc.5…` 等目录） | `glob app/node_modules/.pnpm/*/node_modules/@deepseek-ai/cordis/package.json` 命中 |
 | 版本新鲜度受 pnpm 的 `minimumReleaseAge` 策略约束，故在 workspace 配置里对 25 个 `@deepseek-ai/*@0.2.2-rc.5` 与 `openai@7.39.0` 显式豁免 | `pnpm-workspace.yaml:7-33` |
 | 声明的 DSH 兼容版本只有三版且全为 compatible | `package.json:118-124`（`0.2.2-alpha.2` / `0.2.2-rc.1` / `0.2.2-rc.5`） |
 
@@ -172,7 +172,7 @@
 
 | 项 | 结论 | 证据 |
 | --- | --- | --- |
-| 本包代码 | **MIT**（Copyright (c) 2026 PC2005-cloud） | `dsh-pet/LICENSE:1-3`；`package.json:102` |
+| 本包代码 | **MIT**（Copyright (c) 2026 PC2005-cloud） | `app/LICENSE:1-3`；`package.json:102` |
 | 仓库文档是否另有许可声明 | README 只有一节「许可」，代码部分写 MIT | `README.md:334-340` |
 | **运行时依赖里的强 copyleft** | **`@andresaya/edge-tts` = GPL-3.0-only**（runtime 依赖，非 dev） | `node_modules/.pnpm/@andresaya+edge-tts@1.9.1/.../package.json:19`；`package.json:107` |
 | 其余 runtime | Apache-2.0（openai）、MIT（anthropic sdk / zod / @electron/get）、BSD-2-Clause（extract-zip） | 见 §2.1 |
@@ -196,17 +196,17 @@
 - `README.md:338`：二创在 GitHub 仓库、产品官网等公开渠道**须署名** `https://github.com/PC2005-cloud/dsh-pet`。
 - `README.md:339`：形象为社区二创的 DeepSeek「大肥鱼」（鲸鱼娘），**非官方形象**；原型「溟月」出自 B 站 @上善无形，DeepSeek 版设计出自 B 站 @ZipZipPipe。
 - `README.md:340`：形象授权 **CC BY-NC-SA 4.0**（署名 · **非商业** · 相同方式共享），并引用声明原文「不可以以任何形式商业化」。
-- `dsh-pet/README.md:7`：`许可：代码 MIT；素材禁止商用；二创在公开渠道须署名`。
+- `app/README.md:7`：`许可：代码 MIT；素材禁止商用；二创在公开渠道须署名`。
 - 仓库内**没有** `ASSET-LICENSES.md` / `THIRD-PARTY-NOTICES.md`（本轮 `glob` 未发现此类文件）。
 
 | 素材类 | 数量 / 体积 | 仓库内的授权说明 | 是否允许商用 | 证据 |
 | --- | --- | --- | --- | --- |
-| `assets/webm/`（动画） | 115 / 55.8 MB | 「素材允许开源使用，授权参考形象授权」+ 形象 CC BY-NC-SA 4.0 | **不允许商用**（形象层面明确禁止商业化）；开源分发需署名 + 相同方式共享 | `README.md:337-340`；`dsh-pet/README.md:7` |
+| `assets/webm/`（动画） | 115 / 55.8 MB | 「素材允许开源使用，授权参考形象授权」+ 形象 CC BY-NC-SA 4.0 | **不允许商用**（形象层面明确禁止商业化）；开源分发需署名 + 相同方式共享 | `README.md:337-340`；`app/README.md:7` |
 | `assets/preview/`（GIF） | 110 / 66.6 MB | 与动画同源，仅展示用途 | **不允许商用** | 同上；`README.md:111` |
-| `assets/fonts/上首软糖体.ttf` | 1 / 3.9 MB | **仓库内无任何字体授权说明**（grep 未命中） | **待人工确认** | `glob dsh-pet/assets/fonts/*`；`shared/fonts.ts` 仅列预设，未含许可 |
-| `assets/memes/`（表情包） | 27 / 4.7 MB | 随「素材」条款；含角色形象，其中若干为网络梗图衍生 | **不允许商用**（形象层面）；单张梗图另有版权风险 → **待人工确认** | `README.md:337`；`glob dsh-pet/assets/memes/*`（27 个中文文件名梗图） |
-| `assets/pic/`（光标/通知图标） | 8 / 588 KB | 随「素材」条款 | 含角色形象的图标**不允许商用**；纯图形图标**待人工确认** | `README.md:337`；`glob dsh-pet/assets/pic/*` |
-| `assets/sound/click-duck.wav` | 1 / 32 KB | **无说明**（来源、作者、许可均未标注） | **待人工确认** | `glob dsh-pet/assets/sound/*` |
+| `assets/fonts/上首软糖体.ttf` | 1 / 3.9 MB | **仓库内无任何字体授权说明**（grep 未命中） | **待人工确认** | `glob app/assets/fonts/*`；`shared/fonts.ts` 仅列预设，未含许可 |
+| `assets/memes/`（表情包） | 27 / 4.7 MB | 随「素材」条款；含角色形象，其中若干为网络梗图衍生 | **不允许商用**（形象层面）；单张梗图另有版权风险 → **待人工确认** | `README.md:337`；`glob app/assets/memes/*`（27 个中文文件名梗图） |
+| `assets/pic/`（光标/通知图标） | 8 / 588 KB | 随「素材」条款 | 含角色形象的图标**不允许商用**；纯图形图标**待人工确认** | `README.md:337`；`glob app/assets/pic/*` |
+| `assets/sound/click-duck.wav` | 1 / 32 KB | **无说明**（来源、作者、许可均未标注） | **待人工确认** | `glob app/assets/sound/*` |
 | `assets/logo.png`、`assets/main-character.png` | 各 1 | 形象衍生图 | **不允许商用** | `README.md:339-340` |
 | `prompts/`（提示词） | 仓库根目录配方 | 被 `README.md:337` 归入「素材（动画/提示词/源视频）」 | 允许开源使用；商用取决于形象 → **待人工确认** | `README.md:337`；`MAKE-YOUR-OWN-PET.md:1-20` |
 | `video/` 源视频 | 不入 git（Release `assets-videos.zip`） | 同上 | 同上 | `MAKE-YOUR-OWN-PET.md:16-20` |
@@ -261,7 +261,7 @@
 
 ## 7. 传递依赖许可扫描建议（CI）
 
-`v1.3` 要求产出 **`THIRD-PARTY-NOTICES.md`**。实测：仓库根与 `dsh-pet/` 下**都没有**该文件（`glob THIRD-PARTY-NOTICES*` 只命中 `node_modules` 里 prettier 自带的同名文件），也**没有** `ASSET-LICENSES.md`（`glob ASSET-LICENSES.md` 无结果）。CI 只有三个 workflow，均非许可扫描：`.github/workflows/hevc-alpha.yml`（Safari/HEVC 转码）、`release-app.yml`（桌面绿色包发版，见 `INSTALL.md:122`）、`site.yml`。建议在 CI 增加「许可闸门」：
+`v1.3` 要求产出 **`THIRD-PARTY-NOTICES.md`**。实测：仓库根与 `app/` 下**都没有**该文件（`glob THIRD-PARTY-NOTICES*` 只命中 `node_modules` 里 prettier 自带的同名文件），也**没有** `ASSET-LICENSES.md`（`glob ASSET-LICENSES.md` 无结果）。CI 只有三个 workflow，均非许可扫描：`.github/workflows/hevc-alpha.yml`（Safari/HEVC 转码）、`release-app.yml`（桌面绿色包发版，见 `INSTALL.md:122`）、`site.yml`。建议在 CI 增加「许可闸门」：
 
 | 步骤 | 命令（示意） | 失败阈值 | 产物 |
 | --- | --- | --- | --- |
@@ -287,7 +287,7 @@
 | --- | --- | --- | --- |
 | 1 | 包管理器 = **npm** | **pnpm**：`pnpm-lock.yaml`（`lockfileVersion: '9.0'`）、`pnpm-workspace.yaml`、`node_modules/.pnpm/` 布局、脚本里 `pnpm exec playwright …` | **结论错误**：包管理器是 pnpm，lockfile 已存在且格式明确 |
 | 2 | **无 workspace** | 存在 `pnpm-workspace.yaml`，但 `packages: []` —— 它是「单包工程的 pnpm v11 settings 文件」，不是多包 workspace | **表述需修正**：不是「无 workspace 文件」，而是「有 workspace 文件但只用于 settings/overrides」 |
-| 3 | **lockfile 待确认** | `dsh-pet/pnpm-lock.yaml`：5380 行、595 个包版本、595 个安装实例、1 个 importer（见 §3） | **已可确认**：lockfile 存在且可统计 |
+| 3 | **lockfile 待确认** | `app/pnpm-lock.yaml`：5380 行、595 个包版本、595 个安装实例、1 个 importer（见 §3） | **已可确认**：lockfile 存在且可统计 |
 | 4 | 未提 overrides | `pnpm-workspace.yaml:34-35` 用 `overrides: rolldown: 1.0.0-beta.7` 强制全树（含 tsdown 嵌套）统一 rolldown；`:5-6` `allowBuilds: electron-winstaller: false` | **漏项**：这两条是「依赖树可复现」的关键设置 |
 | 5 | 未提 peer 安装策略 | `pnpm-lock.yaml:3-5` `autoInstallPeers: true`；`pnpm-workspace.yaml:7-33` 对 25 个 `@deepseek-ai/*@0.2.2-rc.5` + `openai@7.39.0` 做 `minimumReleaseAgeExclude` 豁免 | **漏项**：这是「0.2.2-rc.5 为什么能装」的直接原因 |
 | 6 | 未提原生模块结论 | 零原生模块（5 条证据见 §4），且 `requiresBuild: true` **0 命中** | **新增结论** |
@@ -311,4 +311,4 @@
 
 ---
 
-**证据完备性说明**：本文所有版本号取自 `dsh-pet/package.json` 与 `dsh-pet/pnpm-lock.yaml`；许可字段取自本机 `node_modules/.pnpm/` 下对应包 `package.json` 的 `license` 行（已注行号）；用途均以源码 `import` 语句或模块头注释为据。依赖树规模为 lockfile 口径估算，方法与误差已在 §3 明示；本次**未执行**任何安装、扫描或运行期验证。
+**证据完备性说明**：本文所有版本号取自 `app/package.json` 与 `app/pnpm-lock.yaml`；许可字段取自本机 `node_modules/.pnpm/` 下对应包 `package.json` 的 `license` 行（已注行号）；用途均以源码 `import` 语句或模块头注释为据。依赖树规模为 lockfile 口径估算，方法与误差已在 §3 明示；本次**未执行**任何安装、扫描或运行期验证。

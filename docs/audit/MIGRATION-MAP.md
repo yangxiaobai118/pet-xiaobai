@@ -8,10 +8,10 @@
 
 ## 一、阶段一目标结构
 
-沿用单包（`dsh-pet/package.json` 与 `pnpm-lock.yaml` 不动），只在 `src/` 下做领域分层。
+沿用单包（`app/package.json` 与 `pnpm-lock.yaml` 不动），只在 `src/` 下做领域分层。
 
 ```
-dsh-pet/
+app/
   src/
     app/          Electron 主进程、窗口、托盘、单实例          现 5 文件
     client/       React UI、桌宠渲染、设置中心、聊天面板        现 237 文件
@@ -35,15 +35,15 @@ dsh-pet/
 
 | 原位置 | 目标 | 文件数 | 处置 | 依据 |
 | --- | --- | --- | --- | --- |
-| `dsh-pet/src/app` | `src/app` | 5 | 直接迁移，补 IPC 注册 | 桌面入口与单实例逻辑在此 |
-| `dsh-pet/src/client` | `src/client` | 237 | 迁移，只改 IPC 调用层与 `ui-primitives` 引用 | UI 与 8 语言已完整，重写无收益 |
-| `dsh-pet/src/host` | `src/core` + `src/adapters/dsh` | 272 | 按第三节判据拆分 | 整包搬进适配层会把核心逻辑埋进兼容层 |
-| `dsh-pet/src/shared` | `src/shared` | 161 | 直接迁移 | 纯函数与类型，无宿主依赖 |
-| `dsh-pet/src/standalone` | `src/standalone` → 部分提升进 `src/core` | 66 | 迁移；伪 ctx 与模型门面提升为内核 | 独立运行能力已存在且已实测可跑 |
-| `dsh-pet/runtime` + 根 `runtime/` | `src/runtime` | 37 | 直接迁移，**保持 bootstrap 先分叉探测** | 顺序改了会抢单实例锁 |
-| `dsh-pet/scripts` | `scripts` | 17 | 直接迁移 | 构建链不变 |
-| `dsh-pet/assets` | `assets` | 115 webm | 直接迁移，补 Pet Pack 元数据 | 路径不变，asar 内读取 |
-| `dsh-pet/cordis.patch.yml` | `src/adapters/dsh/` | 1 | 移动 | DSH 插件形态降为可选 |
+| `app/src/app` | `src/app` | 5 | 直接迁移，补 IPC 注册 | 桌面入口与单实例逻辑在此 |
+| `app/src/client` | `src/client` | 237 | 迁移，只改 IPC 调用层与 `ui-primitives` 引用 | UI 与 8 语言已完整，重写无收益 |
+| `app/src/host` | `src/core` + `src/adapters/dsh` | 272 | 按第三节判据拆分 | 整包搬进适配层会把核心逻辑埋进兼容层 |
+| `app/src/shared` | `src/shared` | 161 | 直接迁移 | 纯函数与类型，无宿主依赖 |
+| `app/src/standalone` | `src/standalone` → 部分提升进 `src/core` | 66 | 迁移；伪 ctx 与模型门面提升为内核 | 独立运行能力已存在且已实测可跑 |
+| `app/runtime` + 根 `runtime/` | `src/runtime` | 37 | 直接迁移，**保持 bootstrap 先分叉探测** | 顺序改了会抢单实例锁 |
+| `app/scripts` | `scripts` | 17 | 直接迁移 | 构建链不变 |
+| `app/assets` | `assets` | 115 webm | 直接迁移，补 Pet Pack 元数据 | 路径不变，asar 内读取 |
+| `app/cordis.patch.yml` | `src/adapters/dsh/` | 1 | 移动 | DSH 插件形态降为可选 |
 | `platform/`（IM 接入） | —— | **0** | **不存在，删除该项** | 本 commit 全仓库无 `platform/` 目录，`telegram/discord/feishu/wechat/onebot/qqbot/dingtalk` 在 `src/**/*.ts` 零命中 |
 
 ## 三、`src/host` 272 文件的拆分判据
@@ -128,7 +128,7 @@ dsh-pet/
 
 | 编号 | 断言 | 方式 |
 | --- | --- | --- |
-| M1 | `src/core`、`src/client`、`src/app`、`src/runtime` 中无 `@deepseek-ai/*` 值导入 | `grep -rn "from '@deepseek-ai" dsh-pet/src --include=*.ts \| grep -v adapters/dsh` 为空 |
+| M1 | `src/core`、`src/client`、`src/app`、`src/runtime` 中无 `@deepseek-ai/*` 值导入 | `grep -rn "from '@deepseek-ai" app/src --include=*.ts \| grep -v adapters/dsh` 为空 |
 | M2 | `adapters/dsh` 之外无 `ctx.<service>` 裸取用 | 接口类型化 + `tsc` |
 | M3 | 迁移前后 `pnpm test` 用例数不减少（3246 条为基线） | 单测计数比对 |
 | M4 | 目录拆分提交为纯 rename | `git diff --stat -M` 显示 100% 相似度 |

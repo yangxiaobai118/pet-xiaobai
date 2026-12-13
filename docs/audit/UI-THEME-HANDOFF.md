@@ -1,7 +1,7 @@
 # 外观主题交接（UI-THEME HANDOFF）
 
 > 交接时刻：2026-12-13 21:03 → **21:25 收尾**。分支 `independent-main`，源码 HEAD `a4936e8`
-> （收尾这轮只改 `docs/audit/` 两份文档，`dsh-pet/src` 零改动、工作树干净）。
+> （收尾这轮只改 `docs/audit/` 两份文档，`app/src` 零改动、工作树干净）。
 > 读法：**先读这一页**（现状 / 改动 / 验收 / 坑 / 下一步）；设计规格回 `UI-THEME.md`；
 > 环境类坑（打包要换盘符、`ELECTRON_RUN_AS_NODE`、只能用 pnpm）见 `HANDOFF.md` 第二节。
 >
@@ -157,7 +157,7 @@ min 159 / max 165）——与上表同档，说明读数不是调试端口带来
 
 ### 6.2 经典主题零覆盖的像素证据（原第八节第 6 项）
 
-做法：`git archive f59dc90^`（M1 之前的 `34588d7`）导出 `dsh-pet/` → `node_modules` 用 junction 复用 →
+做法：`git archive f59dc90^`（M1 之前的 `34588d7`）导出 `app/` → `node_modules` 用 junction 复用 →
 `pnpm run bundle` → 用同一支 `scripts/dev/settings-shot.mjs` 拍 `--tab dash|pets`；当前构建再拍
 `--appearance classic` 的同两个分区，Pillow 逐像素比对：
 

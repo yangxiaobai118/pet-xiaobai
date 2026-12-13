@@ -13,7 +13,7 @@
   "_comment": [
     "=============== dsh-cordis-probe 包清单说明 ===============",
     "【它是什么】仓库级测试工具，和 tools/api-tester.html 同级：那个测 HTTP 接口，这个测 Cordis 服务。",
-    "【为什么在 tools/ 而不是 dsh-pet/】它是「第三方消费者」的模拟，不属于 dsh-pet 包的发布内容，",
+    "【为什么在 tools/ 而不是 app/】它是「第三方消费者」的模拟，不属于 dsh-pet 包的发布内容，",
     "  所以不写进 dsh-pet 的 files 白名单，也不进 dsh-pet 的 lint / format:check 作用域。",
     "【没有构建】lib/client.js 是手写的经典脚本，直接进 DSH 的模块系统，不跑 tsdown。",
     "  对应的就是 dsh-pet 里 src/client/index.ts + tsdown 打包后的那两行契约，只是省掉了构建。",
