@@ -4,12 +4,14 @@ import { test } from 'node:test';
 import type { RegisteredRoute } from '../core/host-api/context.ts';
 import { createRequestSecurity } from '../standalone/request-security.ts';
 import { MAX_REQUEST_BYTES, MAX_SETTINGS_BYTES } from '../standalone/request-body.ts';
+import type { Appearance } from '../shared/appearance.ts';
 import { startRouter } from './router.ts';
 
 async function start(
   routes: RegisteredRoute[] = [],
   log: (message: string) => void = () => {},
   chatPanelScript?: () => string | undefined,
+  appearance?: () => Appearance,
 ) {
   const security = createRequestSecurity();
   const server = await startRouter(routes, {
@@ -18,6 +20,7 @@ async function start(
     status: (port) => ({ audit: true, port }),
     landingPage: () => '<html>local app</html>',
     ...(chatPanelScript ? { chatPanelScript } : {}),
+    ...(appearance ? { appearance } : {}),
   });
   return { ...server, security, base: `http://127.0.0.1:${server.port}` };
 }
@@ -121,6 +124,17 @@ test('invalid URL and percent encodings return 400 and leave the app service ava
     const shell = await fetch(server.base + '/standalone-ai/');
     assert.equal(shell.status, 200);
     assert.ok(!(await shell.text()).includes(server.security.token));
+  } finally {
+    await server.close();
+  }
+});
+
+test('设置页首屏带上持久化外观（服务端注入，不依赖 settings.js）', async () => {
+  const server = await start([], undefined, undefined, () => 'ios');
+  try {
+    const shell = await fetch(server.base + '/standalone-ai/');
+    assert.equal(shell.status, 200);
+    assert.match(await shell.text(), /<html lang="zh-CN" data-appearance="ios">/);
   } finally {
     await server.close();
   }

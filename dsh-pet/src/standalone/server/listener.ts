@@ -8,7 +8,7 @@
 import { createRequestSecurity, rejectRequest, secureResponse, type RequestSecurity } from '../request-security.ts';
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
-import { settingsPage, settingsScript, settingsStyle } from '../settings-page.ts';
+import { currentAppearance, settingsPageWithAppearance, settingsScript, settingsStyle } from '../settings-page.ts';
 import { petPage, petPageCss, petPageJs } from '../pet-page.ts';
 import { readChatPanelScript } from '../chat-panel-asset.ts';
 import { listBrokenAiSettings } from '../ai-recovery.ts';
@@ -70,13 +70,22 @@ function dispatch(
     }
     // 静态页面：设置页 + 宠物页。都是自包含的三件套（HTML/CSS/JS 分开），不写内联脚本与样式。
     const assets: Record<string, readonly [string, string]> = {
-      '/standalone-ai/': [settingsPage, 'text/html'],
       '/standalone-ai/settings.js': [settingsScript, 'text/javascript'],
       '/standalone-ai/settings.css': [settingsStyle, 'text/css'],
       '/pet/': [petPage, 'text/html'],
       '/pet/pet.js': [petPageJs, 'text/javascript'],
       '/pet/pet.css': [petPageCss, 'text/css'],
     };
+    // 设置页首屏要带持久化外观：服务端直接输出 data-appearance，脚本到位前不会先闪 classic。
+    if (pathname === '/standalone-ai/') {
+      if (method !== 'GET' && method !== 'HEAD') {
+        rejectRequest(res, 405, '仅支持 GET');
+        return;
+      }
+      const appearance = options.appearance?.() ?? currentAppearance();
+      sendAsset(res, settingsPageWithAppearance(appearance), 'text/html');
+      return;
+    }
     if (pathname === '/standalone-ai/icon.png') {
       if (method !== 'GET' && method !== 'HEAD') {
         rejectRequest(res, 405, '仅支持 GET');

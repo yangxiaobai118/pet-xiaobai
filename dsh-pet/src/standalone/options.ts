@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import type { ConfigPaths } from '../host/config.ts';
 import { petDataDir } from '../host/dsh-home.ts';
-import { DEFAULT_STANDALONE_PORT } from './server.ts';
+import { DEFAULT_STANDALONE_PORT } from './server/options.ts';
 
 /** 解析后的命令行选项。 */
 export interface CliOptions {

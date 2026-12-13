@@ -6,6 +6,7 @@
  * @module pet-xiaobai/src/standalone/server/options
  */
 import { type RegisteredRoute, type StandaloneLogger } from '../../core/host-api/context.ts';
+import type { Appearance } from '../../shared/appearance.ts';
 import { type RequestSecurity } from '../request-security.ts';
 import { type StandaloneSettingsService } from '../settings.ts';
 
@@ -31,6 +32,8 @@ export interface StandaloneServerOptions {
   security?: RequestSecurity;
   /** 设置服务。 */
   ai?: StandaloneSettingsService;
+  /** 设置页首屏外观来源；缺省读持久化 main.appearance。 */
+  appearance?: () => Appearance;
   /** 正文读取时限，仅供超时测试覆盖。 */
   bodyTimeoutMs?: number;
 }

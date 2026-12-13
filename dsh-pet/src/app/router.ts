@@ -23,8 +23,14 @@ import {
 import { sendIcon } from '../standalone/server/respond.ts';
 import { readChatPanelScript } from '../standalone/chat-panel-asset.ts';
 import { readSettingsIcon } from '../standalone/icon.ts';
-import { settingsPage, settingsScript, settingsStyle } from '../standalone/settings-page.ts';
+import {
+  currentAppearance,
+  settingsPageWithAppearance,
+  settingsScript,
+  settingsStyle,
+} from '../standalone/settings-page.ts';
 import { listBrokenAiSettings } from '../standalone/ai-recovery.ts';
+import type { Appearance } from '../shared/appearance.ts';
 import { currentPetDataDir } from '../host/pet-data-location.ts';
 import { dshHomeDir } from '../host/helper-process.ts';
 
@@ -37,6 +43,8 @@ interface RouterDeps {
   landingPage(port: number): string;
   /** 对话面板脚本来源；缺省读包内 `lib/chat-panel.js`，测试可注入。 */
   chatPanelScript?: () => string | undefined;
+  /** 设置页首屏外观来源；缺省读持久化 main.appearance，测试可注入。 */
+  appearance?: () => Appearance;
 }
 
 /**
@@ -88,10 +96,18 @@ export function startRouter(
 
     const dispatch = async (request: IncomingMessage): Promise<void> => {
       const assets: Record<string, readonly [string, string]> = {
-        '/standalone-ai/': [settingsPage, 'text/html'],
         '/standalone-ai/settings.js': [settingsScript, 'text/javascript'],
         '/standalone-ai/settings.css': [settingsStyle, 'text/css'],
       };
+      if (url.pathname === '/standalone-ai/') {
+        if (method !== 'GET' && method !== 'HEAD') {
+          rejectRequest(res, 405, '仅支持 GET');
+          return;
+        }
+        const appearance = deps.appearance?.() ?? currentAppearance();
+        sendText(res, 200, 'text/html', settingsPageWithAppearance(appearance));
+        return;
+      }
       if (url.pathname === '/standalone-ai/icon.png') {
         if (method !== 'GET' && method !== 'HEAD') {
           rejectRequest(res, 405, '仅支持 GET');

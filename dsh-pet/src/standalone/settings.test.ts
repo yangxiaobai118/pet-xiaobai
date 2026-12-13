@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { validateSettings, publicSettings } from './settings.ts';
-import { settingsPage, settingsScript, settingsStyle } from './settings-page.ts';
+import { settingsPage, settingsPageWithAppearance, settingsScript, settingsStyle } from './settings-page.ts';
 
 /** 记录到的一条请求。 */
 type RecordedRequest = {
@@ -474,6 +474,20 @@ test('settings shell is accessible, self contained, and never saves browser secr
   // 「缺什么配置」这类长说明不能被单行省略号截断（用户反馈只看到「缺 DSH_PET_TE…」）。
   assert.match(settingsStyle, /\.rowItem\.wrapRow \.rowDesc\{white-space:normal/);
   assert.match(settingsScript, /badge\('warn', '缺配置'\),\s*'wrapRow'/, '未启用那几行用 wrapRow 放开长度');
+});
+
+test('设置页首屏注入 data-appearance：合法值原样、脏值回退 classic', () => {
+  assert.match(
+    settingsPageWithAppearance('glass'),
+    /^<!doctype html>\n<html lang="zh-CN" data-appearance="glass">/,
+    '服务端输出首屏属性，脚本未到位前也不会先闪 classic',
+  );
+  assert.match(
+    settingsPageWithAppearance('not-a-theme'),
+    /^<!doctype html>\n<html lang="zh-CN" data-appearance="classic">/,
+    '脏值必须回退 classic',
+  );
+  assert.match(settingsPageWithAppearance(undefined), /data-appearance="classic"/);
 });
 
 test('同一页两套保存：按钮与回执都说清「保存什么」，不让人点错', () => {
