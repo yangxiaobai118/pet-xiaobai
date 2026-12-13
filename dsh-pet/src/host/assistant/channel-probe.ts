@@ -90,7 +90,8 @@ export async function probeChannel(
       const readAll = payload.result?.can_read_all_group_messages === true;
       const group = readAll
         ? '；群里能读到所有消息（隐私模式关 → 不 @ 也会回）'
-        : '；群里只收到 @它 或回复它的消息（隐私模式开）';
+        : '；群里只收到 @它 或回复它的消息（隐私模式开：改完隐私模式要把 bot 移出群再加回来才生效，' +
+          '或把它设成群管理员——管理员能收到全部消息）';
       return done(true, '机器人' + (username === '' ? '' : ' @' + username) + ' 就绪（保存后自动开始长轮询）' + group);
     } catch (error) {
       return done(false, error instanceof Error ? error.message : String(error));

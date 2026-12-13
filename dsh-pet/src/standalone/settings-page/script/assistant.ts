@@ -616,7 +616,7 @@ function assistantChannelConfigCard(config, liveChannels, pendingChannels) {
           if (row.type === 'telegram') {
             fields.push(assistantChannelField(row, index, overridden, 'allowedChats', '允许的群（逗号分隔，可选）', {
               placeholder: '群 id，如 -1006040458135',
-              hint: '这里填群（会话）的 chat id：群一般是 -100 开头的负数；留空 = 所有群都允许；【私聊不受这一条限制】，只要发送者在白名单里就能私聊。注意：在群里 bot 默认只收得到 @它 的消息或回复它的消息。',
+              hint: '这里填群（会话）的 chat id：群一般是 -100 开头的负数；留空 = 所有群都允许；【私聊不受这一条限制】，只要发送者在白名单里就能私聊。群里要 @它（点自动补全的蓝色 @）或回复它的消息；把它设成群管理员则能收到全部消息。改过 BotFather 的隐私模式后，必须把 bot 移出群再加回来才生效。',
             }));
           }
           if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
