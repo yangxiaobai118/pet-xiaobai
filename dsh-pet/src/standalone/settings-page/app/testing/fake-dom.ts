@@ -18,7 +18,8 @@ export class FakeNode {
 
   tag: string;
   className = '';
-  textContent = '';
+  /** 自身文本（没有子节点时就是 textContent；有子节点时按真实 DOM 语义拼起来）。 */
+  private ownText = '';
   hidden = false;
   disabled = false;
   checked = false;
@@ -39,6 +40,17 @@ export class FakeNode {
 
   constructor(tag: string) {
     this.tag = tag;
+  }
+
+  /** 真实 DOM 语义：赋值会清空子节点；读取返回整棵子树的文本拼接。 */
+  get textContent(): string {
+    if (this.children.length === 0) return this.ownText;
+    return this.children.map((child) => child.textContent).join('');
+  }
+
+  set textContent(value: string) {
+    this.ownText = String(value);
+    this.children.length = 0;
   }
 
   get firstElementChild(): FakeNode | null {

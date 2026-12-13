@@ -8,7 +8,7 @@
 
 | 项 | 数字 |
 | --- | --- |
-| 模块数 | **19** 个（`script/*.ts`，另有 3 个测试文件） |
+| 模块数 | **19** 个（已迁 6 个：core / overlay / widgets / rows / autostart / history）（`script/*.ts`，另有 3 个测试文件） |
 | 代码行数 | **5233** 行（其中生产代码 ≈ 4800） |
 | 服务端插值 | **16 处**，全在 `core.ts`（10）、`globals.ts`（4）、`avatar.ts`（2） |
 | 装配方式 | `settings-page.ts` 把 19 段字符串 `join('\n')`，包一层 `(function () { … boot(); })();` |
@@ -53,10 +53,12 @@
 | ② 覆盖层 `app/overlay.ts`（`createSelect` / `openSelectMenu` / `confirmDialog`） | ✅ | 299 行迁完；`widgets.test.ts` 里 4 条用例覆盖：点开菜单→选中回写→收起、单候选禁用、`setValue` 不回调、确认框 true/false |
 | ③ 控件层 `app/widgets.ts`（field/text/number/select/toggle/card/button/tab + 文案与数值助手） | ✅ | 136 行迁完；`widgets.test.ts` 另 6 条用例。`app/dom.ts` 取消——`make`/`byId` 本来就该留在 core |
 | ④ 测试地基 `app/testing/fake-dom.ts` | ✅（额外） | 可复用的最小假 DOM（节点/属性/classList/事件/定位/querySelectorAll），`core.test.ts` 仍用它自己那份（后续统一） |
-| ⑤ 十三个叶子面板（avatar / autostart / model-picker / history / memory / dash / overview / pet-card / pet-pack / pets / globals / ai / plugin-host） | ⬜ | 逐个迁，每个配一条真单测 |
-| ⑥ 三个大面板（assistant 993 / mcp 682 / boot 198）+ 入口 `app/index.ts` | ⬜ | |
-| ⑦ tsdown entry + 服务端读产物 + 删旧路径 | ⬜ | 切换前先拍九分区 × 四外观基线图 |
-| ⑧ `settings.test.ts` 迁移 | ⬜ | |
+| ⑤ 共用行/卡部件 `app/rows.ts`（badge / rowItem / statCard / mount / cardWith / sinceText / nameIn） | ✅ | 从 `overview.ts` 顶部拆出；`panels-rows.test.ts` 3 条用例。**发现**：所谓「叶子面板」其实都依赖这层，所以先迁它 |
+| ⑥ 面板 `app/autostart.ts` + `app/history.ts` | ✅ | autostart 3 条用例（状态→开关/位置、不支持态禁用、失败态状态行）；history 2 条用例（倒序/工具行与审批行徽标/空态/失败态/切视图 aria） |
+| ⑦ 其余十一个面板（model-picker / memory / dash / overview / pet-card / pet-pack / pets / globals / ai / plugin-host / avatar） | ⬜ 下一步 | `dash` 依赖 `overview` 的数据层与 `dashPet`（来自 `pets.ts`）——这三个要一起迁；`model-picker` 依赖 `boot` 里的 `protocolSelect`，改成参数注入 |
+| ⑧ 三个大面板（assistant 993 / mcp 682 / boot 198）+ 入口 `app/index.ts` | ⬜ | |
+| ⑨ tsdown entry + 服务端读产物 + 删旧路径 | ⬜ | 切换前先拍九分区 × 四外观基线图 |
+| ⑩ `settings.test.ts` 迁移 | ⬜ | |
 
-> 旧的 `script/*.ts` 在 ⑦ 之前**一行都不删**：迁移期两套并存，页面只跑旧的那套，新模块由 `tsc` 与单测覆盖。
+> 旧的 `script/*.ts` 在 ⑨ 之前**一行都不删**：迁移期两套并存，页面只跑旧的那套，新模块由 `tsc` 与单测覆盖。
 > 这样任何一步中断，页面都还是能用的。
