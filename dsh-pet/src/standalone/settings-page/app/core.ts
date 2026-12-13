@@ -37,6 +37,8 @@ export interface SettingsBoot {
   readonly powerContextProviderId: string;
 }
 
+import type { ConfigMap, GlobalsDraft, PetDraft } from './drafts.ts';
+
 declare global {
   interface Window {
     __settingsBoot?: SettingsBoot;
@@ -88,10 +90,10 @@ export const TOKEN: string = takeToken();
  * 避免为了「先类型化」去猜各面板的草稿形状（那是各面板迁移时的活）。
  */
 export interface SettingsState {
-  config: unknown;
+  config: ConfigMap | null;
   meta: unknown;
-  globals: Record<string, unknown> | null;
-  pets: Record<string, unknown>;
+  globals: GlobalsDraft | null;
+  pets: Record<string, PetDraft[]>;
   prompts: Record<string, string>;
   entry: string;
   petIndex: number;

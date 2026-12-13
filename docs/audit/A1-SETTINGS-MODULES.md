@@ -8,7 +8,7 @@
 
 | 项 | 数字 |
 | --- | --- |
-| 模块数 | **19** 个（已迁 10 个 + 2 块地基：core / overlay / widgets / rows / autostart / history / avatar / model-picker / plugin-host / overview(数据层) + registry）（`script/*.ts`，另有 3 个测试文件） |
+| 模块数 | **19** 个（已迁 11 个 + 3 块地基：core / overlay / widgets / rows / autostart / history / avatar / model-picker / plugin-host / pets / overview(数据层) + registry + drafts 类型）（`script/*.ts`，另有 3 个测试文件） |
 | 代码行数 | **5233** 行（其中生产代码 ≈ 4800） |
 | 服务端插值 | **16 处**，全在 `core.ts`（10）、`globals.ts`（4）、`avatar.ts`（2） |
 | 装配方式 | `settings-page.ts` 把 19 段字符串 `join('\n')`，包一层 `(function () { … boot(); })();` |
@@ -60,7 +60,9 @@
 | ⑨ 其余三个「叶子」其实都挂在 hub 上 | ⬜ 并入 ⑩ | `memory` 用 `overview` 数据 + `loadOverview` + `currentPets`；`pet-card` 用 `renderPetsPanel`/`addPet`/`removePet`；`pet-pack` 用 `loadPets`。三者都改成注入钩子即可，但**最优做法是在 hub 组里一次改完** |
 | ⑩a `app/registry.ts` 面板注册表 | ✅ | hub 与面板之间的唯一缝（14 个能力位 + `registerPanels`/`panels`/`resetPanels`）；没登记的面板直接跳过，迁移期不会因缺名字崩 |
 | ⑩b `app/overview.ts` 只读数据层 | ✅ | 17 个端点并发拉齐、失败逐段留 null、并发调用复用同一 Promise、到齐后按注册表重画五个分区；`hub-data.test.ts` 8 条用例 |
-| ⑩c **hub 一组**：`pets`(336) / `globals`(317) / `ai`(363) / `dash`(138) | ⬜ 下一步 | **必须一起迁**：`pets` 直接调 `petCard`/`petAreaCards`/`settingsAreaCards`/`modelAreaCards`/`memoryAreaCards`；`overview` 直接调 `renderDash`/`renderAssistant`/`renderModelStatus`/`renderMemory`/`renderMcp`；`dash` 用 `overview` 的数据层 + `dashPet` + `loadAvatar` + `selectTab`。切法是给 hub 引入**面板注册表**（`PanelRenderers`/`registerPanels`），正好是 A2 想做的事，提前落一小步 |
+| ⑩c `app/drafts.ts` 草稿类型 | ✅ | `GlobalsDraft` / `McpDraft` / `MemoryDraft` / `WeightsDraft` / `PetDraft` / `ConfigMap`；`core` 的 `state` 改用它们（不再 `Record<string, unknown>`） |
+| ⑩d `app/pets.ts` 草稿与保存 | ✅ | 13 条用例：四项归一化（权重/记忆/MCP/全局默认语义）、`initDrafts`（外观落到 `<html>`、缺条目回 main）、`physicsBody` 不凭空补键、`petsBody` 三类空值语义、两条保存链路（`PUT /config` / `POST /pet-config`）、`user-config-unparsable` → 确认后 `force=1`、取消无第二次请求、分区编排走注册表 |
+| ⑩e 剩下三个面板：`globals`(317) / `ai`(363) / `dash`(138) | ⬜ 下一步 | 三者现在都能通过注册表接上：`globals`/`ai` 把自己的卡片登记为 `settingsSectionCards`/`modelSectionCards`/`memorySectionCards`，`dash` 用 `overview` 数据 + `dashPet`（pets 的 `currentPet`）+ `loadAvatar` + 注册表的 `selectTab` |
 | ⑪ 收尾：`assistant`(993) / `mcp`(682) / `boot`(198) + `app/index.ts` | ⬜ | boot 是装配入口，最后迁 |
 | ⑫ 三个大面板（assistant 993 / mcp 682 / boot 198）+ 入口 `app/index.ts` | ⬜ | |
 | ⑬ tsdown entry + 服务端读产物 + 删旧路径 | ⬜ | 切换前先拍九分区 × 四外观基线图 |

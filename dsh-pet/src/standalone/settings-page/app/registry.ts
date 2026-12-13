@@ -17,8 +17,10 @@ export interface AppPanels {
   selectTab(tab: string): void;
   /** 重画四个配置类分区（宠物 / 设置 / 模型 / 记忆）。 */
   renderPetsPanel(): void;
-  /** 宠物分区的卡片（实例卡 + 动作手感，仅 main 条目）。 */
-  petSectionCards(): HTMLElement[];
+  /** 当前这只宠物的实例卡（pet-card 面板提供）。 */
+  petInstanceCard(): HTMLElement;
+  /** 宠物分区的卡片（动作手感等，仅 main 条目）。 */
+  petAreaCards(): HTMLElement[];
   /** 设置分区的卡片（通知 / 语音 / 外观 / 环境 / 高级）。 */
   settingsSectionCards(): HTMLElement[];
   /** 模型分区的卡片（对话上下文与余额）。 */
