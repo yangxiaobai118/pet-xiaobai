@@ -57,4 +57,8 @@ export const MENU_CSS = [
   '[data-appearance=glass] .dsh-pet-menu-item{border-radius:9px;color:#14161b}',
   '[data-appearance=glass] .dsh-pet-menu-item:hover{background:#ffffffb3}',
   '[data-appearance=glass] .dsh-pet-menu-hint,[data-appearance=glass] .dsh-pet-menu-arrow{color:#5b6371}',
+  // 不支持毛玻璃时退成高不透明度纯色：半透明但没有模糊会露出底下的宠物与页面，脏且难读。
+  '@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){',
+  '[data-appearance=glass] .dsh-pet-menu-column{background:#ffffffd9}',
+  '}',
 ].join('');
