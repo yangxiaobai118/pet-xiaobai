@@ -223,17 +223,17 @@ export function assistantChannelEnvName(type: string, field: string): string {
       verificationToken: 'DSH_PET_FEISHU_VERIFICATION_TOKEN',
       botWebhook: 'DSH_PET_FEISHU_BOT_WEBHOOK',
       encryptKey: 'DSH_PET_FEISHU_ENCRYPT_KEY',
-      signSecret: 'DSH_PET_FEISHU_SIGN_SECRET',
+      signSecret: 'DSH_PET_FEISHU_SIGN_SECRET', // secret-scan: ignore —— 是环境变量名，不是密钥值
       allowedSenders: 'DSH_PET_FEISHU_ALLOWED_SENDERS',
       allowedChats: 'DSH_PET_FEISHU_ALLOWED_CHATS',
     },
     telegram: {
-      botToken: 'DSH_PET_TELEGRAM_BOT_TOKEN',
+      botToken: 'DSH_PET_TELEGRAM_BOT_TOKEN', // secret-scan: ignore —— 是环境变量名，不是密钥值
       allowedSenders: 'DSH_PET_TELEGRAM_ALLOWED_SENDERS',
       allowedChats: 'DSH_PET_TELEGRAM_ALLOWED_CHATS',
     },
     webhook: {
-      inboundSecret: 'DSH_PET_WEBHOOK_INBOUND_SECRET',
+      inboundSecret: 'DSH_PET_WEBHOOK_INBOUND_SECRET', // secret-scan: ignore —— 是环境变量名，不是密钥值
       outboundUrl: 'DSH_PET_WEBHOOK_OUTBOUND_URL',
       allowedSenders: 'DSH_PET_WEBHOOK_ALLOWED_SENDERS',
     },
@@ -311,11 +311,15 @@ export function assistantChannelBody(): { channels: Record<string, unknown>[] } 
 }
 
 /** 改一行草稿（不重画：每次按键重画会把焦点顶掉）。 */
-export function setAssistantChannelRow(index: number, key: keyof AssistantChannelRow, value: string): void {
+export function setAssistantChannelRow<K extends keyof AssistantChannelRow>(
+  index: number,
+  key: K,
+  value: AssistantChannelRow[K],
+): void {
   if (!Array.isArray(assistantChannelView.draft)) return;
   const row = assistantChannelView.draft[index];
   if (!row) return;
-  row[key] = value as never;
+  row[key] = value;
   assistantChannelView.dirty = true;
   delete assistantChannelView.issues[index];
 }
