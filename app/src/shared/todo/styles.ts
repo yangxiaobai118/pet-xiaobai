@@ -163,7 +163,7 @@ export function injectTodoCss(): void {
   if (todoCssInjected || typeof document === 'undefined') return;
   todoCssInjected = true;
   const tag = document.createElement('style');
-  tag.dataset.plugin = 'dsh-pet';
+  tag.dataset.plugin = 'pet-xiaobai';
   tag.dataset.pluginCss = 'app/todo';
   tag.textContent = TODO_CSS;
   document.head.appendChild(tag);

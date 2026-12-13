@@ -77,7 +77,7 @@ export function injectChatCss(): void {
   if (chatCssInjected || typeof document === 'undefined') return;
   chatCssInjected = true;
   const tag = document.createElement('style');
-  tag.dataset.plugin = 'dsh-pet';
+  tag.dataset.plugin = 'pet-xiaobai';
   tag.dataset.pluginCss = 'app/chat';
   tag.textContent = CHAT_CSS;
   document.head.appendChild(tag);

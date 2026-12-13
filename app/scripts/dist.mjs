@@ -63,7 +63,7 @@ const PLATFORMS = {
   linux: {
     flag: '--linux',
     unpacked: 'linux-unpacked',
-    executables: ['dsh-pet', 'dsh-pet.sh', 'dsh-pet.desktop'],
+    executables: ['pet-xiaobai', 'pet-xiaobai.sh', 'pet-xiaobai.desktop'],
   },
   // electron-builder 的 dir 目标在 Apple Silicon 上落在 mac-arm64/，Intel 上落在 mac/。
   darwin: {

@@ -31,7 +31,7 @@ export interface StorageEntry {
 
 /** 清单推导的输入：各基准目录、平台与环境（后两者测试注入）。 */
 export interface StoragePathInput {
-  /** 插件用户数据根：传 index.ts 里真实用于写盘的 userRoot，本模块不自己拼 'dsh-pet'。 */
+  /** 插件用户数据根：传 index.ts 里真实用于写盘的 userRoot，本模块不自己拼 'pet-xiaobai'。 */
   userDataRoot: string;
   /** Electron 运行时落地目录：传 helper-process.ts 的 electronLandingDir()（下载方的唯一定义）。 */
   electronDir: string;

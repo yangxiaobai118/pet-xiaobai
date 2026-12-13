@@ -71,7 +71,7 @@ export function injectMemeBubbleCss(): void {
   memeCssInjected = true;
   if (document.querySelector('style[data-plugin-css="app/meme-bubble"]') !== null) return;
   const tag = document.createElement('style');
-  tag.dataset.plugin = 'dsh-pet';
+  tag.dataset.plugin = 'pet-xiaobai';
   tag.dataset.pluginCss = 'app/meme-bubble';
   tag.textContent = MEME_BUBBLE_CSS;
   document.head.appendChild(tag);

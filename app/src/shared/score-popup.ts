@@ -32,7 +32,7 @@ function injectScoreCss(): void {
   if (scoreCssInjected || typeof document === 'undefined') return;
   scoreCssInjected = true;
   const tag = document.createElement('style');
-  tag.dataset.plugin = 'dsh-pet';
+  tag.dataset.plugin = 'pet-xiaobai';
   tag.dataset.pluginCss = 'app/score';
   tag.textContent = SCORE_POPUP_CSS;
   document.head.appendChild(tag);

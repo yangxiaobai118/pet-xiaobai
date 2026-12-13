@@ -67,7 +67,7 @@ function resolveUserDataDir(input) {
   const fileSystem = input.fs || fs;
   const primary = tryPrepareDir(input.currentDir, fileSystem);
   if (primary.ok) return { dir: input.currentDir, fallback: false, error: null };
-  const fallbackDir = path.join(input.dshHome, 'dsh-pet', input.appMode ? 'app-profile' : 'electron-profile');
+  const fallbackDir = path.join(input.dshHome, 'pet-xiaobai', input.appMode ? 'app-profile' : 'electron-profile');
   const fallback = tryPrepareDir(fallbackDir, fileSystem);
   if (fallback.ok) return { dir: fallbackDir, fallback: true, error: null };
   return { dir: input.currentDir, fallback: false, error: fallback.error };

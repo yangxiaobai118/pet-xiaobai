@@ -73,7 +73,7 @@ export function injectPetCss(): void {
   if (typeof document === 'undefined') return;
   if (document.querySelector('style[data-plugin-css="' + cssTag + '"]') !== null) return;
   const tag = document.createElement('style');
-  tag.dataset.plugin = 'dsh-pet';
+  tag.dataset.plugin = 'pet-xiaobai';
   tag.dataset.pluginCss = cssTag;
   tag.textContent = PET_CSS;
   document.head.appendChild(tag);

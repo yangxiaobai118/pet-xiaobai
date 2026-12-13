@@ -47,7 +47,7 @@ test('路径推导：XDG_CONFIG_HOME 优先，未设时回落 ~/.config', () => 
 test('条目内容：Exec 指向同目录启动脚本，并带 GNOME 自启开关', () => {
   const home = makeHome();
   try {
-    const execPath = makeFakeExec(home, 'dsh-pet');
+    const execPath = makeFakeExec(home, 'pet-xiaobai');
     writeFileSync(join(home, 'dsh-pet.sh'), '#!/bin/sh\n', { mode: 0o755 });
     const entry = autostart.desktopEntry(execPath);
     assert.match(entry, /^\[Desktop Entry\]$/m);
@@ -62,7 +62,7 @@ test('条目内容：Exec 指向同目录启动脚本，并带 GNOME 自启开�
 test('没有启动脚本时退回可执行文件本身', () => {
   const home = makeHome();
   try {
-    const execPath = makeFakeExec(home, 'dsh-pet');
+    const execPath = makeFakeExec(home, 'pet-xiaobai');
     assert.equal(autostart.autostartExec(execPath), execPath);
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -72,7 +72,7 @@ test('没有启动脚本时退回可执行文件本身', () => {
 test('开关：开启写条目，关闭删条目，重复开启保持幂等', () => {
   const home = makeHome();
   try {
-    const execPath = makeFakeExec(home, 'dsh-pet');
+    const execPath = makeFakeExec(home, 'pet-xiaobai');
     const options = { env: { XDG_CONFIG_HOME: home }, home, execPath };
     const file = autostart.autostartPath(options.env, home);
 
@@ -97,7 +97,7 @@ test('开关：开启写条目，关闭删条目，重复开启保持幂等', ()
 test('目标丢失：条目还在但可执行文件已被移走 → 读为关闭', () => {
   const home = makeHome();
   try {
-    const execPath = makeFakeExec(home, 'dsh-pet');
+    const execPath = makeFakeExec(home, 'pet-xiaobai');
     const options = { env: { XDG_CONFIG_HOME: home }, home, execPath };
     autostart.setEnabled(true, options);
     rmSync(execPath);

@@ -80,7 +80,7 @@ async function fetchOnce(fetchImpl: typeof fetch, url: string, timeoutMs: number
   try {
     response = await fetchImpl(url, {
       signal,
-      headers: { 'user-agent': 'dsh-pet' },
+      headers: { 'user-agent': 'pet-xiaobai' },
     });
   } catch (e) {
     // AbortSignal.timeout 抛出的异常 name 是 TimeoutError；其余（断网、DNS）都算网络错误

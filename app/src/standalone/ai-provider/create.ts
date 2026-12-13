@@ -105,7 +105,7 @@ export async function createStandaloneAi(
     throw new Error('Cannot securely load standalone AI settings' + kind + '.', { cause: error });
   }
   /** 附件目录：独立模式的本地附件服务把图片存成 `<数据根>/attachments/<sha256>`（无扩展名）。 */
-  const attachmentsDir = join(process.env.DSH_PET_DATA_DIR ?? join(home, 'dsh-pet'), 'attachments');
+  const attachmentsDir = join(process.env.DSH_PET_DATA_DIR ?? join(home, 'pet-xiaobai'), 'attachments');
   const readImage = async (attachmentId: string): Promise<string | undefined> => {
     // id 形状先卡死：这个字符串会直接参与拼路径
     if (!/^sha256:[a-f0-9]{64}$/.test(attachmentId)) return undefined;

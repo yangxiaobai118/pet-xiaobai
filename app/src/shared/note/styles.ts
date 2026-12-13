@@ -331,7 +331,7 @@ export function injectNoteCss(): void {
   if (noteCssInjected || typeof document === 'undefined') return;
   noteCssInjected = true;
   const tag = document.createElement('style');
-  tag.dataset.plugin = 'dsh-pet';
+  tag.dataset.plugin = 'pet-xiaobai';
   tag.dataset.pluginCss = 'app/note';
   tag.textContent = NOTE_CSS;
   document.head.appendChild(tag);

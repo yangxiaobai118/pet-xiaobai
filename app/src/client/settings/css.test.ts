@@ -96,7 +96,7 @@ describe('injectSettingsCss —— 设置页样式注入', () => {
       assert.equal(doc.head.children.length, 1, '应只注入一个 style');
       const [tag] = doc.head.children;
       assert.equal(tag.tag, 'style');
-      assert.equal(tag.dataset.plugin, 'dsh-pet');
+      assert.equal(tag.dataset.plugin, 'pet-xiaobai');
       assert.equal(tag.dataset.pluginCss, 'app/settings.css');
       assert.ok(tag.textContent.includes('.pet-xiaobai-mp__trigger'), '模型选择器的样式必须在');
       assert.ok(tag.textContent.includes('.pet-xiaobai-cfg__inp'), '配置卡片表单的样式必须在');

@@ -138,7 +138,7 @@ const bubbleCss = [
 function injectBubbleCss(): void {
   if (typeof document !== 'undefined' && document.querySelector('style[data-plugin-css="app/bubble"]') === null) {
     const tag = document.createElement('style');
-    tag.dataset.plugin = 'dsh-pet';
+    tag.dataset.plugin = 'pet-xiaobai';
     tag.dataset.pluginCss = 'app/bubble';
     tag.textContent = bubbleCss;
     document.head.appendChild(tag);
