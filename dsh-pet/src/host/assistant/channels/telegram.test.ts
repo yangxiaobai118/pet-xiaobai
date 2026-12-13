@@ -133,6 +133,71 @@ test('白名单与机器人自己发的消息：默认拒绝，不进执行核',
   );
 });
 
+test('白名单拒绝要记下「是哪个 id」并说清怎么改（面板据此给一键填回）', async () => {
+  // 顺序：先来一条「发送者对、会话不对」的，再来一条都对的。前者要留 lastReject(chat)，
+  // 收下后者之后旧错误必须清掉——否则用户修好了状态卡还挂着旧错误。
+  const api = fakeApi({
+    updates: [
+      [
+        { update_id: 1, message: message(999, 7, '会话不对') },
+        { update_id: 2, message: message(42, 7, '对了') },
+        { update_id: 3, message: message(42, 8, '发送者不对') },
+      ],
+    ],
+  });
+  const channel = createTelegramChannel({
+    botToken: '123:abc',
+    allowedSenders: ['7'],
+    allowedChats: ['42'],
+    allowAll: false,
+    fetchImpl: api.fetchImpl,
+    apiBase: 'https://tg.test',
+    pollTimeoutSec: 1,
+  });
+  const seen: InboundMessage[] = [];
+  const stop = channel.channel.start?.(async (incoming) => {
+    seen.push(incoming);
+    return { ok: true, sessionId: 's1', state: 'queued' };
+  });
+  await until(() => seen.length > 0, '白名单消息进来');
+  stop?.();
+  const status = channel.channel.describe?.() ?? {};
+  assert.equal(status.allowedSenders, 1);
+  assert.equal(status.allowedChats, 1);
+  // 最后一条是「发送者不对」，所以状态停在这条上，并且指向怎么改。
+  assert.equal(status.lastRejectKind, 'sender');
+  assert.equal(status.lastRejectId, '8');
+  assert.match(String(status.lastError), /发送者不在白名单：8/);
+  assert.match(String(status.lastError), /允许的发送者/);
+  assert.deepEqual(
+    seen.map((one) => one.text),
+    ['对了'],
+    '只有白名单里的那条进执行核',
+  );
+});
+
+test('会话被拒的错误要说清「会话不在白名单」并给留空的办法', async () => {
+  const api = fakeApi({ updates: [[{ update_id: 1, message: message(999, 7, '会话不对') }]] });
+  const channel = createTelegramChannel({
+    botToken: '123:abc',
+    allowedSenders: ['7'],
+    allowedChats: ['42'],
+    allowAll: false,
+    fetchImpl: api.fetchImpl,
+    apiBase: 'https://tg.test',
+    pollTimeoutSec: 1,
+  });
+  const stop = channel.channel.start?.(async () => ({ ok: true, sessionId: 's1', state: 'queued' }));
+  await until(() => String(channel.channel.describe?.().lastRejectId ?? '') === '999', '记下被拒的会话 id');
+  stop?.();
+  const status = channel.channel.describe?.() ?? {};
+  assert.equal(status.lastRejectKind, 'chat');
+  assert.equal(status.lastRejectId, '999');
+  assert.match(String(status.lastError), /会话不在白名单：999/);
+  assert.match(String(status.lastError), /允许的会话/);
+  assert.match(String(status.lastError), /留空/);
+});
+
 test('审批：回「批准 <短码>」解开等待，并回一条回执', async () => {
   const bodies: Array<Record<string, unknown>> = [];
   const incoming: unknown[][] = [];

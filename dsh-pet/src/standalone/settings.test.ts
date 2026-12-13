@@ -90,6 +90,7 @@ interface Page {
 type FakeDOMNode = {
   textContent?: string;
   className?: string;
+  value?: string;
   attrs?: Record<string, string>;
   children?: unknown[];
   listeners?: Record<string, (event?: unknown) => unknown>;
@@ -112,6 +113,8 @@ function walkAll(root: unknown, out: FakeDOMNode[] = []): FakeDOMNode[] {
  */
 type PageOptions = {
   assistantPanel?: boolean;
+  /** telegram 已生效、并带一条「刚才被会话白名单拒掉」的状态（验一键填回）。 */
+  assistantRejectedChat?: boolean;
 };
 
 /**
@@ -119,7 +122,7 @@ type PageOptions = {
  *
  * 每个 test 都新建，避免用例之间互相污染——脚本在启动时会发请求、改元素状态。
  */
-async function setupPage(options: PageOptions = {}): Promise<Page> {
+async function setupPage(pageOptions: PageOptions = {}): Promise<Page> {
   const elements = new Map<string, FakeElement>();
   const element = (id: string): FakeElement => {
     if (!elements.has(id))
@@ -187,7 +190,7 @@ async function setupPage(options: PageOptions = {}): Promise<Page> {
 
   const body = node();
   /** 侧边栏导航格：只有 assistantPanel 打开时才给一格「助理」，否则启动只切仪表盘。 */
-  const navCells: FakeNode[] = options.assistantPanel ? [node()] : [];
+  const navCells: FakeNode[] = pageOptions.assistantPanel ? [node()] : [];
   if (navCells[0]) {
     navCells[0].dataset = { tab: 'assistant', title: '助理' };
     navCells[0].className = 'navCell';
@@ -241,13 +244,34 @@ async function setupPage(options: PageOptions = {}): Promise<Page> {
         const reason =
           'Telegram 通道已拿到 bot token，但没有白名单：在「通道配置 → 允许的发送者」里填你的数字 user id' +
           '（或设 DSH_PET_TELEGRAM_ALLOWED_SENDERS=<数字 user id,...>；要谁都能指挥就 DSH_PET_TELEGRAM_ALLOW_ALL=1）后才会对外服务';
+        const liveTelegram = pageOptions.assistantRejectedChat === true;
         return {
           ok: true,
           status: 200,
           json: async () => ({
             ok: true,
-            channels: [{ id: 'loopback', label: '回环通道（本机自测）', approvals: true }],
-            pending: [{ id: 'telegram', label: 'Telegram', reason }],
+            channels: [
+              { id: 'loopback', label: '回环通道（本机自测）', approvals: true },
+              ...(liveTelegram
+                ? [
+                    {
+                      id: 'telegram',
+                      label: 'Telegram（原生长轮询）',
+                      approvals: true,
+                      status: {
+                        kind: 'telegram',
+                        allowedSenders: 1,
+                        allowedChats: 1,
+                        lastEventAt: Date.now(),
+                        lastError: '会话不在白名单：9181333591（加进「允许的会话」，或把它留空 = 不限制会话）',
+                        lastRejectKind: 'chat',
+                        lastRejectId: '9181333591',
+                      },
+                    },
+                  ]
+                : []),
+            ],
+            pending: liveTelegram ? [] : [{ id: 'telegram', label: 'Telegram', reason }],
             config: { channels, overridden: {} },
           }),
         };
@@ -736,6 +760,43 @@ test('助理通道卡：折叠摘要 + 编辑/测试连接/删除 + 添加通道
   assert.ok(
     textsOf('mcp-cards').some((text) => text === '已加一台服务：填完名字与命令后点「保存并重连」才会真的连。'),
     'MCP 加一台也要给回执（不能点了没反应）',
+  );
+});
+
+test('被白名单拒的 id：行里直接给「一键填进白名单」（用户报「id 填了还提示不在白名单」）', async () => {
+  const page = await setupPage({ assistantPanel: true, assistantRejectedChat: true });
+  const cell = page.navCells[0];
+  await cell.listeners.click();
+  await settle();
+  await settle();
+
+  const texts = (): string[] => page.nodesOf('assistant-cards').map((node) => String(node.textContent || ''));
+  assert.ok(texts().includes('已保存 · 已生效（正在收消息）'), '已生效的通道摘要行');
+  // 「最近错误」要整句看得完（带怎么改），并且指出被拒的 id 是会话还是发送者。
+  assert.ok(
+    texts().some((text) => text.indexOf('最近错误：会话不在白名单：9181333591') >= 0),
+    '通道状态卡要写出被拒的 id 与怎么改',
+  );
+  assert.ok(
+    texts().some((text) => text.indexOf('刚才有条消息被拒') === 0 && text.includes('9181333591')),
+    '通道行里要指出被拒的 id、以及现在白名单里是什么',
+  );
+
+  // 点一下「把 <id> 加进「允许的会话」」：草稿被填上，等保存。
+  const fix = page.nodesOf('assistant-cards').find((node) => node.textContent === '把 9181333591 加进「允许的会话」');
+  assert.ok(fix && fix.listeners && fix.listeners.click, '要有「一键填回」按钮');
+  await fix.listeners.click();
+  await settle();
+  const inputs = page
+    .nodesOf('assistant-cards')
+    .filter((node) => node.attrs && node.attrs.id === 'assistant-ch-telegram-allowedChats');
+  const latest = inputs[inputs.length - 1];
+  assert.ok(latest, '点了之后那条通道要展开、并画出「允许的会话」输入框');
+  assert.equal(latest.value, '9181333591', '把被拒的会话 id 填进去');
+  assert.ok(texts().includes('有未保存的改动'), '只改草稿，必须提示还要保存');
+  assert.ok(
+    texts().some((text) => text.indexOf('已把 9181333591 填进「允许的会话」') === 0),
+    '给一句回执，说明下一步是保存',
   );
 });
 

@@ -97,7 +97,13 @@ export function createTelegramChannel(options: TelegramChannelOptions): Telegram
   let offset = 0;
   let controller: AbortController | undefined;
   const waiting = new Map<string, (verdict: ChannelVerdict) => void>();
-  const status: { lastEventAt: number; lastError: string } = { lastEventAt: 0, lastError: '' };
+  // lastReject 记「刚才是哪个 id 被白名单挡下了」：面板据此给一个「把它加进白名单」的按钮，
+  // 否则用户只能从一句错误里自己抄数字（用户反馈：填了 id 还提示不在白名单，不知道差在哪）。
+  const status: {
+    lastEventAt: number;
+    lastError: string;
+    lastReject: { kind: 'sender' | 'chat'; id: string } | null;
+  } = { lastEventAt: 0, lastError: '', lastReject: null };
 
   /** Bot API 的 URL（token 在路径里，日志绝不打印它）。 */
   const api = (method: string): string => apiBase + '/bot' + options.botToken + '/' + method;
@@ -179,16 +185,22 @@ export function createTelegramChannel(options: TelegramChannelOptions): Telegram
     if (from?.is_bot === true) return;
     if (!options.allowAll) {
       if (!senders.has(senderId)) {
-        status.lastError = '发送者不在白名单：' + senderId;
+        status.lastError =
+          '发送者不在白名单：' + senderId + '（加进「允许的发送者」，或设 DSH_PET_TELEGRAM_ALLOW_ALL=1 放开）';
+        status.lastReject = { kind: 'sender', id: senderId };
         warn('[pet-xiaobai] telegram 消息被白名单拒绝：sender=' + senderId);
         return;
       }
       if (chats.size > 0 && !chats.has(conversationId)) {
-        status.lastError = '会话不在白名单：' + conversationId;
+        status.lastError = '会话不在白名单：' + conversationId + '（加进「允许的会话」，或把它留空 = 不限制会话）';
+        status.lastReject = { kind: 'chat', id: conversationId };
         warn('[pet-xiaobai] telegram 消息被会话白名单拒绝：chat=' + conversationId);
         return;
       }
     }
+    // 收下了就把上次的拒绝清掉：否则修好之后状态卡还一直挂着旧错误。
+    status.lastError = '';
+    status.lastReject = null;
     const command = parseApprovalCommand(text);
     if (command !== undefined) {
       const settle = waiting.get(command.code);
@@ -302,6 +314,9 @@ export function createTelegramChannel(options: TelegramChannelOptions): Telegram
         pendingApprovals: waiting.size,
         lastEventAt: status.lastEventAt,
         ...(status.lastError === '' ? {} : { lastError: status.lastError }),
+        ...(status.lastReject === null
+          ? {}
+          : { lastRejectKind: status.lastReject.kind, lastRejectId: status.lastReject.id }),
       };
     },
   };

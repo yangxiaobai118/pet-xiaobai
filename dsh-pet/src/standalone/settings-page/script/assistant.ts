@@ -228,6 +228,22 @@ function assistantChannelState(row, saved, live, pending) {
   return '已保存 · 启用中';
 }
 
+/** 把「刚才被拒的那个 id」填进对应白名单（只改草稿，仍要点「保存并生效」）。 */
+function adoptAssistantChannelReject(index, kind, id) {
+  const row = Array.isArray(assistantChannelView.draft) ? assistantChannelView.draft[index] : null;
+  if (!row) return;
+  const field = kind === 'sender' ? 'allowedSenders' : 'allowedChats';
+  const list = assistantListOf(row[field]);
+  if (list.indexOf(id) < 0) list.push(id);
+  row[field] = list.join(', ');
+  assistantChannelView.dirty = true;
+  assistantChannelView.open[row.id] = true;
+  assistantChannelView.noteBad = false;
+  assistantChannelView.note =
+    '已把 ' + id + ' 填进「' + (kind === 'sender' ? '允许的发送者' : '允许的会话') + '」：点「保存并生效」后就收它的消息。';
+  renderAssistant();
+}
+
 /** 展开/收起一条通道的表单（三条全铺开太长，也找不到重点）。 */
 function toggleAssistantChannel(id) {
   assistantChannelView.open[id] = assistantChannelView.open[id] !== true;
@@ -459,7 +475,9 @@ function assistantChannelField(row, index, overridden, field, label, options) {
 /** 「通道配置」卡：在面板里填凭证与白名单，保存即写受控文件并重新装配。 */
 function assistantChannelConfigCard(config, liveChannels, pendingChannels) {
   const rows = Array.isArray(assistantChannelView.draft) ? assistantChannelView.draft : [];
-  const liveIds = new Set((Array.isArray(liveChannels) ? liveChannels : []).map((one) => String(one.id || '')));
+  const liveList = Array.isArray(liveChannels) ? liveChannels : [];
+  const liveIds = new Set(liveList.map((one) => String(one.id || '')));
+  const liveById = new Map(liveList.map((one) => [String(one.id || ''), one]));
   const types = ['feishu', 'telegram', 'webhook'].filter((type) => !rows.some((row) => row.type === type));
   const overriddenOf = (type) => {
     const block = config && config.overridden ? config.overridden[type] : null;
@@ -487,6 +505,11 @@ function assistantChannelConfigCard(config, liveChannels, pendingChannels) {
         const savedId = assistantChannelView.savedIds !== null && assistantChannelView.savedIds.has(row.id);
         const expanded = assistantChannelView.open[row.id] === true;
         const probe = assistantChannelView.probes[index];
+        const liveOne = liveById.get(row.id);
+        const liveStatus = liveOne && liveOne.status && typeof liveOne.status === 'object' ? liveOne.status : {};
+        const rejectKind =
+          liveStatus.lastRejectKind === 'sender' ? 'sender' : liveStatus.lastRejectKind === 'chat' ? 'chat' : '';
+        const rejectId = rejectKind === '' ? '' : String(liveStatus.lastRejectId || '');
         const fields = [];
         if (expanded) {
           const enabledId = 'assistant-ch-enabled-' + row.type;
@@ -553,7 +576,7 @@ function assistantChannelConfigCard(config, liveChannels, pendingChannels) {
           if (row.type === 'telegram') {
             fields.push(assistantChannelField(row, index, overridden, 'allowedChats', '允许的会话（逗号分隔，可选）', {
               placeholder: '123456789 或群 -1001234567890',
-              hint: '空 = 不限制会话，仍受发送者白名单约束；群里要 @机器人 才算发给它。',
+              hint: '空 = 不限制会话（只按发送者白名单）——不确定就留空。私聊里会话 id 通常就是你的 user id；群里要 @机器人 才算发给它。',
             }));
           }
           if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
@@ -573,6 +596,30 @@ function assistantChannelConfigCard(config, liveChannels, pendingChannels) {
             ...(probe.state === 'bad' ? { 'data-error': 'true' } : {}),
             text: (probe.state === 'ok' ? '✓ ' : probe.state === 'bad' ? '✗ ' : '… ') + String(probe.text),
           }));
+        }
+        // 真收到过被拒的消息：把那个 id 摆出来，一键填进白名单（用户反馈：填了 id 还提示不在白名单）。
+        if (rejectKind !== '' && rejectId !== '') {
+          const rejectField = rejectKind === 'sender' ? '允许的发送者' : '允许的会话';
+          fields.push(make('div', { class: 'fieldHint', 'data-error': 'true' }, [
+            make('span', {
+              text:
+                '刚才有条消息被拒：' +
+                (rejectKind === 'sender' ? '发送者' : '会话') +
+                ' ' +
+                rejectId +
+                ' 不在白名单（' +
+                rejectField +
+                ' 现在是 ' +
+                (assistantListOf(row[rejectKind === 'sender' ? 'allowedSenders' : 'allowedChats']).join('、') || '空') +
+                '）。',
+            }),
+            make('button', {
+              class: 'btn ghost',
+              type: 'button',
+              text: '把 ' + rejectId + ' 加进「' + rejectField + '」',
+              onclick: () => adoptAssistantChannelReject(index, rejectKind, rejectId),
+            }),
+          ]));
         }
         const stateLine = assistantChannelState(row, savedId, liveIds.has(row.id), pendingOne !== undefined) +
           (overridden.length > 0 ? ' · 有 ' + String(overridden.length) + ' 个字段被环境变量覆盖（只读）' : '');
@@ -729,6 +776,8 @@ function renderAssistant() {
           String(channel.label || channel.id),
           facts.join(' · ') + (status.lastError ? ' · 最近错误：' + String(status.lastError) : ''),
           badge(status.lastError ? 'warn' : 'ok', String(channel.id)),
+          // 最近错误要整句看得完（会带「加进允许的发送者 / 留空不限制」这类该怎么改的话）。
+          status.lastError ? 'wrapRow' : '',
         );
       });
 
