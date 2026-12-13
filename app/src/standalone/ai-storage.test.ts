@@ -39,7 +39,7 @@ test('oversize, non-file and invalid persisted settings fail closed with sanitiz
   };
   try {
     assert.equal(await readAiSettings(home), undefined);
-    const path = join(home, 'dsh-pet', 'standalone-ai.json');
+    const path = join(home, 'pet-xiaobai', 'standalone-ai.json');
     writeFileSync(path, 'secret'.repeat(6000));
     // 超限文件按 invalid-content 拒绝（不是 JSON），提示里带失败类型但不带内容。
     await assert.rejects(
@@ -91,7 +91,7 @@ test('有 cipher 时写成信封密文：磁盘上搜不到明文密钥，读回
       { azureSpeechKey: 'azure-plain-secret', keys: { DEEPSEEK_API_KEY: 'ds-plain' } },
       cipher,
     );
-    const path = join(home, 'dsh-pet', 'standalone-ai.json');
+    const path = join(home, 'pet-xiaobai', 'standalone-ai.json');
     const raw = readFileSync(path, 'utf8');
     assert.equal(raw.includes('azure-plain-secret'), false, '磁盘上不许出现明文密钥');
     assert.equal(raw.includes('ds-plain'), false);
@@ -128,7 +128,7 @@ test('密文文件在无 cipher 的形态下明确失败：不静默当空配置
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-enc-'));
   try {
     await writeAiSettings(home, { apiKey: 'secret' }, fakeCipher());
-    const path = join(home, 'dsh-pet', 'standalone-ai.json');
+    const path = join(home, 'pet-xiaobai', 'standalone-ai.json');
     const before = readFileSync(path, 'utf8');
     await assert.rejects(
       readAiSettings(home),
@@ -150,7 +150,7 @@ test('实现标识不一致、密文被改坏、加密本身抛错：都按失�
       (error: unknown) => error instanceof SecretStorageError && error.failure === 'decrypt-failed',
     );
     // 密文被改坏：decrypt 抛错 → 同一个失败类型
-    const path = join(home, 'dsh-pet', 'standalone-ai.json');
+    const path = join(home, 'pet-xiaobai', 'standalone-ai.json');
     const envelope = JSON.parse(readFileSync(path, 'utf8')) as { data: string };
     writeFileSync(path, JSON.stringify({ ...envelope, data: 'not-our-ciphertext' }));
     await assert.rejects(
@@ -215,7 +215,7 @@ test('异步加密往返：写入要等加密兑现才落盘，读回要等解�
   try {
     const cipher = asyncCipher();
     await writeAiSettings(home, { apiKey: 'async-plain-secret' }, cipher);
-    const path = join(home, 'dsh-pet', 'standalone-ai.json');
+    const path = join(home, 'pet-xiaobai', 'standalone-ai.json');
     // 落盘完成即等于加密兑现：此刻文件里必须已经是完整信封，而不是半个承诺。
     const raw = readFileSync(path, 'utf8');
     assert.equal(raw.includes('async-plain-secret'), false, '磁盘上不许出现明文密钥');
@@ -240,7 +240,7 @@ test('异步加密往返：写入要等加密兑现才落盘，读回要等解�
 test('旧文件仍可解：升级前同步接口写出的信封（固定 cipher id + base64 data）原样读得回', async () => {
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-legacy-envelope-'));
   try {
-    const directory = join(home, 'dsh-pet');
+    const directory = join(home, 'pet-xiaobai');
     mkdirSync(directory, { recursive: true });
     const path = join(directory, 'standalone-ai.json');
     const stored = { azureSpeechKey: 'legacy-speech', keys: { DEEPSEEK_API_KEY: 'legacy-plain' } };
@@ -297,7 +297,7 @@ test('persistence failure pauses a previously ready backend and never logs key m
       keys: { CUSTOM_API_KEY: 'test-secret' },
       profiles: { custom: { protocol: 'openai-compatible', baseUrl: 'https://example.test', model: 'selected' } },
     });
-    const path = join(home, 'dsh-pet', 'standalone-ai.json');
+    const path = join(home, 'pet-xiaobai', 'standalone-ai.json');
     rmSync(path);
     mkdirSync(path);
     await assert.rejects(

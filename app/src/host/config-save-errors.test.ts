@@ -28,8 +28,8 @@ before(async () => {
   previousHome = process.env.DSH_HOME;
   home = mkdtempSync(join(tmpdir(), 'pet-xiaobai-save-errors-'));
   process.env.DSH_HOME = home;
-  file = join(home, 'dsh-pet', 'main-config.jsonc');
-  mkdirSync(join(home, 'dsh-pet'), { recursive: true });
+  file = join(home, 'pet-xiaobai', 'main-config.jsonc');
+  mkdirSync(join(home, 'pet-xiaobai'), { recursive: true });
   const routes: ReturnType<typeof createStandaloneContext>['routes'] = [];
   context = createStandaloneContext({ port: 0, routes, logger });
   apply(context.ctx);

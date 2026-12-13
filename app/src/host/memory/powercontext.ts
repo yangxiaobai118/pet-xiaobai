@@ -252,7 +252,7 @@ async function callApi(deps: PowerContextDeps, call: ApiCall): Promise<unknown> 
     if (!response.ok) {
       defaultLog(
         'warn',
-        'dsh-pet: PowerContext ' + call.method + ' ' + call.path.split('?')[0] + ' 返回 HTTP ' + response.status,
+        'pet-xiaobai: PowerContext ' + call.method + ' ' + call.path.split('?')[0] + ' 返回 HTTP ' + response.status,
       );
       return undefined;
     }
@@ -440,7 +440,7 @@ function logEmptyRecall(
   const describe = (list: readonly unknown[] | undefined): string =>
     list === undefined ? '失败' : list.length + ' 条';
   const line =
-    'dsh-pet: PowerContext 记忆召回无命中 pet=' +
+    'pet-xiaobai: PowerContext 记忆召回无命中 pet=' +
     petId +
     '（主题 ' +
     describe(topics) +

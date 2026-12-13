@@ -185,7 +185,7 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
         void log.flush();
         log.dispose();
       },
-      'dsh-pet: log file',
+      'pet-xiaobai: log file',
     );
   }
 
@@ -406,7 +406,7 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
   void pluginRuntime.refresh().catch((error: unknown) => {
     log.warn('[pet-xiaobai] 插件运行时装配异常：' + (error instanceof Error ? error.message : String(error)));
   });
-  ctx.effect(() => () => pluginRuntime.dispose(), 'dsh-pet: plugin runtime');
+  ctx.effect(() => () => pluginRuntime.dispose(), 'pet-xiaobai: plugin runtime');
 
   const mcp = createMcpManager({
     runtime: tools,
@@ -417,7 +417,7 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
   void mcp.reload().catch((error: unknown) => {
     log.warn('[pet-xiaobai] MCP 挂载异常：' + (error instanceof Error ? error.message : String(error)));
   });
-  ctx.effect(() => () => mcp.dispose(), 'dsh-pet: mcp');
+  ctx.effect(() => () => mcp.dispose(), 'pet-xiaobai: mcp');
 
   // 工作状态联动快照（/work-status 端点响应，浏览器 1s 轮询）：state = 当前活动状态（null = 空闲），
   // task = 当前任务详情。state 与 task 都按会话存——全局单值会让一次任务详情跟着此后所有会话活动

@@ -58,6 +58,6 @@ export function registerChatCommand(deps: CommandChatInput): void {
           return { kind: 'success', text: '已发送，桌宠马上回应' };
         },
       }),
-    'dsh-pet: /chat command',
+    'pet-xiaobai: /chat command',
   );
 }

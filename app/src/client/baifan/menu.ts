@@ -41,7 +41,7 @@ export function createMenu(deps: MenuDeps) {
   let registeredAt = 0;
   let disposed = false;
 
-  /** 读一次页面内点击；服务缺失（老版本 dsh-pet）或 owner 还没进快照都返回 null。 */
+  /** 读一次页面内点击；服务缺失（老版本 pet-xiaobai）或 owner 还没进快照都返回 null。 */
   function readMarks(): Record<string, string | null> | null {
     const api = deps.get('petApi7340') as MenuEventSource | undefined;
     const read = api?.menuEvents;

@@ -161,5 +161,5 @@ export function registerTodoReminders(deps: TodoReminderInput): void {
       disposed = true;
       if (timer !== null) clearTimeout(timer);
     };
-  }, 'dsh-pet: todo reminders');
+  }, 'pet-xiaobai: todo reminders');
 }

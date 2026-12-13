@@ -89,7 +89,7 @@ function withFakeDom(): { doc: FakeDocument; restore: () => void } {
 }
 
 describe('injectSettingsCss —— 设置页样式注入', () => {
-  test('首次注入：head 里出现一个带 dsh-pet 标记的 style，且两族类名都在', () => {
+  test('首次注入：head 里出现一个带插件标记的 style，且两族类名都在', () => {
     const { doc, restore } = withFakeDom();
     try {
       injectSettingsCss();

@@ -121,7 +121,7 @@ export function registerHttpRoute(ctx: HostContext, handlePetRoute: HttpRouteHan
         else if (code !== 'client-aborted') {
           // 未预期异常：真实原因只进日志，响应里只回分类文案（可能含绝对路径，不外泄）
           ctx.logger?.warn?.(`[pet-xiaobai] route failed: ${e instanceof Error ? e.message : String(e)}`);
-          sendJson(res, 500, failureBody('internal-error', 'dsh-pet: internal error'));
+          sendJson(res, 500, failureBody('internal-error', 'pet-xiaobai: internal error'));
         }
       }
     }

@@ -4,8 +4,16 @@
  */
 import { join } from 'node:path';
 
-/** 插件在 DSH 主目录下的固定子目录名。 */
-const PET_DATA_DIR_NAME = 'dsh-pet';
+/** 插件在 DSH 主目录下的固定子目录名（现名）。 */
+const PET_DATA_DIR_NAME = 'pet-xiaobai';
+
+/**
+ * 改名前的子目录名。
+ *
+ * 只在「读兼容 + 一次性迁移」里出现（见 pet-data-location 的 migrateLegacyPetDataDir），
+ * 不要再用于任何新用途。
+ */
+const LEGACY_PET_DATA_DIR_NAME = 'dsh-pet';
 
 /** 独立模式本地数据目录名（位于程序根下）。 */
 const LOCAL_DATA_DIR_NAME = 'data';
@@ -32,8 +40,17 @@ export function localDataDir(programRoot: string): string {
  * 插件用户数据根：配置、宠物素材、日志、AI 设置与运行状态的共同父目录。
  * @param home - DSH 主目录；显式传入以便测试注入，本函数不读环境变量。
  * @param localDir - 已解析的本地数据目录；给了就用它，否则回落到默认目录。
- * @returns `<home>/dsh-pet`，或 `localDir`。
+ * @returns `<home>/pet-xiaobai`，或 `localDir`。
  */
 export function petDataDir(home: string, localDir?: string): string {
   return localDir ?? join(home, PET_DATA_DIR_NAME);
+}
+
+/**
+ * 改名前的数据目录：只给迁移与兼容读用。
+ * @param home - DSH 主目录。
+ * @returns `<home>/dsh-pet`。
+ */
+export function legacyPetDataDir(home: string): string {
+  return join(home, LEGACY_PET_DATA_DIR_NAME);
 }

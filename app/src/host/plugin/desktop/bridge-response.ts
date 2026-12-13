@@ -36,7 +36,7 @@ export function toBridgeResponse(id: number, result: RouteResult): BridgeRespons
       id,
       status: 501,
       contentType: TEXT_UTF8,
-      body: 'dsh-pet: streaming is not supported over the desktop bridge',
+      body: 'pet-xiaobai: streaming is not supported over the desktop bridge',
     };
   }
   if (result.kind === 'none') {

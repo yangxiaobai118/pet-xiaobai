@@ -260,7 +260,7 @@ export function apply(raw: HostContext | Record<string, unknown>): void {
     () => () => {
       assistant.dispose();
     },
-    'dsh-pet: assistant channels',
+    'pet-xiaobai: assistant channels',
   );
 
   const deps: PetRouteDeps = {

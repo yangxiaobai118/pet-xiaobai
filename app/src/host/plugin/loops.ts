@@ -113,7 +113,7 @@ export function registerLoops(deps: LoopsInput): void {
       disposed = true;
       if (timer !== null) clearTimeout(timer);
     };
-  }, 'dsh-pet: balance poll');
+  }, 'pet-xiaobai: balance poll');
 
   // 碎碎念周期：host 侧调度。一拍 = 读一次配置 + 把「到点」的宠物排进错峰队列；下一拍按最短周期排。
   // 用固定拍 + 逐宠物比对 lastWhisperAt，而不是每宠一个定时器：宠物随配置增删、周期随条目改，
@@ -261,7 +261,7 @@ export function registerLoops(deps: LoopsInput): void {
       if (timer !== null) clearTimeout(timer);
       if (drainTimer !== null) clearTimeout(drainTimer);
     };
-  }, 'dsh-pet: whisper poll');
+  }, 'pet-xiaobai: whisper poll');
 
   // 梦话周期：只对正在睡的宠物，按各自条目的 eventsRefreshSec.sleepTalk 排。
   // 与碎碎念同一个形态（固定拍 + 逐宠物比对 lastAt），宠物增删与周期改动天然跟上。
@@ -312,7 +312,7 @@ export function registerLoops(deps: LoopsInput): void {
       disposed = true;
       if (timer !== null) clearTimeout(timer);
     };
-  }, 'dsh-pet: sleep talk poll');
+  }, 'pet-xiaobai: sleep talk poll');
 }
 
 /**

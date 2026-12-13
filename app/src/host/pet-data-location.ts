@@ -6,10 +6,10 @@
  * 标记存在即启用，因此没有「先读配置才知道去哪」的循环依赖。
  * @module pet-xiaobai/src/host/pet-data-location
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { petDataDir } from './dsh-home.ts';
+import { legacyPetDataDir, petDataDir } from './dsh-home.ts';
 
 /** 启用本地数据目录的标记名；存在即启用。 */
 const LOCAL_MARKER_NAME = '.enabled';
@@ -23,6 +23,9 @@ const APP_DATA_DIR_NAME = 'independent-ai-pet';
 
 /** 启动期数据根覆盖：独立模式入口写入，宿主只读。 */
 export const DATA_DIR_ENV = 'DSH_PET_DATA_DIR';
+
+/** 迁移失败时的回退数据根（进程内变量，不落盘）：继续用旧目录，别让数据「消失」。 */
+const PET_DATA_DIR_LEGACY_ENV = 'DSH_PET_LEGACY_DATA_DIR';
 
 /** 本地候选目录：独立模式入口写入，托盘据此显示开关并定位标记。 */
 export const LOCAL_DATA_DIR_ENV = 'DSH_PET_LOCAL_DATA_DIR';
@@ -141,6 +144,48 @@ export function migrateLegacyDataDir(legacyDir: string, targetDir: string): 'mig
  * @param home - DSH 主目录；未被覆盖时用它推默认目录（插件形态用）。
  * @returns 覆盖值，或 `<home>/dsh-pet`。
  */
+/** 迁移只在进程内做一次（幂等，但不必每次解析路径都探盘）。 */
+let legacyMigrationChecked = false;
+
+/**
+ * 改名一次性迁移：`<home>/dsh-pet` → `<home>/pet-xiaobai`。
+ *
+ * 只在「新目录不存在、旧目录存在」时整目录改名过去；改名失败（跨卷/占用）就保持原样，
+ * 由调用方继续读旧目录（见 {@link currentPetDataDir} 的回退）。整个过程只在进程内跑一次。
+ *
+ * @param home - DSH 主目录。
+ * @returns `'migrated'` 已迁移；`'skipped'` 无需迁移；`'kept'` 需要但没改成。
+ */
+export function migrateLegacyPetDataDir(home: string): 'migrated' | 'skipped' | 'kept' {
+  const target = petDataDir(home);
+  const legacy = legacyPetDataDir(home);
+  if (existsSync(target) || !existsSync(legacy)) return 'skipped';
+  try {
+    renameSync(legacy, target);
+    return 'migrated';
+  } catch {
+    return 'kept';
+  }
+}
+
+/**
+ * 本次生效的数据根：显式覆盖优先；否则先做一次改名迁移，再按新名字解析。
+ *
+ * 迁移没成功（跨卷 / 被占用）而旧目录还在时，继续用旧目录——宁可继续用老路径，
+ * 也不能让用户的配置与素材「凭空消失」。
+ *
+ * @param home - DSH 主目录。
+ * @returns 数据根绝对路径。
+ */
 export function currentPetDataDir(home: string): string {
-  return process.env[DATA_DIR_ENV] || petDataDir(home);
+  const explicit = process.env[DATA_DIR_ENV];
+  if (explicit) return explicit;
+  if (!legacyMigrationChecked) {
+    legacyMigrationChecked = true;
+    const outcome = migrateLegacyPetDataDir(home);
+    if (outcome === 'kept' && existsSync(legacyPetDataDir(home))) {
+      process.env[PET_DATA_DIR_LEGACY_ENV] = legacyPetDataDir(home);
+    }
+  }
+  return process.env[PET_DATA_DIR_LEGACY_ENV] || petDataDir(home);
 }

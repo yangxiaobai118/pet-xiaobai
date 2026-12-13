@@ -276,16 +276,16 @@ test('persists only in isolated home, redacts keys, supports keep and clear, rel
     // 空串表示「这次没填」，保留已存的那把
     assert.equal((await store.save({ keys: { CUSTOM_API_KEY: '' }, automaticWhispers: true })).hasKey, true);
     assert.equal((await createAiConfig(home)).publicSettings().model, 'chosen-model');
-    const raw = readFileSync(join(home, 'dsh-pet', 'standalone-ai.json'), 'utf8');
+    const raw = readFileSync(join(home, 'pet-xiaobai', 'standalone-ai.json'), 'utf8');
     assert.match(raw, /test-secret/);
     assert.equal(raw.includes('"apiKey"'), false, '落盘只存分栏，不存派生字段');
     // 启用位只为旧文件保留：无论传什么，落盘一律为 true，对外视图也不再暴露。
     const forced = await store.save({ enabled: false });
     assert.equal('enabled' in forced, false);
-    assert.match(readFileSync(join(home, 'dsh-pet', 'standalone-ai.json'), 'utf8'), /"enabled":true/);
+    assert.match(readFileSync(join(home, 'pet-xiaobai', 'standalone-ai.json'), 'utf8'), /"enabled":true/);
     assert.equal((await store.save({ clearKey: true })).hasKey, false);
     assert.equal((await createAiConfig(home)).publicSettings().hasKey, false);
-    writeFileSync(join(home, 'dsh-pet', 'standalone-ai.json'), '{broken');
+    writeFileSync(join(home, 'pet-xiaobai', 'standalone-ai.json'), '{broken');
     // 坏内容现在是分好类的失败：调用方据此给可操作提示，且提示里不含文件内容。
     await assert.rejects(
       createAiConfig(home),
@@ -321,7 +321,7 @@ const asyncTestCipher: SecretCipher = {
 test('有 cipher 时落盘为密文；旧的明文文件在加载时自动改写为密文且内容不变', async () => {
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-cipher-'));
   try {
-    const path = join(home, 'dsh-pet', 'standalone-ai.json');
+    const path = join(home, 'pet-xiaobai', 'standalone-ai.json');
     // 升级前的形态：明文文件（CLI 写的，或有 cipher 之前的版本写的）
     await writeAiSettings(home, { ...persistedSettings(DEFAULT_AI_SETTINGS), deepseekApiKey: 'plain-speech' });
     assert.match(readFileSync(path, 'utf8'), /plain-speech/, '前置：这份文件此刻确实是明文');
@@ -349,7 +349,7 @@ test('有 cipher 时落盘为密文；旧的明文文件在加载时自动改写
 test('异步 cipher：加载迁移/保存/重载都等加密兑现，落盘格式与同步实现互通', async () => {
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-async-cipher-'));
   try {
-    const path = join(home, 'dsh-pet', 'standalone-ai.json');
+    const path = join(home, 'pet-xiaobai', 'standalone-ai.json');
     // 前置：升级前的明文文件（还没有 cipher 的版本写的）
     await writeAiSettings(home, { ...persistedSettings(DEFAULT_AI_SETTINGS), deepseekApiKey: 'plain-speech' });
     assert.match(readFileSync(path, 'utf8'), /plain-speech/, '前置：这份文件此刻确实是明文');
@@ -375,10 +375,10 @@ test('异步 cipher：加载迁移/保存/重载都等加密兑现，落盘格�
 test('旧配置文件缺后加字段：铺默认值后仍可读，不因 strict 校验整体失败', async () => {
   const home = mkdtempSync(join(tmpdir(), 'pet-ai-legacy-'));
   try {
-    mkdirSync(join(home, 'dsh-pet'), { recursive: true });
+    mkdirSync(join(home, 'pet-xiaobai'), { recursive: true });
     // 升级前的落盘形状：没有 service / keys / profiles，也没有 balanceProvider。
     writeFileSync(
-      join(home, 'dsh-pet', 'standalone-ai.json'),
+      join(home, 'pet-xiaobai', 'standalone-ai.json'),
       JSON.stringify({
         protocol: 'openai-compatible',
         baseUrl: 'https://example.test/v1',

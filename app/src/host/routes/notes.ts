@@ -162,6 +162,6 @@ export async function handleNoteRoutes(deps: PetRouteDeps, input: RouteInput): P
   } catch (error) {
     // 写盘失败（磁盘满 / 权限）：真实原因只进日志，响应里只回分类文案。
     log.warn(`[pet-xiaobai] 笔记读写失败：${error instanceof Error ? error.message : String(error)}`);
-    return failResult('internal-error', 'dsh-pet: 笔记读写失败');
+    return failResult('internal-error', 'pet-xiaobai: 笔记读写失败');
   }
 }

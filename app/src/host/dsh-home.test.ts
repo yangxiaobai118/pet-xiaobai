@@ -8,11 +8,11 @@ import { join } from 'node:path';
 import { petDataDir } from './dsh-home.ts';
 
 describe('petDataDir —— 插件数据根', () => {
-  test('在 DSH 主目录下拼固定子目录：/home/.dsh → /home/.dsh/dsh-pet', () => {
-    assert.equal(petDataDir('/home/.dsh'), join('/home/.dsh', 'dsh-pet'));
+  test('在 DSH 主目录下拼固定子目录：/home/.dsh → /home/.dsh/pet-xiaobai', () => {
+    assert.equal(petDataDir('/home/.dsh'), join('/home/.dsh', 'pet-xiaobai'));
   });
 
-  test('主目录末尾带分隔符时归一化：/home/.dsh/ → /home/.dsh/dsh-pet', () => {
-    assert.equal(petDataDir('/home/.dsh/'), join('/home/.dsh', 'dsh-pet'));
+  test('主目录末尾带分隔符时归一化：/home/.dsh/ → /home/.dsh/pet-xiaobai', () => {
+    assert.equal(petDataDir('/home/.dsh/'), join('/home/.dsh', 'pet-xiaobai'));
   });
 });

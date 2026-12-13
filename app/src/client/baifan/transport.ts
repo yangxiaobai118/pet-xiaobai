@@ -41,7 +41,7 @@ export function createTransport(ctx: { get: (name: string) => unknown }) {
   /** 本场演出的取消信号；收场时由 attach(null) 换成 null 并 abort 旧的。 */
   let scene: AbortController | null = null;
 
-  /** 页面内只读服务；老版本 dsh-pet 没有它，调用点按「这一页没有宠物」处理。 */
+  /** 页面内只读服务；老版本 pet-xiaobai 没有它，调用点按「这一页没有宠物」处理。 */
   function api(): PoseApi | undefined {
     return ctx.get('petApi7340') as PoseApi | undefined;
   }

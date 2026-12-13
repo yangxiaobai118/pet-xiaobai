@@ -112,7 +112,7 @@ describe('resolveStartupDataDir —— 标记决定本次启动读哪个目录',
     withTempDir((dir) => {
       const resolved = resolveStartupDataDir(join(dir, 'data'));
       assert.equal(resolved, appDataDir());
-      assert.equal(resolved.includes(join('.dsh', 'dsh-pet')), false, '不得回落到 DSH 目录');
+      assert.equal(resolved.includes(join('.dsh', 'pet-xiaobai')), false, '不得回落到 DSH 目录');
     });
   });
 
@@ -168,11 +168,11 @@ describe('migrateLegacyDataDir —— 一次性搬迁，绝不覆盖、绝不删
 });
 
 describe('currentPetDataDir —— 环境变量优先，否则默认目录', () => {
-  test('未设覆盖：回落到 <home>/dsh-pet', () => {
+  test('未设覆盖：回落到 <home>/pet-xiaobai', () => {
     const saved = process.env[DATA_DIR_ENV];
     delete process.env[DATA_DIR_ENV];
     try {
-      assert.equal(currentPetDataDir('/home/.dsh'), join('/home/.dsh', 'dsh-pet'));
+      assert.equal(currentPetDataDir('/home/.dsh'), join('/home/.dsh', 'pet-xiaobai'));
     } finally {
       if (saved !== undefined) process.env[DATA_DIR_ENV] = saved;
     }
@@ -180,9 +180,9 @@ describe('currentPetDataDir —— 环境变量优先，否则默认目录', () 
 
   test('设了覆盖：原样返回，不再拼默认子目录', () => {
     const saved = process.env[DATA_DIR_ENV];
-    process.env[DATA_DIR_ENV] = join('/opt', 'dsh-pet', 'data');
+    process.env[DATA_DIR_ENV] = join('/opt', 'pet-xiaobai', 'data');
     try {
-      assert.equal(currentPetDataDir('/home/.dsh'), join('/opt', 'dsh-pet', 'data'));
+      assert.equal(currentPetDataDir('/home/.dsh'), join('/opt', 'pet-xiaobai', 'data'));
     } finally {
       if (saved === undefined) delete process.env[DATA_DIR_ENV];
       else process.env[DATA_DIR_ENV] = saved;

@@ -74,7 +74,7 @@ export const LINES = {
   full: ['嗝——还能吃！', '这点不够塞牙缝', '再来十份'],
 } as const;
 
-/** 样式表去重标记（与 dsh-pet 的 data-plugin-css 约定一致）。 */
+/** 样式表去重标记（与 pet-xiaobai 的 data-plugin-css 约定一致）。 */
 export const STYLE_TAG = 'pet-xiaobai-baifan/baifan.css';
 
 /** 覆盖层根节点 id，重复挂载时按它摘掉旧的。 */

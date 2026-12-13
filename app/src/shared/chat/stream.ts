@@ -176,7 +176,7 @@ export async function streamChat(
       ...(typeof record.message === 'string' ? { message: record.message } : {}),
     };
   }
-  if (res.body === null) throw new Error('dsh-pet: 响应没有可读的事件流');
+  if (res.body === null) throw new Error('pet-xiaobai: 响应没有可读的事件流');
   let failed: { code: string; message: string } | undefined;
   await readEventStream(
     res.body,

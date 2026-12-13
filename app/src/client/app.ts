@@ -74,10 +74,10 @@ export function makeFactory(): (require: (mod: string) => any) => any {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- DSH 注入的 ctx（locale/slots/webServer 等 service 无静态类型）
     function apply(ctx: any) {
       // 设置页文案字典。
-      ctx.effect(() => ctx.locale.register(NS, dicts), 'dsh-pet: dictionaries');
+      ctx.effect(() => ctx.locale.register(NS, dicts), 'pet-xiaobai: dictionaries');
       const t = ctx.locale.bind(NS);
       // 侧栏对话的文案独立成命名空间：只覆盖对话面板，不与设置页字典混在一起。
-      ctx.effect(() => ctx.locale.register(CHAT_NS, chatDicts), 'dsh-pet: chat dictionaries');
+      ctx.effect(() => ctx.locale.register(CHAT_NS, chatDicts), 'pet-xiaobai: chat dictionaries');
       const chatT = ctx.locale.bind(CHAT_NS);
 
       // 同页第三方插件可通过 Cordis 服务 petApi7340 读取本页宠物的实况、播放进度、最近一拍状态与菜单点击。
@@ -113,12 +113,12 @@ export function makeFactory(): (require: (mod: string) => any) => any {
               return name || undefined;
             },
           }),
-        'dsh-pet: notifications',
+        'pet-xiaobai: notifications',
       );
 
       // 页面可见性回执：宿主据此决定自动碎碎念与梦话要不要停口（页面不可见时不调模型）。
       // 只报「这一页看不看得见」，与窗口焦点、具体是哪只宠物都无关。
-      ctx.effect(() => initVisibilityReport(), 'dsh-pet: page visibility report');
+      ctx.effect(() => initVisibilityReport(), 'pet-xiaobai: page visibility report');
 
       // /pet 选择框：选中后提交 /pet <id>，由 host 命令落地。
       // commandUi 已是服务依赖，但仍保留缺失时的降级提示。
@@ -148,7 +148,7 @@ export function makeFactory(): (require: (mod: string) => any) => any {
             },
           },
         });
-      }, 'dsh-pet: /pet picker');
+      }, 'pet-xiaobai: /pet picker');
 
       // 给 /chat /pet /balance 补上「/」菜单的行标题与图标。
       // DSH 没有官方入口，这里包装 commandUi.candidates；命令本身的行为不受影响。
@@ -172,7 +172,7 @@ export function makeFactory(): (require: (mod: string) => any) => any {
             ['balance', { label: () => t('cmd.balance'), icon: icons.IconGaugeOutlineRegular }],
           ]),
         );
-      }, 'dsh-pet: command faces');
+      }, 'pet-xiaobai: command faces');
 
       // 设置页导航「桌宠配置」的图标：DSH 只给白名单分区配图标，只能在 DOM 层补。
       // 依据与降级策略见 nav-icon.ts。
@@ -184,7 +184,7 @@ export function makeFactory(): (require: (mod: string) => any) => any {
           return () => {};
         }
         return installSectionNavIcon({ label: () => t('nav'), renderSvg: () => renderIcon(icon) });
-      }, 'dsh-pet: settings nav icon');
+      }, 'pet-xiaobai: settings nav icon');
 
       // 宠物 overlay：容器渲染多个 PetCard。
       ctx.slots.inject('shell.overlay', function* () {
@@ -217,7 +217,7 @@ export function makeFactory(): (require: (mod: string) => any) => any {
           sidebarChat.dispose();
           card.dispose();
         };
-      }, 'dsh-pet: shortcuts');
+      }, 'pet-xiaobai: shortcuts');
 
       // 右侧栏「桌宠对话」：可选能力，服务缺失时只告警，不影响其它部位。
       // 确认弹窗用平台原语（primitives 缺失时面板内部退化为内联确认条）。
@@ -249,7 +249,7 @@ export function makeFactory(): (require: (mod: string) => any) => any {
           console.error('[pet-xiaobai] 右侧栏对话面板注册失败（已忽略，不影响启动）：', error);
           return () => {};
         }
-      }, 'dsh-pet: sidebar chat tab');
+      }, 'pet-xiaobai: sidebar chat tab');
     }
 
     module.exports = { apply, inject, name };
