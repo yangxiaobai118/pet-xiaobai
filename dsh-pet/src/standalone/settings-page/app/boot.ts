@@ -20,6 +20,7 @@ import { memoryAreaCards, modelAreaCards, petAreaCards, settingsAreaCards } from
 import { renderAssistant } from './assistant-render.ts';
 import { renderDash } from './dash.ts';
 import { renderMcp } from './mcp.ts';
+import { renderModelStatus } from './model-status.ts';
 import { selectChatView } from './history.ts';
 import { loadMemoryHistory, memoryView, renderMemory } from './memory.ts';
 import { petCard } from './pet-card.ts';
@@ -218,7 +219,7 @@ export function registerMigratedPanels(): void {
     renderPetPackCards: () => renderPetPackCards(),
     renderDash,
     renderAssistant,
-    renderModelStatus: () => undefined,
+    renderModelStatus,
     renderMemory,
     renderMcp,
     aiSettings: () => aiRequest('GET'),

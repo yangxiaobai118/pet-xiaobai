@@ -107,3 +107,18 @@
 | 兜底 | 改名单独一个提交，前后各跑 `gate.sh` full + 打包版实测；CSS 类改名要同时改 `src/**`、`runtime/electron-helper/**` 与 `shared-core.js` 的构建源 |
 
 现状规模（2026-12-13 摸底）：**338 个文件、928 处 `dsh-pet`**，其中 `dsh-pet-*` 标识符约 600 处。
+
+## 六、切换后的像素验收（A/B，2026-12-13）
+
+做法：`git archive HEAD~1` 导出切换前的树 + `node_modules` junction → 各自 `pnpm run bundle` →
+同一支 `scripts/dev/settings-shot.mjs` 拍 **8 个分区 × classic/glass 两套外观**（含滚动分段，共 28 张）→
+Pillow 逐像素比对。
+
+结果：**28 张里 18 张逐像素完全相同**；差异集中在：
+
+| 差异 | 判定 |
+| --- | --- |
+| `model-*.png`（大） | **真回归**：`renderModelStatus` 在 boot 里被登记成空实现，模型分区的「模型状态」卡没画。已补 `app/model-status.ts` 并接回注册表，重拍后与旧版一致 |
+| `settings-*-3` / `pets-*-3` / `mcp-*`（1–5k px） | 无关差异：前者是「宠物包目录」那行随机临时目录名；后者是 `mcp.json` 路径里的临时根目录名 |
+
+> 结论：切换只影响脚本来源，**视觉产物除一个漏迁的卡片外完全一致**；该卡片已补齐并复验。
