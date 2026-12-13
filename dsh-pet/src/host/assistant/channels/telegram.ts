@@ -76,7 +76,12 @@ export interface TelegramChannelHandle {
 interface TelegramMessage {
   readonly message_id?: number;
   readonly from?: { readonly id?: number; readonly is_bot?: boolean };
-  readonly chat?: { readonly id?: number };
+  readonly chat?: {
+    readonly id?: number;
+    /** private / group / supergroup / channel：面板要能说出「这条是私聊还是群」。 */
+    readonly type?: string;
+    readonly title?: string;
+  };
   readonly text?: string;
 }
 
@@ -97,13 +102,15 @@ export function createTelegramChannel(options: TelegramChannelOptions): Telegram
   let offset = 0;
   let controller: AbortController | undefined;
   const waiting = new Map<string, (verdict: ChannelVerdict) => void>();
-  // lastReject 记「刚才是哪个 id 被白名单挡下了」：面板据此给一个「把它加进白名单」的按钮，
-  // 否则用户只能从一句错误里自己抄数字（用户反馈：填了 id 还提示不在白名单，不知道差在哪）。
+  // 两个 id 一定一起记：发送者（谁）与会话（在哪儿）是两个白名单，
+  // 用户经常把 chat id 填进「发送者」——只报被拒的那个，他永远猜不到另一个是什么。
   const status: {
     lastEventAt: number;
     lastError: string;
+    /** 最近一条（不管收没收下）的发送者 / 会话 id 与会话类型。 */
+    lastPeer: { senderId: string; chatId: string; chatType: string } | null;
     lastReject: { kind: 'sender' | 'chat'; id: string } | null;
-  } = { lastEventAt: 0, lastError: '', lastReject: null };
+  } = { lastEventAt: 0, lastError: '', lastPeer: null, lastReject: null };
 
   /** Bot API 的 URL（token 在路径里，日志绝不打印它）。 */
   const api = (method: string): string => apiBase + '/bot' + options.botToken + '/' + method;
@@ -181,6 +188,11 @@ export function createTelegramChannel(options: TelegramChannelOptions): Telegram
     const text = typeof message.text === 'string' ? message.text.trim() : '';
     if (senderId === '' || conversationId === '' || text === '') return;
     status.lastEventAt = now();
+    status.lastPeer = {
+      senderId,
+      chatId: conversationId,
+      chatType: typeof chat?.type === 'string' ? chat.type : '',
+    };
     // 机器人自己发的消息不收：否则「收到 → 回一句」会自激。
     if (from?.is_bot === true) return;
     if (!options.allowAll) {
@@ -317,6 +329,13 @@ export function createTelegramChannel(options: TelegramChannelOptions): Telegram
         ...(status.lastReject === null
           ? {}
           : { lastRejectKind: status.lastReject.kind, lastRejectId: status.lastReject.id }),
+        ...(status.lastPeer === null
+          ? {}
+          : {
+              lastSenderId: status.lastPeer.senderId,
+              lastChatId: status.lastPeer.chatId,
+              lastChatType: status.lastPeer.chatType,
+            }),
       };
     },
   };

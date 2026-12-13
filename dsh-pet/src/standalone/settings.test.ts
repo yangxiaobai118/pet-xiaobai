@@ -293,6 +293,9 @@ async function setupPage(pageOptions: PageOptions = {}): Promise<Page> {
                         lastError: '会话不在白名单：9181333591（加进「允许的会话」，或把它留空 = 不限制会话）',
                         lastRejectKind: 'chat',
                         lastRejectId: '9181333591',
+                        lastSenderId: '9181333433',
+                        lastChatId: '9181333591',
+                        lastChatType: 'private',
                       },
                     },
                   ]
@@ -807,6 +810,15 @@ test('被白名单拒的 id：行里直接给「一键填进白名单」（用�
   assert.ok(
     texts().some((text) => text.indexOf('刚才有条消息被拒') === 0 && text.includes('9181333591')),
     '通道行里要指出被拒的 id、以及现在白名单里是什么',
+  );
+  // 发送者与会话是两个数：都要摆出来，否则用户分不清哪栏填哪个（用户把 chat id 填进了发送者）。
+  assert.ok(
+    texts().some(
+      (text) =>
+        text.indexOf('最近一条消息：发送者 9181333433 · 会话 9181333591（private）') === 0 &&
+        text.includes('发送者那栏填发送者，会话那栏填会话'),
+    ),
+    '要把最近一条消息的发送者 / 会话 id 与会话类型一起写出来',
   );
 
   // 点一下「把 <id> 加进「允许的会话」」：草稿被填上，等保存。

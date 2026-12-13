@@ -604,7 +604,7 @@ function assistantChannelConfigCard(config, liveChannels, pendingChannels) {
           fields.push(assistantChannelField(row, index, overridden, 'allowedSenders', '允许的发送者（逗号分隔）', {
             placeholder: sendersPlaceholder,
             hint: row.type === 'telegram'
-              ? 'Telegram 的发送者 id 是一串数字（找 @userinfobot 要）。空 = 谁都不理。'
+              ? '这里填你自己的 user id（一串正数，找 @userinfobot 要）——不是群 id、也不是下面的会话 id；空 = 谁都不理。'
               : '空 = 谁都不理（没配 ALLOW_ALL 时默认拒绝）。',
           }));
           if (row.type === 'feishu') {
@@ -616,7 +616,7 @@ function assistantChannelConfigCard(config, liveChannels, pendingChannels) {
           if (row.type === 'telegram') {
             fields.push(assistantChannelField(row, index, overridden, 'allowedChats', '允许的会话（逗号分隔，可选）', {
               placeholder: '123456789 或群 -1001234567890',
-              hint: '空 = 不限制会话（只按发送者白名单）——不确定就留空。私聊里会话 id 通常就是你的 user id；群里要 @机器人 才算发给它。',
+              hint: '这里填会话（群 / 私聊）的 chat id：群一般是 -100 开头的负数，私聊就是对方的 user id；留空 = 不限制会话。注意：在群里 bot 默认只收得到 @它 的消息或回复它的消息。',
             }));
           }
           if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
@@ -637,6 +637,22 @@ function assistantChannelConfigCard(config, liveChannels, pendingChannels) {
             text: (probe.state === 'ok' ? '✓ ' : probe.state === 'bad' ? '✗ ' : '… ') + String(probe.text),
           }));
         }
+        // 最近一条消息的两个 id：用户常把 chat id 填进「发送者」，摆出来就不用猜了。
+        const peerSender = String(liveStatus.lastSenderId || '');
+        const peerChat = String(liveStatus.lastChatId || '');
+        if (peerSender !== '' || peerChat !== '') {
+          const peerType = String(liveStatus.lastChatType || '');
+          fields.push(make('p', {
+            class: 'fieldHint',
+            text:
+              '最近一条消息：发送者 ' +
+              (peerSender || '—') +
+              ' · 会话 ' +
+              (peerChat || '—') +
+              (peerType === '' ? '' : '（' + peerType + '）') +
+              '。发送者那栏填发送者，会话那栏填会话。',
+          }));
+        }
         // 真收到过被拒的消息：把那个 id 摆出来，一键填进白名单（用户反馈：填了 id 还提示不在白名单）。
         if (rejectKind !== '' && rejectId !== '') {
           const rejectField = rejectKind === 'sender' ? '允许的发送者' : '允许的会话';
@@ -647,7 +663,11 @@ function assistantChannelConfigCard(config, liveChannels, pendingChannels) {
                 (rejectKind === 'sender' ? '发送者' : '会话') +
                 ' ' +
                 rejectId +
-                ' 不在白名单（' +
+                ' 不在白名单（这条消息的发送者 ' +
+                (peerSender || '—') +
+                ' · 会话 ' +
+                (peerChat || '—') +
+                '；' +
                 rejectField +
                 ' 现在是 ' +
                 (assistantListOf(row[rejectKind === 'sender' ? 'allowedSenders' : 'allowedChats']).join('、') || '空') +

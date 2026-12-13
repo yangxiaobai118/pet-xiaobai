@@ -198,6 +198,44 @@ test('会话被拒的错误要说清「会话不在白名单」并给留空的�
   assert.match(String(status.lastError), /留空/);
 });
 
+test('最近一条消息的两个 id 与会话类型都写进状态（面板据此分栏对照）', async () => {
+  // 群里的会话 id 是 -100 开头的负数、发送者是个人 user id：两个数完全不同，
+  // 面板要能同时把它们摆出来，用户才知道哪栏该填哪个。
+  const api = fakeApi({
+    updates: [
+      [
+        {
+          update_id: 1,
+          message: message(-1001234567890, 9181333433, '群里 @机器人', {
+            chat: { id: -1001234567890, type: 'supergroup' },
+          }),
+        },
+      ],
+    ],
+  });
+  const channel = createTelegramChannel({
+    botToken: '123:abc',
+    allowedSenders: ['9181333433'],
+    allowedChats: [],
+    allowAll: false,
+    fetchImpl: api.fetchImpl,
+    apiBase: 'https://tg.test',
+    pollTimeoutSec: 1,
+  });
+  const seen: InboundMessage[] = [];
+  const stop = channel.channel.start?.(async (incoming) => {
+    seen.push(incoming);
+    return { ok: true, sessionId: 's1', state: 'queued' };
+  });
+  await until(() => seen.length > 0, '群消息进来');
+  stop?.();
+  const status = channel.channel.describe?.() ?? {};
+  assert.equal(status.lastSenderId, '9181333433');
+  assert.equal(status.lastChatId, '-1001234567890');
+  assert.equal(status.lastChatType, 'supergroup');
+  assert.equal(seen[0]?.conversationId, '-1001234567890', '群里会话 = 群 id（负数）');
+});
+
 test('审批：回「批准 <短码>」解开等待，并回一条回执', async () => {
   const bodies: Array<Record<string, unknown>> = [];
   const incoming: unknown[][] = [];
