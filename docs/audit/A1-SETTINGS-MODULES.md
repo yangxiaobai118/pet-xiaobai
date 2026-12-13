@@ -103,7 +103,8 @@
 | 标识符 | `dsh-pet-*`（CSS 类、CSS 变量、日志前缀、运行时名）→ `pet-xiaobai-*` |
 | 兼容 | 旧路由 `/dsh-pet-7340`、旧数据目录 `%APPDATA%/dsh-pet` **只保留「读兼容 + 一次性迁移」**，不再用于任何新用途；迁移后不再新增该字面量 |
 | 文档 | docs 里的历史记录改成「旧前缀，已改名」的表述（不再把它当现行标识） |
-| 顺序 | **先做完 A1 切换（三个面板 + 产物 + 服务端切换 + 像素验收），再统一改名** |
+| 顺序 | A1 已完成（19 模块 → 产物 → 服务端切换 → 像素验收）；**改名待做** |
+| 第一次尝试（2026-12-13） | 目录 `dsh-pet/` → `app/` 加全仓 126 处引用改写（65 个文件）+ prettier 重排；**gate 在 `config-concurrency` 7 条上转红**（响应里没有 `main`，服务返回异常），当轮无法归因，已 `git reset --hard` 回滚并修复被搬坏的 `node_modules`（`pnpm install --frozen-lockfile` 后该文件 7/7 绿）。下次从**干净 install** 的副本上重试，并先单跑 `src/host/config-concurrency.test.ts` 再跑全量 |
 | 兜底 | 改名单独一个提交，前后各跑 `gate.sh` full + 打包版实测；CSS 类改名要同时改 `src/**`、`runtime/electron-helper/**` 与 `shared-core.js` 的构建源 |
 
 现状规模（2026-12-13 摸底）：**338 个文件、928 处 `dsh-pet`**，其中 `dsh-pet-*` 标识符约 600 处。
