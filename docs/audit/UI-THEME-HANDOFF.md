@@ -201,6 +201,13 @@ min 159 / max 165）——与上表同档，说明读数不是调试端口带来
 
 > 剩下能做的只有「等新需求」：外观这条线 M1/M2/M3 都已收口，没有已知遗留项。
 > 真要再动，先读第九节的硬约束，再跑 `bash docs/audit/gate.sh`。
+>
+> **发布**：`v0.4.13-ui-theme` 已发到 GitHub Release
+> （<https://github.com/yangxiaobai118/pet-xiaobai/releases/tag/v0.4.13-ui-theme>，仓库私有 → 下载要登录本账号）。
+> 资产：`pet-xiaobai-0.4.13-ui-theme-win-x64.zip`（216.1 MiB / 226551705 B，
+> sha256 `043a6c4cdf6419c47ce1b64f580115e9010dbd308d768b40fe4ee8e511e64764`）与 `SHA256SUMS.txt`。
+> 包就是 `dist-app/win-unpacked` 整目录压的 zip（顶层目录同名，解压后双击 `pet-xiaobai.exe`）；
+> 已核：zip 内 `resources/app.asar` 的 sha256 与 `dist-app` 里那份逐字节一致，tag 指向 `a4936e8`。
 
 ## 九、硬约束（改之前先看）
 
