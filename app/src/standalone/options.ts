@@ -75,7 +75,7 @@ export function parseArgs(argv: string[]): { options: CliOptions } | { error: st
  * 推导配置路径集（宿主半侧那份推导的只读镜像）。
  * @param root - 插件包根目录。
  * @param home - DSH_HOME。
- * @param dataDir - 启动时解析出的数据根；给了就用它，否则回落 `<home>/dsh-pet`。
+ * @param dataDir - 启动时解析出的数据根；给了就用它，否则回落 `<home>/pet-xiaobai`。
  * @returns 与宿主半侧一致的路径集。
  */
 export function configPathsFor(root: string, home: string, dataDir?: string): ConfigPaths {

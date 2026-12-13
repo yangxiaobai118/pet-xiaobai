@@ -29,7 +29,7 @@ test('capabilities are random, fragment-only, and process-bound', () => {
   const a = createRequestSecurity();
   const b = createRequestSecurity();
   assert.notEqual(a.token, b.token);
-  const url = new URL(a.authenticatedUrl('http://127.0.0.1:3080/dsh-pet'));
+  const url = new URL(a.authenticatedUrl('http://127.0.0.1:3080/pet-xiaobai'));
   assert.equal(url.pathname, '/standalone-ai/');
   assert.equal(url.search, '');
   assert.equal(new URLSearchParams(url.hash.slice(1)).get('token'), a.token);

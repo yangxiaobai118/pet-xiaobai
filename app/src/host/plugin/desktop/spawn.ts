@@ -146,9 +146,9 @@ export function createDesktopSpawn(deps: DesktopSpawnInput) {
     try {
       helper.start();
       desktopModeEverActive = true; // 此后即使桌面宠物清零也保留 Helper：托盘常驻，可随时切回来
-      log.info(`dsh-pet desktop helper started (config: ${configUrl})`);
+      log.info(`pet-xiaobai desktop helper started (config: ${configUrl})`);
     } catch (e) {
-      log.warn(`dsh-pet desktop helper start failed: ${e instanceof Error ? e.message : String(e)}`);
+      log.warn(`pet-xiaobai desktop helper start failed: ${e instanceof Error ? e.message : String(e)}`);
       helper = undefined;
     }
   };

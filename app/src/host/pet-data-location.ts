@@ -119,7 +119,7 @@ export function resolveStartupDataDir(localDir: string): string {
  * 两条硬规则：**目标已存在就跳过**（绝不覆盖用户数据），**源目录一律不删**（搬错还能找回）。
  * 只做一次的意义在于：用户在旧目录里可能还有宠物素材与头像，不迁会表现为「宠物没了」。
  *
- * @param legacyDir - 旧默认目录（`<DSH 主目录>/dsh-pet`）。
+ * @param legacyDir - 旧默认目录（`<DSH 主目录>/pet-xiaobai`）。
  * @param targetDir - 新数据根。
  * @returns `migrated` 已复制；`skipped` 源不存在或目标已有内容；`failed` 复制中途出错（已在返回里吞掉异常，由调用方决定怎么报）。
  */
@@ -142,13 +142,13 @@ export function migrateLegacyDataDir(legacyDir: string, targetDir: string): 'mig
  * 独立模式入口启动时把解析结果写进 {@link DATA_DIR_ENV}；没有参数通道可用的模块（宿主装配、
  * 独立模式的设置与运行状态）经这里取值，保证「配置读哪个目录」与「日志写哪个目录」不会分叉。
  * @param home - DSH 主目录；未被覆盖时用它推默认目录（插件形态用）。
- * @returns 覆盖值，或 `<home>/dsh-pet`。
+ * @returns 覆盖值，或 `<home>/pet-xiaobai`。
  */
 /** 迁移只在进程内做一次（幂等，但不必每次解析路径都探盘）。 */
 let legacyMigrationChecked = false;
 
 /**
- * 改名一次性迁移：`<home>/dsh-pet` → `<home>/pet-xiaobai`。
+ * 改名一次性迁移：`<home>/pet-xiaobai` → `<home>/pet-xiaobai`。
  *
  * 只在「新目录不存在、旧目录存在」时整目录改名过去；改名失败（跨卷/占用）就保持原样，
  * 由调用方继续读旧目录（见 {@link currentPetDataDir} 的回退）。整个过程只在进程内跑一次。

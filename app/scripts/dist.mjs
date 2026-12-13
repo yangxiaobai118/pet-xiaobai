@@ -91,7 +91,7 @@ const target = 'dir';
 function buildMacIcon(projectRoot) {
   const src = join(projectRoot, 'assets', 'logo.png');
   const iconset = join(projectRoot, 'dist-app', '.icon.iconset');
-  const icns = join(projectRoot, 'dist-app', 'dsh-pet.icns');
+  const icns = join(projectRoot, 'dist-app', 'pet-xiaobai.icns');
   const named = {
     16: ['icon_16x16.png'],
     32: ['icon_16x16@2x.png', 'icon_32x32.png'],

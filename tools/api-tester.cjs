@@ -1,5 +1,5 @@
 /**
- * dsh-pet HTTP 接口测试页的本地代理。
+ * pet-xiaobai HTTP 接口测试页的本地代理。
  *
  * 为什么需要它：宿主路由（src/host/index.ts）**不返回 CORS 头**——浏览器半侧之所以能用，
  * 是因为它由 DSH 自己的 Web 服务同源提供。测试页要么是 file://（Origin: null），
@@ -111,7 +111,7 @@ function forward(req, res) {
 }
 
 /**
- * 代理自己的小端点（**不是** dsh-pet 接口，所以放在前缀之外）：
+ * 代理自己的小端点（**不是** pet-xiaobai 接口，所以放在前缀之外）：
  *   GET  /__target        → { port }        页面启动时问"现在转发到哪个端口"
  *   POST /__target?port=N → { port }        页面改了端口输入框，切换转发目标
  * 这样测试页不用重新启动代理就能换端口试。
@@ -231,7 +231,7 @@ const server = http.createServer((req, res) => {
     return res.end();
   }
   if (url.pathname === '/__target') return handleTarget(req, res, url);
-  // 代理自己扮演"第三方素材托管方"：上传 + 回读（都在前缀之外，不会被当成 dsh-pet 接口转发）
+  // 代理自己扮演"第三方素材托管方"：上传 + 回读（都在前缀之外，不会被当成 pet-xiaobai 接口转发）
   if (url.pathname === '/__upload') return handleUpload(req, res, url);
   if (url.pathname.startsWith('/__uploads/')) {
     return serveUpload(req, res, url.pathname.slice('/__uploads/'.length));
@@ -252,7 +252,7 @@ server.on('error', (err) => {
 server.listen(PROXY_PORT, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${PROXY_PORT}/${PAGE}`;
   console.log('');
-  console.log('  dsh-pet 接口测试页');
+  console.log('  pet-xiaobai 接口测试页');
   console.log('  ─────────────────────────────────────────────');
   console.log(`  测试页   ${url}`);
   console.log(`  转发到   http://127.0.0.1:${hostPort}${PREFIX}`);

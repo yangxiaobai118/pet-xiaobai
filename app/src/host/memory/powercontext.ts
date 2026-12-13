@@ -21,11 +21,11 @@ import { defaultLog } from '../log-file.ts';
 import { POWERCONTEXT_MEMORY_ID } from '../../shared/memory.ts';
 
 /** scope 标题：一只宠物实例一个 scope，记忆不跨宠物串。 */
-const scopeTitleOf = (petId: string): string => 'dsh-pet:' + petId;
+const scopeTitleOf = (petId: string): string => 'pet-xiaobai:' + petId;
 /** scope 摘要：服务端建 scope 时必填（1–2000 字）。 */
 const scopeSummaryOf = (petId: string): string => '桌面宠物 ' + petId + ' 的对话记忆，由插件自动创建。';
 /** scope 的幂等键：一只宠物一份，重复创建只会得到同一个；换掉它会多出一个删不掉的 scope。 */
-const scopeKeyOf = (petId: string): string => 'dsh-pet:' + petId + ':v1';
+const scopeKeyOf = (petId: string): string => 'pet-xiaobai:' + petId + ':v1';
 
 /** 本机 CRUD 请求的超时（ms）：探 scope、建 scope、写证据都不跑模型，慢就是服务端出问题了。 */
 const CRUD_TIMEOUT_MS = 1_000;
@@ -121,7 +121,7 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
     });
     const items = (page as { items?: unknown } | undefined)?.items;
     if (!Array.isArray(items)) return undefined;
-    // 服务端的 query 是模糊匹配，可能连 "dsh-pet:pet-20" 一起返回，所以按标题精确比对
+    // 服务端的 query 是模糊匹配，可能连 "pet-xiaobai:pet-20" 一起返回，所以按标题精确比对
     const found = items.find((item) => (item as { title?: unknown }).title === title);
     const known = (found as { scope_id?: unknown } | undefined)?.scope_id;
     if (typeof known === 'string' && known !== '') {
@@ -186,7 +186,7 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
       path: '/v1/sources/content',
       body: {
         scope_id: scopeId,
-        source_id: 'dsh-pet:' + turn.ts,
+        source_id: 'pet-xiaobai:' + turn.ts,
         content: '用户：' + turn.userText + '\n宠物：' + turn.replyText,
       },
       timeoutMs: budgets.crudMs,

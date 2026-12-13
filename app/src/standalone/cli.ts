@@ -152,7 +152,7 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
   for (const line of [
     '',
     '===== pet-xiaobai 独立模式（不需要 DSH）=====',
-    `  插件        dsh-pet@${packageVersion(packageRoot)}  ${packageRoot}`,
+    `  插件        pet-xiaobai@${packageVersion(packageRoot)}  ${packageRoot}`,
     `  路由        http://127.0.0.1:${server.port}${ROUTE_SEGMENT}/`,
     // 直接给带令牌的设置页地址：令牌每次启动都会换，不打印出来就只能让用户去翻 runtime.json
     `  设置页      ${security.authenticatedUrl(`http://127.0.0.1:${server.port}`)}`,
@@ -195,7 +195,7 @@ async function main(): Promise<number> {
   // 先按标记定好数据根再建 logger：日志路径同样从数据根派生，顺序反了会写进切换前的目录。
   if (options.dataLocation) setLocalDataEnabled(localDataRoot, options.dataLocation === 'local');
   const dataRoot = resolveStartupDataDir(localDataRoot);
-  // 旧版默认目录是 <DSH 主目录>/dsh-pet：第一次用新目录时把里面的配置与素材搬过来，源目录保留
+  // 旧版默认目录是 <DSH 主目录>/pet-xiaobai：第一次用新目录时把里面的配置与素材搬过来，源目录保留
   const migrated = migrateLegacyDataDir(petDataDir(home), dataRoot);
   // 此时 logger 还没建（它要从 dataRoot 派生日志路径），只能先打到控制台
   if (migrated === 'migrated')

@@ -1,5 +1,5 @@
 /**
- * dsh-pet 桌面 Helper 的基础设施：启动参数、桌面几何、全局状态与调试钩子。
+ * pet-xiaobai 桌面 Helper 的基础设施：启动参数、桌面几何、全局状态与调试钩子。
  *
  * 经典 script：经 index.html 顺序加载、先于 sprite.js / events.js / renderer.js，顶层声明进全局词法环境。
  * 不负责行为与渲染。依赖 shared-core.js 的 window.PetShared 与主进程注入的 query 参数。

@@ -42,7 +42,7 @@ export function runCheck(logger: StandaloneLogger, dataDir: string): number {
   const electron = resolveElectronPath();
   const lines: string[] = [
     `Node            ${process.version}（${process.platform}-${process.arch}）`,
-    `插件            dsh-pet@${packageVersion(packageRoot)}  ${packageRoot}`,
+    `插件            pet-xiaobai@${packageVersion(packageRoot)}  ${packageRoot}`,
     `DSH_HOME        ${home}`,
     `数据目录        ${dataDir}`,
     `用户配置        ${paths.userFile}${existsSync(paths.userFile) ? '' : '（不存在 → 用包内默认）'}`,

@@ -72,7 +72,7 @@ function createBridge({ isBridge, prefix, origin, token, callbackToken, onQuit }
       if (req.method === 'POST' && req.url === '/quit') {
         if (!tokenMatches(req.headers['x-pet-xiaobai-helper-token'], callbackToken)) {
           res.writeHead(403, { 'content-type': 'text/plain' });
-          res.end('dsh-pet: forbidden');
+          res.end('pet-xiaobai: forbidden');
           return;
         }
         // 先回 200 再退：宿主在等这个状态码，进程先死会让它看到 ECONNRESET
@@ -85,7 +85,7 @@ function createBridge({ isBridge, prefix, origin, token, callbackToken, onQuit }
       }
       if (req.method !== 'POST' || req.url !== '/respond') {
         res.writeHead(404, { 'content-type': 'text/plain' });
-        res.end('dsh-pet: not found');
+        res.end('pet-xiaobai: not found');
         return;
       }
       let raw = '';
@@ -97,12 +97,12 @@ function createBridge({ isBridge, prefix, origin, token, callbackToken, onQuit }
           res.end('ok');
         } catch {
           res.writeHead(400, { 'content-type': 'text/plain' });
-          res.end('dsh-pet: bad payload');
+          res.end('pet-xiaobai: bad payload');
         }
       });
       req.on('error', () => {
         res.writeHead(400, { 'content-type': 'text/plain' });
-        res.end('dsh-pet: bad payload');
+        res.end('pet-xiaobai: bad payload');
       });
     });
     server.on('error', (e) => {
@@ -161,7 +161,7 @@ function createBridge({ isBridge, prefix, origin, token, callbackToken, onQuit }
         });
       } catch (e) {
         console.error('[pet-xiaobai-desktop-helper] bridge file read failed:', resp.file, e);
-        return new Response('dsh-pet: asset read failed', { status: 500, headers });
+        return new Response('pet-xiaobai: asset read failed', { status: 500, headers });
       }
     }
     return new Response(resp.body ?? '', { status: resp.status || 200, headers });

@@ -49,7 +49,7 @@ export function petDataDir(home: string, localDir?: string): string {
 /**
  * 改名前的数据目录：只给迁移与兼容读用。
  * @param home - DSH 主目录。
- * @returns `<home>/dsh-pet`。
+ * @returns `<home>/pet-xiaobai`。
  */
 export function legacyPetDataDir(home: string): string {
   return join(home, LEGACY_PET_DATA_DIR_NAME);

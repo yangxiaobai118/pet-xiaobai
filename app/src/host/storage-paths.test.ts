@@ -18,10 +18,10 @@ import { DESKTOP_APP_NAME, profileNameFrom, storageEntries } from './storage-pat
 
 /** 各平台的注入输入（基准目录全部写死，避免用到真实环境） */
 const base = {
-  userDataRoot: '/dsh-home/dsh-pet',
+  userDataRoot: '/dsh-home/pet-xiaobai',
   electronDir: '/dsh-home/electron',
   home: '/home/u',
-  packageRoot: '/dsh-home/profiles/web/node_modules/dsh-pet',
+  packageRoot: '/dsh-home/profiles/web/node_modules/pet-xiaobai',
 };
 
 /** 取出某条目的路径 */
@@ -119,13 +119,13 @@ describe('storageEntries —— 逐平台路径推导', () => {
 
 describe('profileNameFrom —— 卸载命令里的 profile 名', () => {
   test('从 <DSH_HOME>/profiles/<name>/node_modules/<pkg> 反推', () => {
-    assert.equal(profileNameFrom("C:\\Users\\p'c\\.dsh\\profiles\\web\\node_modules\\dsh-pet"), 'web');
-    assert.equal(profileNameFrom('/home/u/.dsh/profiles/custom/node_modules/dsh-pet'), 'custom');
+    assert.equal(profileNameFrom("C:\\Users\\p'c\\.dsh\\profiles\\web\\node_modules\\pet-xiaobai"), 'web');
+    assert.equal(profileNameFrom('/home/u/.dsh/profiles/custom/node_modules/pet-xiaobai'), 'custom');
   });
 
   test('反推不出来 → undefined（宁可退回占位符，也不猜一个错的）', () => {
-    assert.equal(profileNameFrom('/dsh-home/profiles/node_modules/dsh-pet'), undefined);
-    assert.equal(profileNameFrom('/some/link/dsh-pet'), undefined);
+    assert.equal(profileNameFrom('/dsh-home/profiles/node_modules/pet-xiaobai'), undefined);
+    assert.equal(profileNameFrom('/some/link/pet-xiaobai'), undefined);
     assert.equal(profileNameFrom(''), undefined);
   });
 });

@@ -86,7 +86,7 @@ const programRoot = app.isPackaged ? dirname(app.getPath('exe')) : packageRoot;
 const localDataRoot = localDataDir(programRoot);
 /** 本次启动的数据根：标记存在时用本地目录，否则用产品数据目录（%APPDATA%/independent-ai-pet）。 */
 const dataRoot = resolveStartupDataDir(localDataRoot);
-// 旧版默认目录是 <DSH 主目录>/dsh-pet：第一次用新目录时把配置与素材搬过来，源目录保留
+// 旧版默认目录是 <DSH 主目录>/pet-xiaobai：第一次用新目录时把配置与素材搬过来，源目录保留
 const migratedData = migrateLegacyDataDir(petDataDir(dshHomeDir()), dataRoot);
 process.env[DATA_DIR_ENV] = dataRoot;
 process.env[LOCAL_DATA_DIR_ENV] = localDataRoot;

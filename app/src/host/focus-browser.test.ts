@@ -19,7 +19,7 @@ test('模块定位：从源码目录向上能找到 runtime 的激活模块', ()
 });
 
 test('模块定位：不存在的目录返回 undefined，不抛错', () => {
-  assert.equal(locateLinuxActivate('/nonexistent/dsh-pet'), undefined);
+  assert.equal(locateLinuxActivate('/nonexistent/pet-xiaobai'), undefined);
 });
 
 test('非 Linux 平台：不做任何探测，直接回 unsupported', async () => {

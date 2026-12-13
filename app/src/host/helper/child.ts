@@ -146,10 +146,10 @@ export class HelperProcess {
     });
     // Wayland 原生下窗口无法定位/置顶/穿透，只有 XWayland 能救；纯 Wayland 时明说不可用，别让用户猜。
     if (!this.options.command && shouldForceXWayland()) {
-      this.logger.info?.('dsh-pet desktop helper: Wayland 会话，强制 XWayland（--ozone-platform=x11）');
+      this.logger.info?.('pet-xiaobai desktop helper: Wayland 会话，强制 XWayland（--ozone-platform=x11）');
     } else if (!this.options.command && process.platform === 'linux' && process.env.WAYLAND_DISPLAY) {
       this.logger.warn?.(
-        'dsh-pet desktop helper: 纯 Wayland 无 XWayland，桌面模式的定位/置顶/穿透不可用；请改用 X11 会话',
+        'pet-xiaobai desktop helper: 纯 Wayland 无 XWayland，桌面模式的定位/置顶/穿透不可用；请改用 X11 会话',
       );
     }
     this.hasChildOutput = false;
@@ -161,7 +161,7 @@ export class HelperProcess {
     this.launchIdentity = electronIdentity(command);
 
     // cwd 必须落在包目录之外：Windows 不允许重命名或删除活进程的当前目录，否则 pnpm 无法 rename
-    // 覆盖 node_modules/dsh-pet。Helper 侧资源解析与 CWD 无关，故用 $DSH_HOME。
+    // 覆盖 node_modules/pet-xiaobai。Helper 侧资源解析与 CWD 无关，故用 $DSH_HOME。
     const cwd = this.options.cwd || dshHomeDir();
     mkdirSync(cwd, { recursive: true }); // spawn 的 cwd 不存在会直接 ENOENT
     const child = spawn(command, args, {
@@ -181,12 +181,12 @@ export class HelperProcess {
     // 「started」紧跟着「exited」。等满稳定阈值仍活着再补一行，两者才区分得开。
     const stableTimer = setTimeout(() => {
       if (this.child === child && !this.stopping) {
-        this.logger.info?.(`dsh-pet desktop helper stable for ${HELPER_STABLE_MS / 60_000}m${this.launchIdentity}`);
+        this.logger.info?.(`pet-xiaobai desktop helper stable for ${HELPER_STABLE_MS / 60_000}m${this.launchIdentity}`);
       }
     }, HELPER_STABLE_MS);
     stableTimer.unref?.();
     child.once('error', (error) => {
-      this.logger.error?.(`dsh-pet desktop helper failed to start: ${error.message}${this.launchIdentity}`);
+      this.logger.error?.(`pet-xiaobai desktop helper failed to start: ${error.message}${this.launchIdentity}`);
       // spawn 失败（ENOENT / EACCES）只发 error 不发 exit：不能留一个没跑起来的子进程挡住之后每次
       // start；而活着的进程报错（例如 kill 失败）必须继续等它的 exit。
       if (child.pid === undefined && this.child === child) {
@@ -204,7 +204,7 @@ export class HelperProcess {
         // 必须排在「日志 + 退避」之前：这一轮不算崩溃，不该消耗退避与熔断额度。
         if (this.applySandboxFallback(code)) return;
         this.logger.warn?.(
-          `dsh-pet desktop helper exited (${describeExit(code, signal)})${this.launchIdentity}; restarting`,
+          `pet-xiaobai desktop helper exited (${describeExit(code, signal)})${this.launchIdentity}; restarting`,
         );
         this.scheduleRestart();
       }
@@ -228,7 +228,7 @@ export class HelperProcess {
         if (callback) this.callbackUrl = `${callback[1]}/respond`;
         if (helperOutputIsMeaningful(line)) {
           this.hasChildOutput = true;
-          this.logger.warn?.(`[dsh-pet desktop helper] ${line}`);
+          this.logger.warn?.(`[pet-xiaobai desktop helper] ${line}`);
         }
       }
     });
@@ -251,7 +251,7 @@ export class HelperProcess {
         void this.handleBridgeLine(trimmed);
         continue;
       }
-      this.logger.debug?.(`[dsh-pet desktop helper] ${trimmed}`);
+      this.logger.debug?.(`[pet-xiaobai desktop helper] ${trimmed}`);
     }
   }
 
@@ -264,7 +264,7 @@ export class HelperProcess {
     try {
       req = JSON.parse(line.slice(BRIDGE_PREFIX.length)) as BridgeRequest;
     } catch {
-      this.logger.warn?.('[dsh-pet desktop helper] bridge 协议行非法，已忽略');
+      this.logger.warn?.('[pet-xiaobai desktop helper] bridge 协议行非法，已忽略');
       return;
     }
     if (typeof req.id !== 'number') return;
@@ -311,7 +311,7 @@ export class HelperProcess {
     this.stopping = true;
     if (this.restartTimer) clearTimeout(this.restartTimer);
     this.restartTimer = undefined;
-    this.logger.debug?.(`dsh-pet desktop helper stopping (${reason})`);
+    this.logger.debug?.(`pet-xiaobai desktop helper stopping (${reason})`);
   }
 
   /** 停止 helper：发 SIGTERM 即返回，不等它退出。宿主退出 / 插件卸载路径用它——宿主马上就没了
@@ -354,10 +354,10 @@ export class HelperProcess {
       : false;
     if (!canRequestQuit) {
       // 没有回调地址/令牌（helper 还没上报，或不是 bridge 模式）：硬杀是预期路径，不算异常
-      this.logger.debug?.(`dsh-pet desktop helper 无回调地址/令牌，直接硬杀（${reason}）`);
+      this.logger.debug?.(`pet-xiaobai desktop helper 无回调地址/令牌，直接硬杀（${reason}）`);
     } else if (!accepted) {
       // 有地址却没收理：端口没起好、令牌对不上或请求被拦。这条必须能看见，否则只能靠 SIGKILL 反推
-      this.logger.warn?.(`dsh-pet desktop helper 请退失败，退回硬杀（${reason}）`);
+      this.logger.warn?.(`pet-xiaobai desktop helper 请退失败，退回硬杀（${reason}）`);
     }
     if (accepted) {
       await waitChildExitWithin(child, Math.min(HELPER_QUIT_WAIT_MS, remaining()));
@@ -371,7 +371,7 @@ export class HelperProcess {
     }
     const killBudget = remaining();
     await waitForChildExit(child, killBudget, () => {
-      this.logger.warn?.(`dsh-pet desktop helper 未在 ${killBudget}ms 内退出，升级 SIGKILL（${reason}）`);
+      this.logger.warn?.(`pet-xiaobai desktop helper 未在 ${killBudget}ms 内退出，升级 SIGKILL（${reason}）`);
       try {
         child.kill('SIGKILL');
       } catch {
@@ -394,7 +394,7 @@ export class HelperProcess {
     if (!applied) return false;
     this.hasSandboxFallbackApplied = true;
     this.logger.warn?.(
-      `dsh-pet desktop helper 因 Chromium 沙箱初始化失败而秒退（${describeExit(code, null)}），` +
+      `pet-xiaobai desktop helper 因 Chromium 沙箱初始化失败而秒退（${describeExit(code, null)}），` +
         `改用 --no-sandbox 重试一次${this.launchIdentity}`,
     );
     this.start();
@@ -414,7 +414,7 @@ export class HelperProcess {
       // 熔断是用户最后一次能看见的机会：只说「熔断」和 Linux 的 DISPLAY 建议，等于让 Windows 用户
       // 既不知道死的是哪个版本，也拿不到能照着做的下一步（#244 的现场）。
       this.logger.error?.(
-        `dsh-pet desktop helper crashed ${this.restartFailures} consecutive times; circuit breaker tripped, ` +
+        `pet-xiaobai desktop helper crashed ${this.restartFailures} consecutive times; circuit breaker tripped, ` +
           `no more restarts${this.launchIdentity} · 建议：${crashLoopAdvice(process.platform)}`,
       );
       return;
@@ -423,7 +423,7 @@ export class HelperProcess {
     // 计数是「已经崩了几次」（1 起），延迟要按「第几次重试」（0 起）取，故减 1：首次崩溃等 base。
     const delay = restartBackoffDelayMs(this.restartFailures - 1, base);
     this.logger.warn?.(
-      `dsh-pet desktop helper exited; restarting in ${Math.round(delay)}ms ` +
+      `pet-xiaobai desktop helper exited; restarting in ${Math.round(delay)}ms ` +
         `(attempt ${this.restartFailures}, consecutive-crash limit ${this.resolveMaxFailures()})`,
     );
     this.restartTimer = setTimeout(() => {

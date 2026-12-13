@@ -3698,7 +3698,7 @@
     /**
      * 把一个文件交给**测试代理自己的** /__upload 收下，拿回一个可访问的地址。
      * 动画与配图两个卡片共用这一条 —— 服务端本来就是通用的（按扩展名定 MIME）。
-     * 上传落在系统临时目录、回读走 /__uploads/，两者都在 dsh-pet 接口前缀之外，宿主全程不参与。
+     * 上传落在系统临时目录、回读走 /__uploads/，两者都在 pet-xiaobai 接口前缀之外，宿主全程不参与。
      */
     async function uploadToTester(file) {
       const upPath = "/__upload?name=" + encodeURIComponent(file.name);

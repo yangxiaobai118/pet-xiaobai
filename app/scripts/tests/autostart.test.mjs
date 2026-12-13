@@ -26,7 +26,7 @@ function makeFakeExec(dir, name) {
   return file;
 }
 
-/** 按整行比较：路径里的 `\` 在正则里是转义符，`\dsh-pet` 会被读成数字，不能用 RegExp 拼。 */
+/** 按整行比较：路径里的 `\` 在正则里是转义符，`\pet-xiaobai` 会被读成数字，不能用 RegExp 拼。 */
 function hasLine(text, line) {
   return text.split('\n').includes(line);
 }
@@ -36,9 +36,9 @@ test('路径推导：XDG_CONFIG_HOME 优先，未设时回落 ~/.config', () => 
   try {
     assert.equal(
       autostart.autostartPath({ XDG_CONFIG_HOME: '/xdg/config' }, home),
-      join('/xdg/config', 'autostart', 'dsh-pet.desktop'),
+      join('/xdg/config', 'autostart', 'pet-xiaobai.desktop'),
     );
-    assert.equal(autostart.autostartPath({}, home), join(home, '.config', 'autostart', 'dsh-pet.desktop'));
+    assert.equal(autostart.autostartPath({}, home), join(home, '.config', 'autostart', 'pet-xiaobai.desktop'));
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -48,10 +48,10 @@ test('条目内容：Exec 指向同目录启动脚本，并带 GNOME 自启开�
   const home = makeHome();
   try {
     const execPath = makeFakeExec(home, 'pet-xiaobai');
-    writeFileSync(join(home, 'dsh-pet.sh'), '#!/bin/sh\n', { mode: 0o755 });
+    writeFileSync(join(home, 'pet-xiaobai.sh'), '#!/bin/sh\n', { mode: 0o755 });
     const entry = autostart.desktopEntry(execPath);
     assert.match(entry, /^\[Desktop Entry\]$/m);
-    assert.ok(hasLine(entry, `Exec=${join(home, 'dsh-pet.sh')}`), 'Exec 应指向同目录启动脚本');
+    assert.ok(hasLine(entry, `Exec=${join(home, 'pet-xiaobai.sh')}`), 'Exec 应指向同目录启动脚本');
     assert.match(entry, /^X-GNOME-Autostart-enabled=true$/m);
     assert.match(entry, /^Hidden=false$/m);
   } finally {

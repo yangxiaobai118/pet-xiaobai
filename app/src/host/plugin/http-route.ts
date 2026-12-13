@@ -136,6 +136,6 @@ export function registerHttpRoute(ctx: HostContext, handlePetRoute: HttpRouteHan
         for (const dispose of disposers) if (typeof dispose === 'function') dispose();
       };
     },
-    `dsh-pet: ${ROUTE_SEGMENT} route（含兼容段 ${LEGACY_ROUTE_SEGMENTS.join(' ')}）`,
+    `pet-xiaobai: ${ROUTE_SEGMENT} route（含兼容段 ${LEGACY_ROUTE_SEGMENTS.join(' ')}）`,
   );
 }

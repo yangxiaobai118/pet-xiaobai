@@ -330,7 +330,7 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
       const delay = retryDelayMs(attempt, { ...DEFAULT_AGENT_BUDGETS, retryBackoffMs: retryBackoff });
       defaultLog(
         'warn',
-        `dsh-pet: 对话用 ${modelLabel(sel)} 生成失败（${code}），${delay}ms 后重试（第 ${attempt} 次）`,
+        `pet-xiaobai: 对话用 ${modelLabel(sel)} 生成失败（${code}），${delay}ms 后重试（第 ${attempt} 次）`,
       );
       await sleep(delay, callerSignal);
       // 睡在退避里时可能被取消：用函数读，别让上一行的比较把这次收窄成常量
@@ -361,7 +361,7 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
     if (i + 1 < candidates.length) {
       defaultLog(
         'warn',
-        `dsh-pet: 对话用 ${modelLabel(sel)} 生成失败（${result.code ?? result.reason}：${result.message ?? result.reason}），回落到 ${modelLabel(candidates[i + 1])}`,
+        `pet-xiaobai: 对话用 ${modelLabel(sel)} 生成失败（${result.code ?? result.reason}：${result.message ?? result.reason}），回落到 ${modelLabel(candidates[i + 1])}`,
       );
     }
   }

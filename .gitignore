@@ -32,18 +32,18 @@ npm-debug.log*
 # ── 临时/备份目录 ──
 temp/
 
-# ── dsh-pet 构建产物（全部由 src/ 构建生成，不入仓库；克隆后先 npm run prepare:webm）──
+# ── pet-xiaobai 构建产物（全部由 src/ 构建生成，不入仓库；克隆后先 npm run prepare:webm）──
 #   lib/                      tsdown bundle（lib/index.js、lib/client.js）+ tsc 声明（lib/types/*.d.ts，npm run types）
 #   runtime/electron-helper/shared-core.js  桌面共享纯逻辑（scripts/build-desktop-core.mjs 产出，window.PetShared）
 # （lib/types 曾是手写声明才保留跟踪；自 gen-types.mjs 起为生成产物，与 lib/*.js 同等对待）
 app/lib/
 app/runtime/electron-helper/shared-core.js
 
-# ── dsh-pet 桌宠应用打包产物（electron-builder 输出，`node scripts/dist.mjs` 可重生）──
+# ── pet-xiaobai 桌宠应用打包产物（electron-builder 输出，`node scripts/dist.mjs` 可重生）──
 app/dist-app/
 app/dist-verify/
 
-# ── dsh-pet 独立模式本地数据目录（托盘切换后写到这里，不入仓库）──
+# ── pet-xiaobai 独立模式本地数据目录（托盘切换后写到这里，不入仓库）──
 app/data/
 
 # ── IDE / 编辑器 ──

@@ -12,7 +12,7 @@
 function showError(message) {
   console.error('[pet-xiaobai] ' + message);
   window.__dshPetDebug.configOk = false;
-  errorEl.textContent = 'dsh-pet 配置错误：' + message;
+  errorEl.textContent = 'pet-xiaobai 配置错误：' + message;
   errorEl.classList.add('visible');
 }
 function hideError() {

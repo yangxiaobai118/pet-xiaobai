@@ -119,7 +119,7 @@ function defaultHandler(over: { hits?: unknown[]; scopes?: unknown[] } = {}) {
   return (req: Recorded): Reply => {
     if (req.method === 'GET' && req.path.startsWith('/v1/scopes')) {
       return {
-        json: { items: over.scopes ?? [{ scope_id: 'scp_1', title: 'dsh-pet:main' }], next_cursor: null },
+        json: { items: over.scopes ?? [{ scope_id: 'scp_1', title: 'pet-xiaobai:main' }], next_cursor: null },
       };
     }
     if (req.method === 'POST' && req.path === '/v1/atomic-memory/search') {
@@ -167,8 +167,8 @@ describe('PowerContext —— 召回', () => {
         return {
           json: {
             items: [
-              { scope_id: 'scp_pet2', title: 'dsh-pet:pet-2' },
-              { scope_id: 'scp_baimao', title: 'dsh-pet:baimao1' },
+              { scope_id: 'scp_pet2', title: 'pet-xiaobai:pet-2' },
+              { scope_id: 'scp_baimao', title: 'pet-xiaobai:baimao1' },
             ],
           },
         };
@@ -187,8 +187,8 @@ describe('PowerContext —— 召回', () => {
         .filter((req) => req.path.startsWith('/v1/scopes'))
         .map((req) => decodeURIComponent(req.path));
       assert.deepEqual(looked, [
-        '/v1/scopes?query=dsh-pet:pet-2&query_field=title&limit=50',
-        '/v1/scopes?query=dsh-pet:baimao1&query_field=title&limit=50',
+        '/v1/scopes?query=pet-xiaobai:pet-2&query_field=title&limit=50',
+        '/v1/scopes?query=pet-xiaobai:baimao1&query_field=title&limit=50',
       ]);
     } finally {
       await stub.close();
@@ -199,7 +199,7 @@ describe('PowerContext —— 召回', () => {
     const stub = await startStub((req) => {
       if (req.method === 'GET' && req.path.startsWith('/v1/scopes')) return { json: { items: [] } };
       if (req.method === 'POST' && req.path === '/v1/scopes') {
-        return { status: 201, json: { scope_id: 'scp_new', title: 'dsh-pet:main' } };
+        return { status: 201, json: { scope_id: 'scp_new', title: 'pet-xiaobai:main' } };
       }
       return { json: { mode: 'hybrid', hits: [] } };
     });
@@ -209,8 +209,8 @@ describe('PowerContext —— 召回', () => {
       const create = stub.requests.find((req) => req.method === 'POST' && req.path === '/v1/scopes');
       assert.ok(create, '应该创建 scope');
       const body = create.body as { title: string; summary: string; idempotency_key: string };
-      assert.equal(body.title, 'dsh-pet:main');
-      assert.equal(body.idempotency_key, 'dsh-pet:main:v1', '幂等键也要按宠物分');
+      assert.equal(body.title, 'pet-xiaobai:main');
+      assert.equal(body.idempotency_key, 'pet-xiaobai:main:v1', '幂等键也要按宠物分');
       assert.ok(body.summary.length > 0, 'summary 是必填字段，不能省');
       assert.ok(body.idempotency_key.length > 0);
       const search = stub.requests.find((req) => req.path === '/v1/atomic-memory/search');
@@ -254,7 +254,7 @@ describe('PowerContext —— 召回', () => {
   test('主题记忆有命中 → 分层写进证据块，主题段排在原子段之前', async () => {
     const stub = await startStub((req) => {
       if (req.method === 'GET' && req.path.startsWith('/v1/scopes')) {
-        return { json: { items: [{ scope_id: 'scp_1', title: 'dsh-pet:main' }] } };
+        return { json: { items: [{ scope_id: 'scp_1', title: 'pet-xiaobai:main' }] } };
       }
       if (req.path === '/v1/topic-memory/search') {
         return {
@@ -294,7 +294,7 @@ describe('PowerContext —— 召回', () => {
   test('主题记忆那条路失败 → 原子记忆照常进证据块', async () => {
     const stub = await startStub((req) => {
       if (req.method === 'GET' && req.path.startsWith('/v1/scopes')) {
-        return { json: { items: [{ scope_id: 'scp_1', title: 'dsh-pet:main' }] } };
+        return { json: { items: [{ scope_id: 'scp_1', title: 'pet-xiaobai:main' }] } };
       }
       if (req.path === '/v1/topic-memory/search') return { status: 500, json: {} };
       return { json: { mode: 'hybrid', hits: [{ memory: { kind: 'fact', text: '用户养了一只猫' } }] } };
@@ -423,7 +423,7 @@ describe('PowerContext —— 召回', () => {
             delayMs: 3_200,
             json: { mode: 'hybrid', hits: [{ memory: { kind: 'fact', text: '用户养了一只猫' }, score: 1 }] },
           }
-        : { json: { items: [{ scope_id: 'scp_1', title: 'dsh-pet:main' }] } },
+        : { json: { items: [{ scope_id: 'scp_1', title: 'pet-xiaobai:main' }] } },
     );
     try {
       const provider = providerOf(stub);
@@ -449,7 +449,7 @@ describe('PowerContext —— 召回', () => {
     const stub = await startStub((req) =>
       req.path === '/v1/atomic-memory/search'
         ? { json: { hits: 'oops' } }
-        : { json: { items: [{ scope_id: 'scp_1', title: 'dsh-pet:main' }] } },
+        : { json: { items: [{ scope_id: 'scp_1', title: 'pet-xiaobai:main' }] } },
     );
     try {
       const provider = providerOf(stub);
@@ -489,7 +489,7 @@ test('本机服务慢过 1s 就算失败（生产口径）；用例注入宽松�
   // 造一个比生产预算更慢的替身，两条结论各自成立：默认预算下这轮明确放弃；注入宽松预算后正常。
   const stub = await startStub((req) =>
     req.path.startsWith('/v1/scopes')
-      ? { delayMs: 1_200, json: { items: [{ scope_id: 'scp_1', title: 'dsh-pet:main' }] } }
+      ? { delayMs: 1_200, json: { items: [{ scope_id: 'scp_1', title: 'pet-xiaobai:main' }] } }
       : { json: { mode: 'hybrid', hits: [] } },
   );
   try {
@@ -531,7 +531,7 @@ describe('PowerContext —— 存储', () => {
     const stub = await startStub((req) => {
       if (req.method === 'POST' && req.path === '/v1/sources/content')
         return { status: 202, json: { status: 'accepted' } };
-      return { json: { items: [{ scope_id: 'scp_1', title: 'dsh-pet:main' }] } };
+      return { json: { items: [{ scope_id: 'scp_1', title: 'pet-xiaobai:main' }] } };
     });
     try {
       const provider = providerOf(stub);
@@ -541,7 +541,7 @@ describe('PowerContext —— 存储', () => {
       assert.equal(posts.length, 2);
       const body = posts[0].body as { scope_id: string; source_id: string; content: string; metadata?: unknown };
       assert.equal(body.scope_id, 'scp_1');
-      assert.equal(body.source_id, 'dsh-pet:1700000000000');
+      assert.equal(body.source_id, 'pet-xiaobai:1700000000000');
       assert.ok(body.content.includes('以后别放香菜') && body.content.includes('记住啦'), '问答都要写进去');
       assert.equal(body.metadata, undefined, '只传 scope_id / source_id / content 三个必填字段');
       assert.equal((posts[1].body as { source_id: string }).source_id, body.source_id, '重试不该产生第二条');

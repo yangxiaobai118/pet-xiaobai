@@ -13,7 +13,7 @@ const { homedir } = require('node:os');
 const { dirname, join } = require('node:path');
 
 /** 自启条目的固定文件名；关闭与卸载都按它删。 */
-const ENTRY_NAME = 'dsh-pet.desktop';
+const ENTRY_NAME = 'pet-xiaobai.desktop';
 
 /**
  * 自启条目所在目录。
@@ -39,7 +39,7 @@ function autostartPath(env = process.env, home = homedir()) {
  */
 function autostartExec(execPath = process.execPath) {
   if (execPath.endsWith('.sh')) return execPath;
-  const launcher = join(dirname(execPath), 'dsh-pet.sh');
+  const launcher = join(dirname(execPath), 'pet-xiaobai.sh');
   return existsSync(launcher) ? launcher : execPath;
 }
 
@@ -49,7 +49,7 @@ function desktopEntry(execPath = process.execPath) {
     [
       '[Desktop Entry]',
       'Type=Application',
-      'Name=dsh-pet',
+      'Name=pet-xiaobai',
       'Comment=DSH 桌面宠物（开机自启）',
       `Exec=${autostartExec(execPath)}`,
       'Terminal=false',

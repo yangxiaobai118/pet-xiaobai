@@ -181,7 +181,7 @@ export function parseNoteRecord(raw: unknown): NoteRecord | null {
  */
 export function parseNoteFile(raw: unknown): NoteRecord[] {
   const root = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  // 缺 version 的是本字段引入之前的文件，按当前版本读；高于当前版本说明是更新的 dsh-pet 写的。
+  // 缺 version 的是本字段引入之前的文件，按当前版本读；高于当前版本说明是更新的 pet-xiaobai 写的。
   const version = typeof root.version === 'number' && Number.isFinite(root.version) ? root.version : NOTE_FILE_VERSION;
   if (version > NOTE_FILE_VERSION) {
     throw new Error(`笔记文件版本 ${version} 高于本版本支持的 ${NOTE_FILE_VERSION}`);
