@@ -72,14 +72,49 @@ test('loadOverview：Data 层失败隔离——一个端点 500 只让那一段�
   assert.deepEqual(data.runs, { ok: 1 }, '其它端点照常');
 });
 
-test('loadOverview：并发调用复用同一个 Promise，不重复发请求', async () => {
+test('loadOverview：并发调用不叠加请求——在途一轮 + 结束后补拉一轮', async () => {
   const calls: string[] = [];
   fakeFetch(calls, () => ({ body: {} }));
   registry.resetPanels();
   const first = overviewModule.loadOverview();
   const second = overviewModule.loadOverview();
-  await Promise.all([first, second]);
-  assert.equal(calls.length, 17, '两次调用只应打一轮请求');
+  const third = overviewModule.loadOverview();
+  await Promise.all([first, second, third]);
+  assert.equal(calls.length, 34, '三次调用只应打两轮请求（在途的一轮 + 一次补拉），不是三轮');
+});
+
+test('loadOverview：在途那一轮是改动前发出的——后来的调用必须等到新数据（CI 冒烟抓到的丢更新）', async () => {
+  registry.resetPanels();
+  const gates: Array<() => void> = [];
+  let started = 0;
+  // 假 fetch：第一轮的 17 个请求挂住不放，直到测试手动放行；body 里标着这是第几轮的数据。
+  (globalThis as unknown as Record<string, unknown>).fetch = async () => {
+    const round = Math.floor(started / 17);
+    started += 1;
+    await new Promise<void>((resolve) => {
+      gates.push(resolve);
+    });
+    return { ok: true, status: 200, json: async () => ({ round }) };
+  };
+
+  const stale = overviewModule.loadOverview(); // 改动前发出的那一轮
+  const fresh = overviewModule.loadOverview(); // 改动后（删完一轮）又要一次数据
+  assert.equal(started, 17, '在途期间不再叠加第二轮请求');
+
+  gates.splice(0).forEach((release) => release());
+  await stale;
+  // 第一轮结束 → 排队的那一轮应该立刻发出
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(started, 34, '排队的刷新确实发出了第二轮');
+
+  gates.splice(0).forEach((release) => release());
+  const data = await fresh;
+  assert.equal((data.memoryOverview as { round: number }).round, 1, '改动后的调用要拿到第二轮的新数据');
+  assert.equal(
+    (overviewModule.overview?.memoryOverview as { round: number } | undefined)?.round,
+    1,
+    '挂到模块状态上的也必须是新数据，不能停在第一轮的旧快照',
+  );
 });
 
 test('loadOverview：数据到齐后按注册表重画五个分区（没登记就跳过）', async () => {

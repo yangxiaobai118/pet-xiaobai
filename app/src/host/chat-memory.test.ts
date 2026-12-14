@@ -1013,18 +1013,39 @@ describe('流式增量：边生成边递（M4：修「整段蹦出」）', () =>
       const memory = createMemory('ignored', ws, undefined, undefined, undefined, chunkedCtx(['你', '好'], 30));
       const deltas: string[] = [];
       let finished = false;
+      // 等第一块**真的到**再断言，不用固定 sleep：CI 慢机器上 45ms 连第一块都还没到，
+      // 那样的断言只是在考机器快不快（2026-12-14 CI 首跑就红在这里）。同时记下「第一块到达的那一刻
+      // 这一轮结束没有」——这一条才是真正想钉的语义（边生成边递，不是攒完一次性给）。
+      let finishedWhenFirstDeltaArrived: boolean | null = null;
+      let markFirstDelta = (): void => {};
+      const firstDelta = new Promise<void>((resolve) => {
+        markFirstDelta = resolve;
+      });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, fail) => {
+        timer = setTimeout(() => fail(new Error('第一块 5 秒内没到：流式没有边生成边递，或者根本没开始')), 5000);
+      });
       const pending = memory
         .chatWithPet('main', '在吗', undefined, undefined, {
-          onDelta: (delta) => deltas.push(delta),
+          onDelta: (delta) => {
+            if (finishedWhenFirstDeltaArrived === null) {
+              finishedWhenFirstDeltaArrived = finished;
+              markFirstDelta();
+            }
+            deltas.push(delta);
+          },
         })
         .then((result) => {
           finished = true;
           return result;
         });
-      await new Promise((resolve) => setTimeout(resolve, 45));
-      assert.deepEqual(deltas.slice(0, 1), ['你'], '第一块应当在生成结束前就到');
-      assert.equal(finished, false, '此时这一轮还没结束');
+      await Promise.race([firstDelta, timeout]);
+      clearTimeout(timer);
+      assert.equal(finishedWhenFirstDeltaArrived, false, '第一块到的时候这一轮还没结束');
+      assert.equal(finished, false, '断言时这一轮也还没结束');
+      assert.deepEqual(deltas.slice(0, 1), ['你'], '第一块应当是第一个字');
       await pending;
+      assert.equal(finished, true, '等完这一轮就该结束了');
     } finally {
       rmSync(ws.dir, { recursive: true, force: true });
     }

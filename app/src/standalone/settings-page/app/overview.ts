@@ -47,8 +47,10 @@ export function setOverviewData(next: OverviewData | null): void {
   overview = next;
 }
 
-/** 在途的那次加载（并发点击复用同一个）。 */
+/** 在途的那次加载（同一时刻只跑一轮，不叠加请求）。 */
 let overviewLoading: Promise<OverviewData> | null = null;
+/** 在途期间又有人要数据时排的那一次补拉（只排一个，多次调用共用）。 */
+let overviewQueued: Promise<OverviewData> | null = null;
 
 /**
  * 读 AI 设置：走独立地址、禁跟随重定向（读到别处去了要当失败），错误换成能照做的文案。
@@ -80,10 +82,30 @@ async function aiRequest(method: string, body?: unknown): Promise<unknown> {
 /**
  * 拉一批只读数据（失败的分区各自留空，不拖垮整页）。
  *
- * @returns 本次的只读数据（并发调用返回同一个 Promise）。
+ * 并发语义：同一时刻只跑一轮请求（不叠加）；**在途期间又被调用的，等这一轮结束后再补拉一轮**。
+ * 为什么不是「复用同一个 Promise」：在途那次可能是**改动之前**发出的（删掉一轮记忆、装完插件、
+ * 点完审批之后才点的刷新/才重画的），把它当答案会让页面停在旧数据上——
+ * 2026-12-14 CI 冒烟抓到过：删完那一轮，会话记忆已经空了，概览还躺着「main · 1 轮 / 2 条」。
+ *
+ * @returns 本次的只读数据；在途期间调用返回的是**补拉那一轮**的结果（保证是调用之后的新鲜数据）。
  */
 export function loadOverview(): Promise<OverviewData> {
-  if (overviewLoading !== null) return overviewLoading;
+  if (overviewLoading !== null) {
+    if (overviewQueued === null) {
+      overviewQueued = overviewLoading.then(
+        () => {
+          overviewQueued = null;
+          return loadOverview();
+        },
+        () => {
+          // 在途那轮失败了也要补一次：调用方要的是「现在的数据」，不是那次失败。
+          overviewQueued = null;
+          return loadOverview();
+        },
+      );
+    }
+    return overviewQueued;
+  }
   overviewLoading = (async () => {
     const [
       runs,
