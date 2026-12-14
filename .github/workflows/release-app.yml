@@ -6,9 +6,8 @@
 # 也不改 Release 正文——只用 `gh release upload --clobber` 传资产，避免把人工写好的
 # 日志覆盖成模板。
 #
-# 触发：
-#   ① push tag v*        —— 推 v0.3.9 / 或在网页发布带新 tag 的 Release 时触发
-#   ② workflow_dispatch  —— 手动输入 tag，重跑构建并重挂资产（检出该 tag 的代码）
+# 触发：workflow_dispatch（手动输入 tag，构建并挂资产，检出该 tag 的代码）。
+#   原来的 `push tag v*` 自动触发已移除，理由见下方 `on:` 上面的注释。
 #
 # 产物（三个 job 各出一份，固定名）：
 #   pet-xiaobai-win-x64.zip         内含 pet-xiaobai-<版本>-win-x64/ 目录，解压后双击 pet-xiaobai.exe
@@ -24,13 +23,20 @@
 
 name: release-app
 
+#
+# 触发（2026-12-14 起只剩手动）：
+#   workflow_dispatch —— 在 Actions 页面点「Run workflow」并输入 tag（例如 v0.4.15）。
+#
+# 为什么去掉 `on: push: tags: ["v*"]`：本 fork 的发版是「本地 build（门禁 + 14 步冒烟 + E:erify 实跑）
+# → 上传带版本号的 zip + SHA256SUMS.txt」，Release 与 tag 都走 REST 创建。而用 REST 建 tag 时 GitHub
+# **仍会**把它算作 push 事件触发本工作流，于是每次发版都会在同一个 Release 上再挂一个固定名
+# `pet-xiaobai-win-x64.zip`，和本地那份内容相同、文件名不同（v0.4.14 与 v0.4.15 都发生过，都被手动删掉）。
+# 要 CI 给某个 tag 出包，就手动 dispatch 一次，不再自动抢跑。
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "要构建并挂载的 tag（例如 v0.3.9）"
+        description: "要构建并挂载的 tag（例如 v0.4.15）"
         required: true
         type: string
 

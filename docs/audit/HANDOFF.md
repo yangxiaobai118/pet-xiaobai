@@ -902,3 +902,25 @@ sha256 `7801c399…`）挂到同名 tag 的 Release 上。本次因为先推了 
 
 复跑（`cf548af`）两个 job 全绿（run <https://github.com/yangxiaobai118/pet-xiaobai/actions/runs/49313497103>，
 6.5 分钟）。以后**每次 push 到 `independent-main` 都会跑**，PR 也会；同分支连续推送会自动取消旧运行。
+
+## 10.4 v0.4.15（2026-12-14）：CI 门禁带来的两处修复 + 发版流水线的坑
+
+**v0.4.15 是 v0.4.14 之上的小补丁**（`322b303`，tag `v0.4.15`），内容就是 10.3 里 CI 首跑抓到的那两处：
+`loadOverview()` 的丢更新（删完记忆概览停在旧计数）+ 流式首块用例不再考机器快慢。
+
+Release：<https://github.com/yangxiaobai118/pet-xiaobai/releases/tag/v0.4.15>
+资产：`pet-xiaobai-0.4.15-win-x64.zip`（226,495,312 字节，
+sha256 `071617080ef8c74dacd03c60cd91ece70dd69c2e0ab0440d41b86b2da47f093c`）+ `SHA256SUMS.txt`。
+`E:erify` 已覆盖（asar md5 `5e92dd6c5a5f399870dce2678d47bc25`，asar 内 `package.json` 版本 `0.4.15`），
+重启后 `/standalone-ai/settings` 仍是 `hasKey=true`、`whisper` 仍 `ok:true`。
+
+**这次踩到的两个流程坑**（下次别再犯）：
+
+1. **建 Release 之前必须先把提交推到远端**：`publish-release.py` 用
+   `target_commitish=<提交 SHA>` 建 Release，SHA 不在远端时 GitHub 直接回
+   `422 tag_name is not a valid tag / invalid target_commitish`（两条错挨在一起，容易误以为是 tag 名不合法）。
+2. **用 REST 建的 tag 照样会触发 `on: push: tags` 的流水线**：`release-app.yml` 在
+   v0.4.13-ui-theme 那次只是"没等它跑完就删了 Release"（那次 job 失败），并不是没触发。
+   于是 v0.4.14 / v0.4.15 每次都多出一个 GitHub Actions 造的 `pet-xiaobai-win-x64.zip`。
+   已把 `release-app.yml` 的触发改成**只剩 `workflow_dispatch`**（要 CI 出包就手动 dispatch），
+   并把 v0.4.15 Release 上那个重复资产删掉，只留本地打包（经过门禁 + 14 步冒烟 + `E:erify` 实跑验证）。
