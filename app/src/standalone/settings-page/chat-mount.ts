@@ -7,9 +7,10 @@
  * 没有，面板按既有分支自行降级。
  * @module pet-xiaobai/src/standalone/settings-page/chat-mount
  */
-import { createElement, useEffect, useRef, useState, type FC } from 'react';
+import { cloneElement, createElement, isValidElement, useEffect, useRef, useState, type FC } from 'react';
 import { createRoot } from 'react-dom/client';
 import { jsx } from 'react/jsx-runtime';
+import { keyedJsx, type ReactForKeys } from '../../client/jsx-keyed.ts';
 import { zh } from '../../client/chat/locales/index.ts';
 import { makePetChatPanel } from '../../client/chat/panel.ts';
 import type { ChatPanelRuntime } from '../../client/chat/runtime.ts';
@@ -25,7 +26,8 @@ const HOST_ID = 'pet-chat-root';
  * 但两者在运行时是同一个函数。其余字段保持类型检查，缺字段会在编译期直接报错。
  */
 const runtime: ChatPanelRuntime = {
-  h: jsx as ChatPanelRuntime['h'],
+  // 静态 children 数组补下标 key（见 client/jsx-keyed）：这里与 DSH 侧用的是同一层包法。
+  h: keyedJsx(jsx as never, { isValidElement, cloneElement } as unknown as ReactForKeys) as ChatPanelRuntime['h'],
   useState,
   useEffect,
   useRef,

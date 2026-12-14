@@ -183,15 +183,21 @@ A1 是**纯结构改造**（19 个字符串生成器 → 真模块），承诺�
 | `chat`      | 对话面板挂载成功（输入框 + 发送按钮），不发消息                                                                  |
 
 退出码：全过 0 / 有失败 1 / 起不来 2 / 超时 3。实测 **8/8 通过**。
-控制台白名单只有 Electron CSP 警告与一条已知欠债（见 10.6），别的一律判红。
+控制台白名单只有 Electron 自带的 CSP / 安全提示与 DevTools 提示（见 10.6 的修复），别的一律判红。
 
-### 10.6 已知欠债：对话面板的 React key
+### 10.6 对话面板的 React key（已修复）
 
-`client/chat/view-node.ts` 里多处静态 `children: [...]` 没写 `key`，React 18 dev 构建会对每个组件类型各报一次
-`Each child in a list should have a unique "key" prop`。**不是功能故障**（生产构建不报，界面也正常），
-但属于同一类遗留（本轮已顺手补了 `approvals` 列表的 `key: one.id`）。要根治得把 `client/chat` 里所有静态
-`children: [...]` 改成变参调用或补 key，属于独立的一批活；在那之前冒烟只把这一条原文登记进白名单，
-新增的列表缺 key 依旧会让 `boot` 判红。
+`client/chat/view*.ts` 里大量静态 `children: [...]` 没写 `key`，React 18 dev 会对每个组件类型各报一次
+`Each child in a list should have a unique "key" prop`。**不是功能故障**，但会把真报错淹掉，
+而且逼得冒烟脚本只能把这一条登记进控制台白名单。
+
+修法不是逐处加 30 个字符串常量，而是在**注入处包一层**（`src/client/jsx-keyed.ts` 的 `keyedJsx`）：
+`children` 是数组且里面**确实有缺 key 的元素**时才克隆补一个下标 key（已有 key 一个字都不改，
+动态列表的复用语义不受影响）。DSH 侧（`client/app.ts`）与独立设置页侧
+（`standalone/settings-page/chat-mount.ts`）用的是同一层包法。
+
+验证：`:key` 的 5 条单测；**冒烟脚本的控制台白名单里那一条已删掉**，8 步仍然全过——
+这比"测试通过"更硬，说明控制台里真的没这条警告了。
 
 ### 10.7 同一轮修的两个小问题
 

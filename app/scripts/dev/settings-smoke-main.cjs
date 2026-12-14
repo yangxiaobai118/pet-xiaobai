@@ -51,11 +51,6 @@ const CONSOLE_WHITELIST = [
   'Content Security Policy',
   'Autofill.enable',
   'Autofill.setAddresses',
-  // 已知欠债，不是功能故障：对话面板里多处静态 children 数组没写 key（`client/chat/view-node.ts`
-  // 的 toolsNode 等），React 18 dev 构建会对每个组件类型各报一次「unique key」。补 key 要动遍
-  // 面板里所有 `children: [...]`，属于独立的一批活（2026-12-14 记录在 docs/audit/UI-THEME.md 第十节）。
-  // 这里只登记这一条原文，别的 React key 警告（例如新增的列表）依旧会让 boot 判红。
-  'Each child in a list should have a unique "key" prop',
 ];
 
 /** 运行期间收集到的渲染器控制台报错（level>=2，已过滤白名单）。 */

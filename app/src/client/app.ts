@@ -18,6 +18,7 @@ import { makeBaifanLayer } from './baifan/layer.ts';
 import { installCommandFaces, type CommandFace, type CommandUiLike } from './command-faces.ts';
 import { installSectionNavIcon } from './nav-icon.ts';
 import { registerPetChatTab, openPetChatTab } from './chat/register.ts';
+import { keyedJsx, type ReactForKeys } from './jsx-keyed.ts';
 import { PET_CHAT_COMMAND_ID, registerPetChatShortcut } from './chat/shortcut.ts';
 import { dicts as chatDicts, NS as CHAT_NS } from './chat/locales/index.ts';
 import { registerPetCardShortcuts } from './pet/card/shortcut.ts';
@@ -32,7 +33,11 @@ export function makeFactory(): (require: (mod: string) => any) => any {
 
     const react: typeof ReactNS = require('react');
     const { useEffect, useRef, useState, useCallback } = react;
-    const { jsx: h } = require('react/jsx-runtime');
+    // 静态 children 数组补下标 key（见 jsx-keyed 的模块头）：不补的话 React 18 dev 会对每个
+    // 组件各报一次「列表缺 key」，把真报错淹掉。
+    const { jsx } = require('react/jsx-runtime');
+    // 断言回 jsx 自身的类型：包装只改运行时行为（补 key），签名与 react/jsx-runtime 完全一致。
+    const h = keyedJsx(jsx, react as unknown as ReactForKeys) as typeof jsx;
 
     // primitives 是平台种子模块；取不到只影响命令图标，不影响插件加载。
     let primitives: HostUiPrimitives | undefined;
