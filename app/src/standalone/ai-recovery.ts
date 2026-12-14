@@ -18,6 +18,8 @@
  */
 import { existsSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
+import { readAiSettings, type SecretCipher } from './ai-storage.ts';
+import { currentPetDataDir } from '../host/pet-data-location.ts';
 
 /** 密钥文件名（与 `standalone/ai-storage` 的落盘名一致）。 */
 export const AI_SETTINGS_FILE = 'standalone-ai.json';
@@ -67,5 +69,80 @@ export function quarantineBrokenAiSettings(dataDir: string, now: Date = new Date
   } catch {
     // 目录只读 / 文件被占用：调用方继续用「AI 不可用」跑，下一次启动会再试一次。
     return undefined;
+  }
+}
+
+/**
+ * 把被隔离的密钥文件试着恢复成正式配置（**解得开才恢复**）。
+ *
+ * 为什么要有这一步：隔离是为了让应用起得来，但隔离之后用户看到的就是「密钥没了」。
+ * 只要解密条件恢复（最典型的是换回旧 Electron profile 的主密钥，见 `app/legacy-profile`），
+ * 那份文件里还是完整的用户密钥——能解开就该还给他，而不是让他重新填一遍。
+ *
+ * 顺序与边界：
+ * - 已有 `standalone-ai.json` 就不动（有正式配置时不做任何试探）；
+ * - 从**最新**的被隔离文件往前试，每次「改名 → 试着读 → 读不出就改回去」；
+ * - 读得出 = 它就是正式配置，保留在正式文件名上；一个都读不出 = 全部放回原名。
+ *
+ * @param dataDir - 数据根（被隔离文件所在目录）。
+ * @param tryRead - 用当前解密接缝读一次正式文件；能读出来就正常返回，读不出就抛。
+ * @returns 被恢复的那个文件名；没有可恢复的（或都解不开）时为 `undefined`。
+ */
+export async function restoreBrokenAiSettings(
+  dataDir: string,
+  tryRead: () => Promise<unknown>,
+): Promise<string | undefined> {
+  const canonical = join(dataDir, AI_SETTINGS_FILE);
+  if (existsSync(canonical)) return undefined;
+  const candidates = listBrokenAiSettings(dataDir, 20).reverse();
+  for (const name of candidates) {
+    const source = join(dataDir, name);
+    try {
+      renameSync(source, canonical);
+    } catch {
+      continue;
+    }
+    try {
+      await tryRead();
+      return name;
+    } catch {
+      // 还是解不开：原样改回被隔离的名字，下一次（换了主密钥之后）再试。
+      try {
+        renameSync(canonical, source);
+      } catch {
+        /* 改不回去就留在正式文件名上，下次启动 quarantine 会再判一次 */
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 当前解密接缝能读到什么程度——启动时用它决定「要不要沿用旧 Electron profile 的主密钥」。
+ *
+ * - `ok`：正式文件读得出来，当前主密钥是对的；
+ * - `unreadable`：正式文件在，但解不开（密文与当前主密钥不配对）；
+ * - `broken-only`：正式文件不在，但有被隔离的旧文件（密钥可能就在里面，只是当前解不开）；
+ * - `absent`：什么文件都没有，没有需要保护的东西。
+ */
+export type AiSettingsProbe = 'ok' | 'unreadable' | 'broken-only' | 'absent';
+
+/**
+ * 探测本机 AI 配置能不能用当前解密接缝读出来（只读，不改任何文件）。
+ *
+ * @param home - DSH_HOME。
+ * @param cipher - 解密接缝；独立 CLI（无系统密钥）传 undefined。
+ * @returns 见 {@link AiSettingsProbe}。
+ */
+export async function probeAiSettings(home: string, cipher?: SecretCipher): Promise<AiSettingsProbe> {
+  const dataDir = currentPetDataDir(home);
+  if (!existsSync(join(dataDir, AI_SETTINGS_FILE))) {
+    return listBrokenAiSettings(dataDir, 1).length > 0 ? 'broken-only' : 'absent';
+  }
+  try {
+    await readAiSettings(home, cipher);
+    return 'ok';
+  } catch {
+    return 'unreadable';
   }
 }

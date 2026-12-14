@@ -280,6 +280,51 @@ describe('createChatMemory —— 指定配图的碎碎念', () => {
   });
 });
 
+describe('createChatMemory —— 手动碎碎念失败要说出来', () => {
+  /** 一份「没配模型」的 ctx：currentSelection 回 null，模型候选链为空。 */
+  const noModelCtx = { agentDefaultModel: { currentSelection: () => null } };
+
+  test('手动触发＋没配模型：写一条说明气泡，文案来自 shared/whisper 的失败视图', async () => {
+    const ws = tempWorkspace({ whisperImageEnabled: false });
+    const writes: string[] = [];
+    const records: Array<{ petId: string; leaf: string; data: Record<string, unknown> }> = [];
+    try {
+      const r = await createMemory(
+        '不该生成',
+        ws,
+        undefined,
+        { writes, records },
+        undefined,
+        noModelCtx,
+      ).publishWhisper('main');
+      assert.equal(r.ok, false);
+      assert.equal(r.ok === false ? r.reason : '', 'provider-missing');
+      assert.deepEqual(writes, ['main.say'], '点了没反应才算 bug：失败也要落一条气泡');
+      assert.equal(records[0]?.data.text, '当前对话未配置模型，碎碎念不可用');
+      assert.equal(records[0]?.data.anim, false, '说明气泡不该带动作');
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('周期调度（kind=whisper）失败保持静默：不弹气泡', async () => {
+    const ws = tempWorkspace({ whisperImageEnabled: false });
+    const writes: string[] = [];
+    try {
+      const r = await createMemory('不该生成', ws, undefined, { writes }, undefined, noModelCtx).publishWhisper(
+        'main',
+        undefined,
+        undefined,
+        'whisper',
+      );
+      assert.equal(r.ok, false);
+      assert.deepEqual(writes, [], '每 5 分钟弹一条「没配模型」是噪声');
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('createChatMemory —— 对话回复的 voiceTo', () => {
   test('回复写叶子时带上该由哪一端念（对话请求没有具体端，按 display 推导）', async () => {
     const ws = tempWorkspace({ voiceEnabled: true });

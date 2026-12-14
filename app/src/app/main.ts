@@ -24,7 +24,9 @@ import {
   resolveStartupDataDir,
 } from '../host/pet-data-location.ts';
 import { createFileLogger, setDefaultLogger } from '../host/log-file.ts';
-import { quarantineBrokenAiSettings } from '../standalone/ai-recovery.ts';
+import { probeAiSettings, quarantineBrokenAiSettings, restoreBrokenAiSettings } from '../standalone/ai-recovery.ts';
+import { readAiSettings } from '../standalone/ai-storage.ts';
+import { adoptLegacyProfileKey } from './legacy-profile.ts';
 import { writeStandaloneRuntime } from '../standalone/runtime-state.ts';
 import { createStandaloneAi } from '../standalone/ai-provider.ts';
 import { createSafeStorageCipher, type SafeStorageLike } from './safe-storage-cipher.ts';
@@ -54,8 +56,8 @@ interface ElectronApp {
   exit(code?: number): void;
   /** 是否已打包；未打包时 exe 位于 node_modules，不能当程序根。 */
   readonly isPackaged: boolean;
-  /** 取指定路径（只用到 exe）；打包后据此推出程序根。 */
-  getPath(name: 'exe' | 'userData'): string;
+  /** 取指定路径：exe 用来推程序根，userData/appData 用来接旧 version 的加密主密钥。 */
+  getPath(name: 'exe' | 'userData' | 'appData'): string;
   commandLine: {
     appendSwitch(name: string, value?: string): void;
     hasSwitch(name: string): boolean;
@@ -287,9 +289,32 @@ async function boot(): Promise<void> {
       // 明确告知运行形态：用户与排障脚本据此判断密钥是「系统加密」还是「仅文件权限」。
       // 只写模式，不写任何密钥/路径内容。
       log('密钥存储：' + (cipher === undefined ? '文件权限保护（系统加密不可用）' : '系统加密 ' + cipher.id));
+      // 产品改名（dsh-pet → pet-xiaobai）会换掉 Electron 的 userData 目录，而 safeStorage 的
+      // 主密钥就存在那个目录里：新目录生成新主密钥，旧版本存的密钥文件于是解不开。
+      // 只有在「当前主密钥确实读不出已保存的配置」时才把旧主密钥接过来，并且必须重启一次
+      // （OSCrypt 的主密钥在进程启动时就读进内存了，本进程里换文件不生效）。
+      const home = dshHomeDir();
+      if (cipher !== undefined) {
+        const adopted = adoptLegacyProfileKey({
+          appData: app.getPath('appData'),
+          userData: app.getPath('userData'),
+          probe: await probeAiSettings(home, cipher),
+        });
+        if (adopted.action === 'adopted') {
+          log('密钥主密钥：' + adopted.reason + '；重启一次让新主密钥生效');
+          app.relaunch();
+          app.exit(0);
+          return;
+        }
+        if (adopted.action === 'kept') log('密钥主密钥：' + adopted.reason);
+        // 被隔离的旧密钥文件只要现在解得开就恢复成正式配置——否则用户看到的是「密钥没了」，
+        // 还得凭记忆重填一遍（内容本来还完整地躺在 .broken-* 里）。
+        const restored = await restoreBrokenAiSettings(currentPetDataDir(home), () => readAiSettings(home, cipher));
+        if (restored !== undefined) log('已从被隔离的文件恢复密钥配置：' + restored);
+      }
       // 装配要等密钥文件读完（加密接缝可能是异步的）：await 在原来就异步的这条链里，
       // HTTP 服务早已起来，加载 AI 存储不会阻塞它；失败照旧由下面的 catch 按「不启动」处理。
-      aiSlot.current = await createStandaloneAi(dshHomeDir(), logger, cipher === undefined ? {} : { cipher });
+      aiSlot.current = await createStandaloneAi(home, logger, cipher === undefined ? {} : { cipher });
     })
     .catch(async (error: unknown) => {
       // 装配失败（密钥文件损坏 / 解不开 / 权限不安全）。

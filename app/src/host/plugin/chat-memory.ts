@@ -27,6 +27,7 @@ import { createMemoryOrphans } from './memory-orphans.ts';
 import { createApprovalWatch, watchApprovalGate, type ApprovalWatch } from './approval-watch.ts';
 import { configuredModel } from '../model-selection.ts';
 import { SLEEP_TALK_INSTRUCTION } from '../whisper.ts';
+import { whisperBubbleView } from '../../shared/whisper.ts';
 import type { ModelFailureCode } from '../llm-failure.ts';
 import { type Origin, agentErrorCodeOf } from '../agent/contracts.ts';
 import { nativeToolDef, nativeToolIndex } from '../agent/tool-schema.ts';
@@ -346,7 +347,9 @@ export function createChatMemory(deps: ChatMemoryInput) {
       { messages, onFirstToken: onFirstToken('whisper') },
     );
     if (!result.ok) {
-      // 失败不写 S：静默跳过 + warn，不伪造文案、不弹错误气泡
+      // 不伪造「碎碎念」文案，但**手动点的那一次**要把失败原因说出来：不写气泡的话，用户点了
+      // 右键「碎碎念」什么都没发生，只能去翻日志（2026-12-14 用户报「碎碎念和配图不生效」）。
+      // 周期调度（kind === 'whisper'）保持静默：每 5 分钟弹一条「没配模型」是噪声。
       log.warn(
         '[pet-xiaobai] 碎碎念生成失败 pet=' +
           petId +
@@ -354,6 +357,10 @@ export function createChatMemory(deps: ChatMemoryInput) {
           result.reason +
           (result.message ? ' ' + result.message : ''),
       );
+      if (kind === 'manual') {
+        const hint = whisperBubbleView({ ok: false, reason: result.reason, message: result.message })[0]?.text;
+        state.writePet(petId, 'say', { text: hint ?? '碎碎念生成失败', anim: false });
+      }
       // 真实 reason 原样带回：路由若把失败硬编码成 generate-error，独立模式下已算出的
       // provider-missing 就会在边界被吞掉（API.md 描述的降级 reason 正是它）。
       return result;
