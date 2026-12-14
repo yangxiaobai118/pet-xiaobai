@@ -840,3 +840,41 @@ signSecret?, allowedSenders: string[], allowedChats: string[], inboundSecret?, o
 **留给下一个人**：产品名 / `productName` / `appId` 这类会改 `userData` 目录的字段，改之前
 先想一遍 `safeStorage` 里的密文怎么办（`legacy-profile.ts` 现在就是兜这个的）；
 现在的 `dsh-pet` 只剩「去哪找旧主密钥」这一个用途。
+
+---
+
+# 十、发版流程与 v0.4.14（2026-12-14）
+
+## 10.1 这一次怎么做出来的
+
+1. `app/package.json` 的 `version` 从 `0.4.13` 提到 `0.4.14` → 提交（`61989ee`）；
+2. 打 tag `v0.4.14` 推到远端，同时推 `independent-main`；
+3. `pnpm run bundle` → `node scripts/build-desktop-core.mjs` → `pnpm run dist`；
+4. `make-zip.py` 把 `app/dist-app/win-unpacked` 打成 `pet-xiaobai-0.4.14-win-x64.zip`
+   （顶层目录同名，解压即得完整目录）+ 生成 `SHA256SUMS.txt`；
+5. 用 REST 建 Release（`publish-release.py`，`tag_name=v0.4.14`、`target_commitish=<提交 SHA>`，
+   正文取自 `release/RELEASE-NOTES-0.4.14.md`），再上传 zip 与校验和；
+6. 覆盖 `E:erify`（**不加 `/MIR`，`data/` 是用户数据**）→ 重启 → 复验：`app.asar` md5
+   `903280ebb4d3771253dff2ce080f3415`、asar 内 `package.json` 版本 `0.4.14`、
+   `whisper?pet=main&surface=desktop` 回 `ok:true`。
+
+Release：<https://github.com/yangxiaobai118/pet-xiaobai/releases/tag/v0.4.14>
+（仓库私有 → 下载要登录本账号）。
+资产：`pet-xiaobai-0.4.14-win-x64.zip`（226,495,189 字节，
+sha256 `0e547f2513b5181110537052cb58dd1b9a6db1eae9673715b5b4359c4be139b8`）+ `SHA256SUMS.txt`。
+
+## 10.2 踩到的坑：**推 tag 会触发 `release-app.yml`**
+
+`.github/workflows/release-app.yml` 的触发条件是 `on: push: tags: ["v*"]`，它会
+在 GitHub Actions 上重新构建并把**固定名** `pet-xiaobai-win-x64.zip`（222,277,980 字节，
+sha256 `7801c399…`）挂到同名 tag 的 Release 上。本次因为先推了 tag、7 秒后才建 Release，
+那个 job 竟然成功了（它要求 Release 已存在，正好赶上），于是 Release 上出现了**两个同内容、
+不同名的 zip**。已把 CI 那个删掉，只留本地打包（经过冒烟与 `E:erify` 实跑验证的那个）。
+
+下次两种做法二选一：
+
+- **只走本地打包**（本次口径）：**不要单独 `git push origin vX.Y.Z`**——用 Release API 建
+  `tag_name`（API 建出来的 tag 不会触发 `push` 事件，上一版 `v0.4.13-ui-theme` 就是这样，
+  Release 上只有一个资产）；
+- **交给 CI**：推 tag 后等 `release-app` job 把 `pet-xiaobai-win-x64.zip` 传完，
+  自己就别再传（那份 zip 我没在真机跑过，只是 CI 构建成功）。
