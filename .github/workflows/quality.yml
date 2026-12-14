@@ -18,8 +18,16 @@ name: quality
 on:
   push:
     branches: [independent-main]
+    # 只改文档 / 截图（交接记录、发布说明、shots/）的提交不跑门禁：一次完整门禁在 windows runner 上
+    # 要 6-7 分钟，纯文档提交跑它只是白等 + 白烧额度。代码、配置、workflow 自身任何改动照常触发。
+    paths-ignore:
+      - '**.md'
+      - 'app/shots/**'
   pull_request:
     branches: [independent-main]
+    paths-ignore:
+      - '**.md'
+      - 'app/shots/**'
   workflow_dispatch:
 
 # 只读仓库内容；本工作流不写回任何东西。
