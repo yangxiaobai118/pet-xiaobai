@@ -1,0 +1,150 @@
+# 质量门禁（与 docs/audit/gate.sh 的 11 项等价）—— 2026-12-14 启用。
+#
+# 为什么启用：RISK-REGISTER 的 R-07「无单测 CI」是登记里唯一还开着的 P1 工程债。
+# 4151 条单测 + 14 步设置页冒烟此前只在本地跑、靠个人纪律；产品改名把用户密钥弄丢、
+# 服务商下拉选完被服务端旧值覆盖这两次回归，都是「单测全绿，但页面级 / 升级路径没人跑」
+# 漏出去的 —— CI 上跑同一套门禁 + 冒烟，才有人替下一次兜底。
+#
+# 设计取舍：
+#   - 跑在 windows-latest：目标平台是 Windows 10/11，runtime/ 与桌面 helper 里有大量平台分支，
+#     Linux runner 的结论不能代表目标平台。仓库是私有的，windows runner 按 2 倍计费分钟。
+#   - 密钥扫描放在第一步：凭据一旦进入历史只能轮换，不能事后补救。
+#   - 并发取消：同一分支连续推送时取消旧运行，省分钟也省等待。
+#   - 两个 job：gate = 门禁 11 项（与 gate.sh 同名单、同顺序，编号一一对应）；
+#     smoke = 14 步设置页交互冒烟（真 Electron 渲染进程 + 临时数据根，不碰任何真实配置）。
+#     分开是为了失败时一眼看出坏在「门禁」还是「功能」。
+name: quality
+
+on:
+  push:
+    branches: [independent-main]
+  pull_request:
+    branches: [independent-main]
+  workflow_dispatch:
+
+# 只读仓库内容；本工作流不写回任何东西。
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  gate:
+    name: 门禁 11 项
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # pnpm 必须先于 setup-node 装好：setup-node 的 `cache: pnpm` 要调 pnpm 找 store 路径。
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      # 仓库只有 pnpm-lock.yaml，没有 package-lock.json。
+      # 不要改成 npm ci：npm 不认 pnpm-workspace.yaml 里的 overrides / allowBuilds /
+      # minimumReleaseAgeExclude，会装出不同的依赖树（见 RISK-REGISTER R-02）。
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      # ① 凭据一旦进入 Git 历史就删不掉，只能轮换 —— 所以拦在最前。
+      - name: ① 密钥扫描
+        run: node scripts/check-secrets.mjs --all
+
+      - name: ② 类型检查
+        run: pnpm run typecheck
+
+      - name: ③ Lint
+        run: pnpm run lint
+
+      - name: ④ 格式检查
+        run: pnpm run format:check
+
+      - name: ⑤ 导入环
+        run: pnpm run check:cycles
+
+      - name: ⑥ 运行时检查
+        run: pnpm run check:runtime
+
+      - name: ⑦ OpenAPI
+        run: pnpm run check:openapi
+
+      - name: ⑧ 八语言字典（键集 / 占位符 / 完整性）
+        run: pnpm run check:i18n
+
+      - name: ⑨ 单元测试
+        run: pnpm test
+
+      - name: ⑩ 脚本测试
+        run: pnpm run test:scripts
+
+      - name: ⑪ 构建产物
+        run: pnpm run bundle
+
+      - name: 校验 6 个入口产物齐备
+        shell: pwsh
+        run: |
+          $expected = 'client','index','standalone','app','settings','chat-panel'
+          foreach ($name in $expected) {
+            $path = "lib/$name.js"
+            if (-not (Test-Path $path)) { throw "缺少构建产物：$path" }
+          }
+          Write-Host "6 个入口产物齐备"
+
+      # 依赖许可扫描：先只报告不阻断。当前运行依赖已无强 copyleft（GPL 的 edge-tts 已移除），
+      # 等素材授权清单（ASSET-LICENSES.md）建立后再决定是否加 --fail-on。
+      - name: 许可扫描（只报告）
+        continue-on-error: true
+        run: npx --yes license-checker-rseidelsohn --production --summary
+
+  smoke:
+    name: 设置页冒烟 14 步
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      # 冒烟跑的是 lib/ 里的真产物（lib/settings.js 与 lib/chat-panel.js），不是源码。
+      - name: 构建 lib
+        run: pnpm run bundle
+
+      # 冒烟要 Electron（离屏渲染设置页）。仓库默认镜像 npmmirror 在国内快，但 GitHub 托管的
+      # runner 在海外 —— 这里显式换成 Electron 自己的发行地址（与 release-app.yml 同一份下载源）。
+      - name: 下载 Electron
+        env:
+          DSH_PET_ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
+        run: pnpm run ensure:electron
+
+      - name: 设置页交互冒烟（14 步）
+        run: pnpm run smoke:settings
