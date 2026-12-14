@@ -30,6 +30,12 @@ const width = Number(process.env.SETTINGS_SMOKE_WIDTH ?? '1360');
 const height = Number(process.env.SETTINGS_SMOKE_HEIGHT ?? '900');
 /** 硬超时：任何一步卡住都在这之内被踢掉。 */
 const budgetMs = Number(process.env.SETTINGS_SMOKE_TIMEOUT_MS ?? '120000');
+/** 页面回读服务端用的访问令牌（与页内请求同一个头，外壳从运行状态文件里取）。 */
+const token = process.env.SETTINGS_SMOKE_TOKEN ?? '';
+/** 本地 mock 端点的 `/v1` 基址（`models` 那一步填进 #baseUrl）。 */
+const mockBase = process.env.SETTINGS_SMOKE_MOCK_BASE ?? '';
+/** 本地 mock 的请求日志（回读核对「模型清单请求真的打到了 mock」）。 */
+const mockLog = process.env.SETTINGS_SMOKE_MOCK_LOG ?? '';
 
 /** 过程日志：主进程的 stdout 在某些启动方式下拿不到，失败时靠它定位。 */
 function trace(line) {
@@ -146,6 +152,20 @@ const HELPER_CODE = `(() => {
       S.click(S.byTextIn(dialog, 'button', label), '确认框的「' + label + '」');
       return title;
     },
+    /** 回读服务端的只读接口：与页内请求同一个令牌头，断言不看界面看真值。 */
+    async readJson(path) {
+      const headers = S.token ? { 'X-Pet-Xiaobai-Token': S.token } : {};
+      const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', headers });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message = data && typeof data.message === 'string' ? data.message : JSON.stringify(data);
+        throw new Error('回读 ' + path + ' 失败：HTTP ' + String(response.status) + ' ' + String(message));
+      }
+      return data;
+    },
+    /** 由主进程注入的运行期常量（令牌 / mock 地址）。 */
+    token: '',
+    mockBase: '',
   };
   window.__smoke = S;
   return true;
@@ -469,6 +489,285 @@ const STEP_DEFS = [
   );
 })()`,
   },
+  {
+    id: 'save',
+    panel: 'model',
+    code: `(async () => {
+  const S = window.__smoke;
+  S.tab('model');
+  await S.waitFor('模型连接表单', () => S.q('#service-host .selectValue') && S.q('#baseUrl') && S.q('#save'), 15000);
+  await S.waitFor('#save 可点（设置已读到）', () => !S.q('#save').disabled, 15000);
+  // 前面的 model 步骤把服务商切到了「DeepSeek 官方」：先切回「自定义」，这一步验的就是按当前服务商提交。
+  if (S.text(S.q('#service-host .selectValue')) !== '自定义') {
+    S.click(S.q('#service-host .selectTrigger'), '服务商下拉 #service-host .selectTrigger');
+    await S.waitFor('服务商菜单', () => S.qa('.selectMenu .selectItem').length > 0, 8000);
+    const custom = S.qa('.selectMenu .selectItem').find((node) => S.text(node) === '自定义');
+    S.click(S.need(custom, '服务商菜单里的「自定义」'), '服务商「自定义」');
+    await S.sleep(200);
+  }
+  const service = S.text(S.q('#service-host .selectValue'));
+  const baseUrl = S.mockBase;
+  S.fill(S.q('#baseUrl'), baseUrl, '#baseUrl');
+  S.fill(S.q('#model'), 'mock-model', '#model');
+  S.fill(S.q('#apiKey'), 'sk-smoke-not-real', '#apiKey');
+  const typed = S.q('#apiKey').value;
+  if (typed !== 'sk-smoke-not-real') throw new Error('密钥没填进 #apiKey：' + typed);
+  S.click(S.q('#save'), '「保存模型设置」#save');
+  await S.waitFor('保存后密钥框被清空（不回显）', () => S.q('#apiKey').value === '', 15000);
+  await S.waitFor('#key-state 变成已保存', () => S.text(S.q('#key-state')) === '已保存 · 不回显', 15000);
+  const saved = await S.readJson('/standalone-ai/settings');
+  const problems = [];
+  if (saved.service !== 'custom') problems.push('service 应为 custom，实际是「' + String(saved.service) + '」');
+  const keys = Array.isArray(saved.savedKeys) ? saved.savedKeys : [];
+  if (keys.indexOf('CUSTOM_API_KEY') < 0) problems.push('savedKeys 里没有 CUSTOM_API_KEY：' + JSON.stringify(saved.savedKeys));
+  if (saved.hasKey !== true) problems.push('hasKey 不是 true：' + String(saved.hasKey));
+  const profile = saved.profiles && saved.profiles.custom ? saved.profiles.custom : null;
+  if (!profile) problems.push('profiles.custom 缺失');
+  else {
+    if (profile.baseUrl !== baseUrl) problems.push('profiles.custom.baseUrl 是「' + String(profile.baseUrl) + '」，应为「' + baseUrl + '」');
+    if (profile.model !== 'mock-model') problems.push('profiles.custom.model 是「' + String(profile.model) + '」，应为 mock-model');
+  }
+  if (JSON.stringify(saved).indexOf(typed) >= 0) problems.push('设置响应里出现了密钥明文（不该回显）');
+  if (problems.length > 0) throw new Error(problems.join('；'));
+  return (
+    '服务商「' +
+    service +
+    '」下填 baseUrl=' +
+    baseUrl +
+    '、model=mock-model、key=' +
+    typed +
+    ' → 点「保存模型设置」：#apiKey 被清空、#key-state 变「已保存 · 不回显」；回读 GET /standalone-ai/settings：service=' +
+    String(saved.service) +
+    '、hasKey=' +
+    String(saved.hasKey) +
+    '、savedKeys=' +
+    JSON.stringify(keys) +
+    '、profiles.custom=' +
+    JSON.stringify(profile) +
+    '，响应里没有密钥明文'
+  );
+})()`,
+  },
+  {
+    id: 'key-delete',
+    panel: 'model',
+    code: `(async () => {
+  const S = window.__smoke;
+  S.tab('model');
+  await S.waitFor('删除密钥按钮', () => S.q('#key-delete'), 15000);
+  const before = await S.readJson('/standalone-ai/settings');
+  const beforeKeys = Array.isArray(before.savedKeys) ? before.savedKeys : [];
+  if (beforeKeys.indexOf('CUSTOM_API_KEY') < 0) {
+    throw new Error('上一步没把 CUSTOM_API_KEY 存进去，这一步无从验起：' + JSON.stringify(before.savedKeys));
+  }
+  // 第一次：弹出确认框后点「取消」——不能发清除请求，密钥必须还在。
+  S.click(S.q('#key-delete'), '「删除已保存的密钥」#key-delete');
+  await S.waitFor('删除确认框', () => S.dialog(), 8000);
+  const dialogTitle = S.text(S.q('.dialogMask .dialogTitle'));
+  S.answer('取消');
+  await S.waitFor('确认框关闭', () => !S.dialog(), 8000);
+  await S.sleep(600);
+  const afterCancel = await S.readJson('/standalone-ai/settings');
+  const cancelKeys = Array.isArray(afterCancel.savedKeys) ? afterCancel.savedKeys : [];
+  if (cancelKeys.indexOf('CUSTOM_API_KEY') < 0) {
+    throw new Error('点「取消」之后 CUSTOM_API_KEY 就没了（取消不该发清除请求）：' + JSON.stringify(cancelKeys));
+  }
+  // 第二次：确认删除——这一步才真的提交并落盘。
+  S.click(S.q('#key-delete'), '「删除已保存的密钥」#key-delete');
+  await S.waitFor('删除确认框', () => S.dialog(), 8000);
+  S.answer('删除');
+  await S.waitFor('#key-state 回到尚未设置', () => S.text(S.q('#key-state')) === '尚未设置', 15000);
+  const afterDelete = await S.readJson('/standalone-ai/settings');
+  const deleteKeys = Array.isArray(afterDelete.savedKeys) ? afterDelete.savedKeys : [];
+  if (deleteKeys.indexOf('CUSTOM_API_KEY') >= 0) {
+    throw new Error('点「删除」并确认后 CUSTOM_API_KEY 还在：' + JSON.stringify(deleteKeys));
+  }
+  if (afterDelete.hasKey === true) throw new Error('删除后 hasKey 仍是 true');
+  return (
+    '确认框标题「' +
+    dialogTitle +
+    '」（按钮「取消 / 删除」）：先点「取消」→ 回读 savedKeys 仍含 CUSTOM_API_KEY（' +
+    JSON.stringify(cancelKeys) +
+    '），说明取消没发请求；再点「删除」并确认 → 回读 savedKeys 变成 ' +
+    JSON.stringify(deleteKeys) +
+    '、hasKey=' +
+    String(afterDelete.hasKey) +
+    '、#key-state 回到「尚未设置」'
+  );
+})()`,
+  },
+  {
+    id: 'key-eye',
+    panel: 'model',
+    code: `(async () => {
+  const S = window.__smoke;
+  S.tab('model');
+  await S.waitFor('密钥框与眼睛按钮', () => S.q('#apiKey') && S.q('#apiKey-eye'), 15000);
+  if (S.q('#apiKey').type !== 'password') throw new Error('密钥框初始不是掩码态：' + S.q('#apiKey').type);
+  S.fill(S.q('#apiKey'), 'sk-smoke-eye-not-real', '#apiKey');
+  S.click(S.q('#apiKey-eye'), '眼睛按钮 #apiKey-eye');
+  await S.sleep(150);
+  if (S.q('#apiKey').type !== 'text') throw new Error('点眼睛后 #apiKey.type 是 ' + S.q('#apiKey').type + '，应为 text');
+  if (S.q('#apiKey-eye').getAttribute('aria-pressed') !== 'true') {
+    throw new Error('点眼睛后 #apiKey-eye 的 aria-pressed 不是 true');
+  }
+  S.click(S.q('#apiKey-eye'), '眼睛按钮（再点一次）');
+  await S.sleep(150);
+  if (S.q('#apiKey').type !== 'password') throw new Error('再点一次眼睛后 #apiKey.type 是 ' + S.q('#apiKey').type + '，应为 password');
+  if (S.q('#apiKey-eye').getAttribute('aria-pressed') !== 'false') {
+    throw new Error('再点一次眼睛后 #apiKey-eye 的 aria-pressed 不是 false');
+  }
+  // 露着明文保存一次：保存完必须收回掩码，明文不能留在页面上。
+  S.click(S.q('#apiKey-eye'), '眼睛按钮（第三次，先露出明文再保存）');
+  await S.sleep(150);
+  if (S.q('#apiKey').type !== 'text') throw new Error('第三次点眼睛后没变成明文：' + S.q('#apiKey').type);
+  S.click(S.q('#save'), '「保存模型设置」#save');
+  await S.waitFor('保存完成', () => S.q('#apiKey').value === '' && !S.q('#save').disabled, 15000);
+  await S.sleep(200);
+  if (S.q('#apiKey').type !== 'password') throw new Error('保存后 #apiKey.type 是 ' + S.q('#apiKey').type + '，应为 password');
+  const pressed = S.q('#apiKey-eye').getAttribute('aria-pressed');
+  if (pressed !== 'false') throw new Error('保存后 #apiKey-eye 的 aria-pressed 是 ' + String(pressed) + '，应为 false');
+  const after = await S.readJson('/standalone-ai/settings');
+  const keys = Array.isArray(after.savedKeys) ? after.savedKeys : [];
+  if (keys.indexOf('CUSTOM_API_KEY') < 0) throw new Error('保存后服务端没有 CUSTOM_API_KEY：' + JSON.stringify(keys));
+  return (
+    '填一段文本后点 #apiKey-eye：password → text（aria-pressed=true）→ 再点 → password（aria-pressed=false）；' +
+    '露出明文保存一次，保存后 #apiKey.type 仍是 password、值为空、aria-pressed=false，回读 savedKeys=' +
+    JSON.stringify(keys) +
+    '（密钥存进去了但没留在页面上）'
+  );
+})()`,
+  },
+  {
+    id: 'models',
+    panel: 'model',
+    code: `(async () => {
+  const S = window.__smoke;
+  S.tab('model');
+  await S.waitFor('模型下拉触发按钮', () => S.q('#model-toggle') && S.q('#baseUrl'), 15000);
+  // 关键点：拉取打的是表单草稿里的地址，所以先把 #baseUrl 指到本地 mock（上一步的密钥已保存，留空即可）。
+  S.fill(S.q('#baseUrl'), S.mockBase, '#baseUrl');
+  await S.sleep(150);
+  S.click(S.q('#model-toggle'), '「拉取并选择模型」#model-toggle');
+  await S.waitFor('模型菜单弹出', () => S.qa('.selectMenu .selectItem').length > 0, 30000);
+  const visible = () =>
+    S.qa('.selectMenu .selectItem')
+      .filter((node) => !node.hidden)
+      .map((node) => S.text(node));
+  const all = visible();
+  for (const want of ['mock-alpha', 'mock-beta']) {
+    if (all.indexOf(want) < 0) throw new Error('候选里没有 ' + want + '：' + all.join(' / '));
+  }
+  const pulled = S.text(S.q('#model-result'));
+  const search = S.need(S.q('.selectMenu .selectSearch'), '模型搜索框 .selectMenu .selectSearch');
+  S.fill(search, 'beta', '模型搜索框');
+  await S.sleep(250);
+  const filtered = visible();
+  if (filtered.length !== 1 || filtered[0] !== 'mock-beta') {
+    throw new Error('搜「beta」后应只剩 mock-beta，实际是：' + (filtered.join(' / ') || '（一项都没有）'));
+  }
+  S.fill(S.q('.selectMenu .selectSearch'), '', '模型搜索框（清空）');
+  await S.sleep(250);
+  const restored = visible();
+  if (restored.length !== all.length) {
+    throw new Error('清空搜索后候选没恢复：' + restored.join(' / ') + '（原来是 ' + all.join(' / ') + '）');
+  }
+  // 点候选即填：菜单收起、#model 变成所选项。
+  const beta = S.qa('.selectMenu .selectItem').find((node) => !node.hidden && S.text(node) === 'mock-beta');
+  S.click(S.need(beta, '候选 mock-beta'), '候选 mock-beta');
+  await S.sleep(250);
+  const filled = S.q('#model').value;
+  if (filled !== 'mock-beta') throw new Error('点了候选之后 #model 是「' + filled + '」，应为 mock-beta');
+  if (S.dialog() || S.qa('.selectMenu .selectItem').length > 0) throw new Error('选完候选后菜单没收起');
+  return (
+    '把 #baseUrl 指到本地 mock（' +
+    S.mockBase +
+    '）后点 #model-toggle：菜单里出现 ' +
+    all.join(' / ') +
+    '（状态行「' +
+    pulled +
+    '」）；搜索框输入 beta → 只剩 ' +
+    filtered.join(' / ') +
+    '，清空 → 恢复 ' +
+    restored.length +
+    ' 项；点 mock-beta 后 #model 填成 ' +
+    filled
+  );
+})()`,
+    check: () => checkMockHit(),
+  },
+  {
+    id: 'mcp-save',
+    panel: 'mcp',
+    code: `(async () => {
+  const S = window.__smoke;
+  S.tab('mcp');
+  await S.waitFor('服务清单卡', () => S.byText('#panel-mcp button', '增加一台服务'), 15000);
+  // 保存成功的标志是草稿从文件重读（「有未保存的改动」消失）；失败时红字会留着。
+  const unsaved = () => S.qa('#panel-mcp .fieldHint').some((node) => S.text(node) === '有未保存的改动');
+  S.click(S.byText('#panel-mcp button', '增加一台服务'), '「增加一台服务」');
+  await S.waitFor('新增的服务行', () => S.q('#mcp-name-0'), 8000);
+  S.fill(S.q('#mcp-name-0'), 'smoke-save', '服务名字');
+  S.fill(S.q('#mcp-command-0'), 'echo', '服务命令');
+  await S.sleep(150);
+  if (!unsaved()) throw new Error('填完名字与命令后没有出现「有未保存的改动」');
+  S.click(S.byText('#panel-mcp button', '保存并重连'), '「保存并重连」');
+  // 回执慢：写完文件还要按新清单重挂（echo 起不来时也要等到那一台失败才算完），给足 45 秒。
+  await S.waitFor('保存回执（有未保存的改动消失）', () => !unsaved(), 45000);
+  const live = S.text(S.q('#mcp-live'));
+  const panel = S.text(S.q('#panel-mcp'));
+  if (panel.indexOf('sk-smoke') >= 0) throw new Error('MCP 面板里出现了密钥明文（不该回显密钥）');
+  if (panel.indexOf('not-a-real') >= 0) throw new Error('MCP 面板里出现了假密钥明文（不该回显密钥）');
+  const names = S.qa('#panel-mcp #mcp-name-0').map((node) => node.value);
+  if (names.length !== 1 || names[0] !== 'smoke-save') {
+    throw new Error('保存后清单里的行不是预期的那一台：' + JSON.stringify(names));
+  }
+  return (
+    '新增 stdio 服务（名字 smoke-save、命令 echo）后点「保存并重连」→ 草稿从文件重读、' +
+    '「有未保存的改动」消失；面板状态行「' +
+    live +
+    '」；面板里没有任何密钥明文（拿 sk-smoke / not-a-real 当探针搜过）'
+  );
+})()`,
+    check: () => checkMcpSaved(),
+  },
+  {
+    id: 'assistant-save',
+    panel: 'assistant',
+    code: `(async () => {
+  const S = window.__smoke;
+  S.tab('assistant');
+  await S.waitFor(
+    '通道配置卡',
+    () => S.q('#assistant-channel-new') && S.byText('#panel-assistant button', '添加通道'),
+    15000,
+  );
+  const unsaved = () => S.qa('#panel-assistant .fieldHint').some((node) => S.text(node) === '有未保存的改动');
+  const rows = () => S.qa('#panel-assistant .rowItem.tall');
+  const before = rows().length;
+  const select = S.need(S.q('#assistant-channel-new'), '新增通道下拉 #assistant-channel-new');
+  select.value = 'webhook';
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  S.click(S.byText('#panel-assistant button', '添加通道'), '「添加通道」');
+  await S.waitFor('新增的通道行', () => rows().length === before + 1, 15000);
+  if (!unsaved()) throw new Error('加完通道后没有出现「有未保存的改动」');
+  S.click(S.byText('#panel-assistant button', '保存并生效'), '「保存并生效」');
+  await S.waitFor('保存回执（有未保存的改动消失）', () => !unsaved(), 30000);
+  const live = S.text(S.q('#assistant-live'));
+  const panel = S.text(S.q('#panel-assistant'));
+  if (panel.indexOf('sk-smoke') >= 0) throw new Error('助理面板里出现了密钥明文（不该回显密钥）');
+  return (
+    '新增一条「通用 webhook」通道（可编辑通道 ' +
+    before +
+    ' 行 → ' +
+    (before + 1) +
+    ' 行）后点「保存并生效」→ 草稿从文件重读、「有未保存的改动」消失；面板状态行「' +
+    live +
+    '」；面板里没有任何密钥明文'
+  );
+})()`,
+    check: () => checkAssistantSaved(),
+  },
 ];
 
 /** 报告里的步骤：先全部记成未执行，跑到哪算哪（超时也能报出停在哪一步）。 */
@@ -531,6 +830,9 @@ function writeReport() {
 /**
  * 跑一步：成功的返回值就是结论文案，失败保留原因并附上面板文本。
  *
+ * 两步走：页内脚本负责点控件 + 读 DOM；`def.check` 在 Node 侧回读服务端/磁盘（看真值，不看界面），
+ * 它抛错同样算这一步失败。
+ *
  * @param win - 离屏窗口。
  * @param index - 步骤下标（与 `steps` 对齐）。
  * @returns 无。
@@ -543,8 +845,9 @@ async function runStep(win, index) {
     const detail = await win.webContents.executeJavaScript(def.code, true);
     // 超时之后窗口已经没了：这时的返回值不算数，结论由看门狗那份报告负责。
     if (timedOut) return;
+    const note = def.check ? String(def.check()) : '';
     step.ok = true;
-    step.detail = String(detail || '（没有返回结论）');
+    step.detail = String(detail || '（没有返回结论）') + note;
     trace('step ' + step.id + ' ok ' + step.detail);
   } catch (error) {
     // 超时路径：窗口已销毁，后面的 reject 全是「Object has been destroyed」，不是断言结论。
@@ -610,6 +913,105 @@ function verifyMemoryRemoved() {
   }
 }
 
+/**
+ * 读临时数据根里的一个 JSON 文件（磁盘回读，断言不看界面）。
+ *
+ * @param name - 数据根下的文件名（如 `mcp.json`）。
+ * @returns 解析后的内容。
+ */
+function readDataFile(name) {
+  const dir = process.env.SETTINGS_SMOKE_DATA_DIR ?? '';
+  if (dir === '') throw new Error('没有拿到临时数据根（SETTINGS_SMOKE_DATA_DIR）');
+  const file = join(dir, name);
+  let raw = '';
+  try {
+    raw = readFileSync(file, 'utf8');
+  } catch {
+    throw new Error('读不到 ' + file + '：保存没有写盘？');
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(file + ' 不是合法 JSON：' + raw.slice(0, 120));
+  }
+}
+
+/**
+ * `models` 那一步的磁盘核对：本地 mock 的请求日志里必须有 `GET /v1/models`。
+ *
+ * 说明「拉取模型」打的是表单草稿里那个地址（不是已保存的），否则 mock 一条请求都收不到。
+ *
+ * @returns 追加到结论后面的一句话。
+ */
+function checkMockHit() {
+  if (mockLog === '') return '；（没拿到 mock 请求日志，未核对请求是否真打到本机端点）';
+  let raw = '';
+  try {
+    raw = readFileSync(mockLog, 'utf8');
+  } catch {
+    raw = '';
+  }
+  const lines = raw
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  const hits = lines.filter((line) => line === 'GET /v1/models');
+  if (hits.length === 0) {
+    throw new Error('本地 mock 没收到 GET /v1/models（收到的是：' + (lines.join('、') || '一条都没有') + '）');
+  }
+  return '；本地 mock 的请求日志里有 ' + String(hits.length) + ' 条 GET /v1/models（拉取打的是表单草稿里的地址）';
+}
+
+/**
+ * `mcp-save` 那一步的磁盘核对：`mcp.json` 里真有这台服务，且没有密钥段。
+ *
+ * @returns 追加到结论后面的一句话。
+ */
+function checkMcpSaved() {
+  const file = readDataFile('mcp.json');
+  const servers = Array.isArray(file.servers) ? file.servers : [];
+  const hit = servers.find((one) => one && one.name === 'smoke-save');
+  if (!hit) {
+    throw new Error('mcp.json 里没有 smoke-save：' + JSON.stringify(servers.map((one) => one && one.name)));
+  }
+  if (hit.type !== 'stdio')
+    throw new Error('mcp.json 里 smoke-save 的 type 是「' + String(hit.type) + '」，应为 stdio');
+  if (hit.command !== 'echo') {
+    throw new Error('mcp.json 里 smoke-save 的 command 是「' + String(hit.command) + '」，应为 echo');
+  }
+  if (hit.env !== undefined || hit.headers !== undefined)
+    throw new Error('mcp.json 里 smoke-save 意外带了 env/headers');
+  return (
+    '；回读临时数据根 mcp.json：servers 里有 ' +
+    JSON.stringify({ name: hit.name, type: hit.type, command: hit.command }) +
+    '（没填 env/headers，文件里也没有这两个键）'
+  );
+}
+
+/**
+ * `assistant-save` 那一步的磁盘核对：受控密钥文件里真有这条通道，且没有写进没填的密钥。
+ *
+ * @returns 追加到结论后面的一句话。
+ */
+function checkAssistantSaved() {
+  const file = readDataFile('assistant-channels.json');
+  const channels = Array.isArray(file.channels) ? file.channels : [];
+  const hit = channels.find((one) => one && one.id === 'webhook');
+  if (!hit) {
+    throw new Error(
+      'assistant-channels.json 里没有 webhook 通道：' + JSON.stringify(channels.map((one) => one && one.id)),
+    );
+  }
+  if (hit.type !== 'webhook') throw new Error('文件名里 webhook 这条的 type 是「' + String(hit.type) + '」');
+  if (hit.inboundSecret !== undefined) throw new Error('没填密钥，文件里却写进了 inboundSecret');
+  if (hit.outboundUrl !== undefined) throw new Error('没填出站地址，文件里却写进了 outboundUrl');
+  return (
+    '；回读临时数据根 assistant-channels.json：channels 里有 ' +
+    JSON.stringify({ id: hit.id, type: hit.type, enabled: hit.enabled }) +
+    '（没填密钥与出站地址，文件里没有 inboundSecret / outboundUrl）'
+  );
+}
+
 /** 主流程：开窗、加载、逐步跑、写报告、按结果退出。 */
 async function main() {
   app.disableHardwareAcceleration();
@@ -645,7 +1047,16 @@ async function main() {
   // 首屏要拉一批只读数据：给页面一点时间把九宫格画出来（每一步自己也会等到位）。
   await settle(1200);
   await win.webContents.executeJavaScript(HELPER_CODE, true);
-  trace('helper installed');
+  // 运行期常量注入页面：令牌（回读服务端用同一个头）与本地 mock 的 `/v1` 基址（拉取模型那一步填表单）。
+  await win.webContents.executeJavaScript(
+    '(() => { const S = window.__smoke; S.token = ' +
+      JSON.stringify(token) +
+      '; S.mockBase = ' +
+      JSON.stringify(mockBase) +
+      '; return true; })()',
+    true,
+  );
+  trace('helper installed token=' + (token === '' ? '（空）' : '已注入') + ' mockBase=' + mockBase);
 
   for (let index = 0; index < STEP_DEFS.length; index += 1) {
     // 已经超时：别再往一个销毁了的窗口上发脚本，也别再改结论（退出码归看门狗那份 3）。

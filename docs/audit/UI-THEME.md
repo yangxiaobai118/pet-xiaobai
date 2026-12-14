@@ -171,18 +171,27 @@ A1 是**纯结构改造**（19 个字符串生成器 → 真模块），承诺�
 「界面好看了但功能别坏」需要可重跑的证据，所以这一轮补了一个交互冒烟脚本
 （`app/scripts/dev/settings-smoke.mjs` + `-main.cjs`，临时数据根 + 离屏 Electron，不碰用户真实配置）：
 
-| 步骤        | 断言                                                                                                             |
-| ----------- | ---------------------------------------------------------------------------------------------------------------- |
-| `boot`      | 9 个分区点得开、标题与选中态跟着变、面板有内容；渲染器 `level>=2` 的控制台报错为空                               |
-| `model`     | 服务商下拉 4 项；选「DeepSeek 官方」后 `#key-label` 与 `#baseUrl` 都跟着换                                       |
-| `settings`  | 四套外观切一遍 `data-appearance` 与 `aria-pressed` 都对；开关翻转；autostart **只读**校验（不点，会写 HKCU Run） |
-| `memory`    | 预置一轮 → 界面「删这一轮」→ 确认 → 概览计数与 `memory.json` 都真的少了那一轮                                    |
-| `pets`      | 「新增」后下拉多一只 → 「删除」+ 确认后回到一只（只改草稿）                                                      |
-| `mcp`       | 新增 stdio 服务出现在清单 → 行内删除；不保存，`mcp.json` 不变                                                    |
-| `assistant` | 新增「通用 webhook」通道 0→1 行 → 删除回到 0 行；不保存                                                          |
-| `chat`      | 对话面板挂载成功（输入框 + 发送按钮），不发消息                                                                  |
+| 步骤             | 断言                                                                                                                                                                                                                   |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `boot`           | 9 个分区点得开、标题与选中态跟着变、面板有内容；渲染器 `level>=2` 的控制台报错为空                                                                                                                                     |
+| `model`          | 服务商下拉 4 项；选「DeepSeek 官方」后 `#key-label` 与 `#baseUrl` 都跟着换                                                                                                                                             |
+| `settings`       | 四套外观切一遍 `data-appearance` 与 `aria-pressed` 都对；开关翻转；autostart **只读**校验（不点，会写 HKCU Run）                                                                                                       |
+| `memory`         | 预置一轮 → 界面「删这一轮」→ 确认 → 概览计数与 `memory.json` 都真的少了那一轮                                                                                                                                          |
+| `pets`           | 「新增」后下拉多一只 → 「删除」+ 确认后回到一只（只改草稿）                                                                                                                                                            |
+| `mcp`            | 新增 stdio 服务出现在清单 → 行内删除；不保存，`mcp.json` 不变                                                                                                                                                          |
+| `assistant`      | 新增「通用 webhook」通道 0→1 行 → 删除回到 0 行；不保存                                                                                                                                                                |
+| `chat`           | 对话面板挂载成功（输入框 + 发送按钮），不发消息                                                                                                                                                                        |
+| `save`           | 填 baseUrl/model/密钥 → 点「保存模型设置」→ 密钥框清空、`#key-state` 变已保存；**回读 `GET /standalone-ai/settings`**：`savedKeys` 含 `CUSTOM_API_KEY`、`profiles.custom` 是刚填的值、响应里没有密钥明文               |
+| `key-delete`     | 确认框「删除已保存的密钥」：先点「取消」→ 回读 `savedKeys` 仍在；再点「删除」→ 回读 `savedKeys=[]`、`hasKey=false`                                                                                                     |
+| `key-eye`        | 眼睛按钮：`#apiKey.type` password→text→password（`aria-pressed` 跟着变）；露着明文点保存后回到 password + 值为空                                                                                                       |
+| `models`         | 把 `#baseUrl` 指向**冒烟自起的本地 mock**（只认 `GET /v1/models`）→ 拉取后出现 `mock-alpha/mock-beta`；搜 `beta` 只剩一项；清空恢复；选中写回 `#model`；mock 日志里真有那次 `GET /v1/models`（证明打的是表单草稿地址） |
+| `mcp-save`       | 新增 stdio 服务 → 点「保存并重连」→ **回读 `mcp.json`** 有那台服务（无 env/headers 键）；面板里搜不到密钥明文                                                                                                          |
+| `assistant-save` | 新增「通用 webhook」→ 点「保存并生效」→ **回读 `assistant-channels.json`** 有那条通道（无密钥/出站地址键）                                                                                                             |
 
-退出码：全过 0 / 有失败 1 / 起不来 2 / 超时 3。实测 **8/8 通过**。
+退出码：全过 0 / 有失败 1 / 起不来 2 / 超时 3。实测 **14/14 通过**（连跑 3 次稳定）。
+补充两处**测试夹具**（只影响临时数据根）：① `mcp-save` 要把服务写进文件，而宿主按
+`mcp.allowedRunners` 白名单拒绝名单外的命令，所以临时 `main-config.jsonc` 的名单里补了 `echo`；
+② `models` 的 mock HTTP 服务绑 `127.0.0.1` 随机端口，结束即关，全程不打外网、不用真密钥。
 控制台白名单只有 Electron 自带的 CSP / 安全提示与 DevTools 提示（见 10.6 的修复），别的一律判红。
 
 ### 10.6 对话面板的 React key（已修复）

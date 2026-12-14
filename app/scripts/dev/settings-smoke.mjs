@@ -11,6 +11,9 @@
  * 不截图、只断言。全程只碰临时数据根（`APPDATA`/`DSH_HOME` 指向 `os.tmpdir()` 下的临时目录），
  * 不读也不写用户真实配置，也不装任何真实密钥。
  *
+ * 另起一个本地 mock HTTP 端点（回环随机端口，只认 `GET /v1/models`）：`models` 那一步要靠它验
+ * 「拉取模型打的是表单草稿里的地址」——不碰外网，也不要真密钥。
+ *
  * 记忆分区需要「有一条记忆可删」才能验删除，而界面本来就没有「新增记忆」入口（记忆由对话产生，
  * 要真模型密钥），所以那一轮由本脚本写进临时数据根的 `memory.json` 预置——它只存在于临时目录。
  *
@@ -23,7 +26,8 @@
  * @module pet-xiaobai/scripts/dev/settings-smoke
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -147,6 +151,71 @@ function printReport(report, note) {
   console.log(JSON.stringify({ pass: report.pass, fail: report.fail, steps: report.steps }));
 }
 
+/**
+ * 起本地 mock 端点（`models` 那一步要用）：只认 `GET /v1/models`，其余一律 404。
+ *
+ * 为什么在冒烟里自己起一个：设置页「拉取模型」会拿**表单草稿里的地址**去向端点要清单，
+ * 不指向一个可控的假端点就只能打真服务商——冒烟不碰外网、也不要真密钥。
+ * 每个进来的请求都记一行到日志文件，供主进程回读核对「请求真的打到了这儿」。
+ *
+ * @param logFile - 请求日志落盘路径（主进程回读用）。
+ * @returns 端口、`/v1` 基址、已收请求与关闭函数。
+ */
+function startMockServer(logFile) {
+  const hits = [];
+  const server = createServer((req, res) => {
+    let pathname = '/';
+    try {
+      pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+    } catch {
+      pathname = '/';
+    }
+    const method = String(req.method ?? 'GET').toUpperCase();
+    const line = method + ' ' + pathname;
+    hits.push(line);
+    try {
+      appendFileSync(logFile, line + '\n');
+    } catch {
+      /* 记不了日志不影响断言 */
+    }
+    if (method === 'GET' && pathname === '/v1/models') {
+      const body = JSON.stringify({
+        object: 'list',
+        data: [
+          { id: 'mock-alpha', object: 'model' },
+          { id: 'mock-beta', object: 'model' },
+        ],
+      });
+      res.writeHead(200, {
+        'content-type': 'application/json; charset=utf-8',
+        'content-length': Buffer.byteLength(body),
+      });
+      res.end(body);
+      return;
+    }
+    const notFound = JSON.stringify({ error: 'not found' });
+    res.writeHead(404, {
+      'content-type': 'application/json; charset=utf-8',
+      'content-length': Buffer.byteLength(notFound),
+    });
+    res.end(notFound);
+  });
+  return new Promise((done, fail) => {
+    server.once('error', fail);
+    // 绑回环的随机端口：不抢固定端口，也不对外面开。
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = address && typeof address === 'object' ? Number(address.port) : 0;
+      done({
+        port,
+        base: 'http://127.0.0.1:' + String(port) + '/v1',
+        hits,
+        close: () => server.close(),
+      });
+    });
+  });
+}
+
 /** 起临时独立模式，等它写出运行状态并在 /health 上应答。 */
 async function startStandalone(env) {
   const port = 3400 + Math.floor(Math.random() * 500);
@@ -180,9 +249,16 @@ async function main() {
   const home = ensureDir(join(tempRoot, 'home'));
   const dataDir = ensureDir(join(appData, 'independent-ai-pet'));
   // 只显示在网页端：冒烟不需要（也不该）弹桌面小窗、拉桌面 Helper。
+  // mcp.allowedRunners 是给 `mcp-save` 那一步用的测试夹具：宿主只允许白名单里的命令拉起 stdio 服务
+  // （agent/mcp-form.ts 的 runnerAllowed），名单外的会**整份拒绝保存**。任务书要求用 `echo` 验证
+  // 「保存真的写盘」，所以这份临时配置在默认名单后补一个 echo——只影响这次冒烟的临时数据根。
   writeFileSync(
     join(dataDir, 'main-config.jsonc'),
-    JSON.stringify({ appearance: 'classic', pets: [{ id: 'main', display: 'web' }] }),
+    JSON.stringify({
+      appearance: 'classic',
+      pets: [{ id: 'main', display: 'web' }],
+      mcp: { permissions: {}, allowedRunners: ['node', 'npx', 'python', 'py', 'uvx', 'dotnet', 'java', 'echo'] },
+    }),
     'utf8',
   );
   // 记忆分区的「删掉它」需要一轮现成的记忆：界面没有新增入口（记忆由对话产生），
@@ -209,6 +285,7 @@ async function main() {
 
   const reportPath = join(tempRoot, 'report.json');
   const logPath = join(tempRoot, 'settings-smoke.log');
+  const mockLogPath = join(tempRoot, 'mock-requests.log');
   const standalone = await startStandalone({
     ...process.env,
     APPDATA: appData,
@@ -216,6 +293,7 @@ async function main() {
     DSH_PET_LOG_DEBUG: '0',
   });
   let electron = null;
+  let mock = null;
   try {
     const runtimeFile = join(dataDir, 'standalone-runtime.json');
     await until('独立模式写出运行状态', () => existsSync(runtimeFile));
@@ -233,6 +311,8 @@ async function main() {
     if (!healthy) throw new SmokeError('独立模式没有在 /health 上应答', EXIT.boot);
 
     const url = baseUrl + '/standalone-ai/#token=' + encodeURIComponent(runtime.token);
+    // 本地 mock 端点：`models` 那一步把表单里的 Base URL 指到这里来拉模型清单。
+    mock = await startMockServer(mockLogPath);
     // 只传脚本路径，其余走环境变量：argv 里带 URL 时 Electron 在 Windows 上会误判「找不到 app」。
     // 脚本路径必须是 Windows 绝对路径：传 MSYS 的 /tmp/... 会弹错误框把进程卡死。
     const env = {
@@ -245,6 +325,10 @@ async function main() {
       SETTINGS_SMOKE_LOG: logPath,
       SETTINGS_SMOKE_DATA_DIR: dataDir,
       SETTINGS_SMOKE_TIMEOUT_MS: String(BUDGET_MS),
+      // 页面回读服务端要用的令牌（与页内请求同一个头）；mock 地址给「拉取模型」那一步填表单。
+      SETTINGS_SMOKE_TOKEN: String(runtime.token),
+      SETTINGS_SMOKE_MOCK_BASE: mock.base,
+      SETTINGS_SMOKE_MOCK_LOG: mockLogPath,
     };
     // ELECTRON_RUN_AS_NODE 会从 DSH 继承下来（见 HANDOFF 6.3）：带着它启动时 Electron 不注册内置
     // `electron` 模块，主进程 `require('electron')` 直接 MODULE_NOT_FOUND——所以必须删掉。
@@ -299,9 +383,13 @@ async function main() {
     // 先收进程再判成败：收尾本身不该改变结论。
     killTree(electron);
     standalone.child.kill();
+    if (mock !== null) mock.close();
     const finalReport = readReport(reportPath);
     if (!finalReport || finalReport.fail > 0) {
       console.error('[settings-smoke] 临时数据根：' + tempRoot + '（过程日志：' + logPath + '）');
+      if (mock !== null) {
+        console.error('[settings-smoke] 本地 mock 收到的请求：' + (mock.hits.join('、') || '（一条都没有）'));
+      }
       const tail = standalone.tail();
       if (tail.trim() !== '') console.error('[settings-smoke] 独立模式日志末 20 行：\n' + tail);
     }
