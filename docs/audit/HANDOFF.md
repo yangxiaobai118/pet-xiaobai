@@ -878,3 +878,27 @@ sha256 `7801c399…`）挂到同名 tag 的 Release 上。本次因为先推了 
   Release 上只有一个资产）；
 - **交给 CI**：推 tag 后等 `release-app` job 把 `pet-xiaobai-win-x64.zip` 传完，
   自己就别再传（那份 zip 我没在真机跑过，只是 CI 构建成功）。
+
+## 10.3 CI 门禁已启用（R-07 闭环，2026-12-14）
+
+`.github/workflows/quality.yml`（原 `quality.yml.draft`）在 push / PR 到 `independent-main`
+与手动触发时跑，两个 job 都在 `windows-latest`：
+
+| job                                     | 内容                                                                                                                                                                                                                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gate`（门禁 11 项，约 6.5 分钟）       | `pnpm install --frozen-lockfile` → 密钥扫描 → typecheck → lint → format → cycles → runtime → openapi → i18n → 单测 → 脚本测试 → bundle → 6 个入口产物（`client/index/standalone/app/settings/chat-panel`）→ 许可扫描（只报告）。步骤名带 ①②③ 编号，与 `docs/audit/gate.sh` 一一对应 |
+| `smoke`（14 步设置页冒烟，约 1.3 分钟） | `pnpm run bundle` → `pnpm run ensure:electron`（`DSH_PET_ELECTRON_MIRROR` 显式换成 GitHub 发行地址，runner 在海外）→ `pnpm run smoke:settings`                                                                                                                                      |
+
+**首跑（`d2048cb`）两个 job 都红了，各抓到一个真问题**，都已修（`cf548af`）：
+
+1. **`loadOverview()` 的丢更新**（冒烟 `memory` 步骤超时的根因）：`loadOverview()` 原来把
+   在途的那个 Promise 直接复用，而在途那次可能是**改动之前**发出的——删完一轮记忆再刷新，
+   回来的还是旧快照（会话记忆已空，概览还写着「main · 1 轮 / 2 条」）。本机快，抢不到这个窗口；
+   CI 慢，一跑就现。改为「在途期间又被调用就等它结束后**补拉一轮**（只排一个）」，
+   `hub-data.test.ts` 加了丢更新回归用例。
+2. **流式首块用例在慢机器上假红**：`chat-memory.test.ts` 用固定 `sleep 45ms` 等首块，
+   CI 上连首块都还没到。改成等首块**真的到**（5s 超时兜底），并在回调里记下「首块到达那一刻
+   这一轮结束没有」——断言仍是「边生成边递」，不再考机器快慢。
+
+复跑（`cf548af`）两个 job 全绿（run <https://github.com/yangxiaobai118/pet-xiaobai/actions/runs/49313497103>，
+6.5 分钟）。以后**每次 push 到 `independent-main` 都会跑**，PR 也会；同分支连续推送会自动取消旧运行。
