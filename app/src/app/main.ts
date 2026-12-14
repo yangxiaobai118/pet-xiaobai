@@ -302,6 +302,9 @@ async function boot(): Promise<void> {
         });
         if (adopted.action === 'adopted') {
           log('密钥主密钥：' + adopted.reason + '；重启一次让新主密钥生效');
+          // app.exit(0) 不走 will-quit 的 flush：先把这行同步落盘，否则排障时只看到
+          // 「为什么莫名其妙重启了一次」而找不到原因。
+          logger.dispose();
           app.relaunch();
           app.exit(0);
           return;
