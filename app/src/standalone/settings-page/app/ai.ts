@@ -10,7 +10,7 @@
  * @module pet-xiaobai/src/standalone/settings-page/app/ai
  */
 
-import { byId, hideKeyField, markDirty, mountKeyEye, setStatus, TOKEN } from './core.ts';
+import { byId, hideKeyField, markDirty, mountKeyEye, setStatus, syncSaveBar, TOKEN } from './core.ts';
 import { confirmDialog } from './overlay.ts';
 import type { SelectHandle } from './overlay.ts';
 import { forgetModelOptions, wireModelPicker } from './model-picker.ts';
@@ -134,6 +134,22 @@ export function applyProfile(id: string): void {
   if (model) model.value = typeof profile.model === 'string' ? profile.model : '';
 }
 
+/** 折叠时的摘要：服务商 · 模型 · 密钥状态（保存后仍然看得见当前用的是哪一家）。 */
+function modelConnectHint(): string {
+  const saved = hasSavedKey(currentService);
+  const modelInput = byId('model') as HTMLInputElement | null;
+  const model = modelInput?.value.trim() ?? '';
+  return (
+    serviceInfo(currentService).label + ' · ' + (model || '未选模型') + ' · ' + (saved ? '密钥已保存' : '尚未设置密钥')
+  );
+}
+
+/** 刷新「模型连接」折叠卡的摘要。 */
+export function updateModelConnectHint(): void {
+  const hint = byId('model-connect-hint');
+  if (hint) hint.textContent = modelConnectHint();
+}
+
 /** 把当前服务商的状态画进密钥框与余额按钮。 */
 export function paintServiceState(): void {
   const label = byId('key-label');
@@ -152,6 +168,7 @@ export function paintServiceState(): void {
   // 自定义服务商没有余额接口；内置服务用的就是它自己那把密钥。
   const balance = byId('balance-btn') as HTMLButtonElement | null;
   if (balance) balance.disabled = currentService === CUSTOM_SERVICE_ID;
+  updateModelConnectHint();
 }
 
 /** 用读到的设置整份刷新面板。 */
@@ -201,8 +218,11 @@ export function populateAi(data: AiSettings): void {
   // 旧密钥文件解不开时会被改名隔离（standalone-ai.json.broken-*）：在卡片顶部说清楚，
   // 否则用户只看到「还没有密钥」，会以为配置被应用清掉了。
   const broken = byId('key-broken');
+  const brokenNames = Array.isArray(data.brokenKeyFiles) ? data.brokenKeyFiles.map(String) : [];
+  const connectCard = byId('model-connect') as HTMLDetailsElement | null;
+  if (connectCard && brokenNames.length > 0) connectCard.open = true;
   if (broken) {
-    const names = Array.isArray(data.brokenKeyFiles) ? data.brokenKeyFiles.map(String) : [];
+    const names = brokenNames;
     broken.hidden = names.length === 0;
     broken.textContent =
       names.length === 0
@@ -229,7 +249,7 @@ export function onServicePicked(id: string): void {
     result.dataset.ok = '';
     result.dataset.error = '';
   }
-  markDirty(true);
+  markDirty(true, 'model');
 }
 
 /** 余额响应（三种 shape）。 */
@@ -404,6 +424,15 @@ export function wireSave(
   status: HTMLElement | null,
 ): void {
   if (!form || !save) return;
+  // 模型表单是独立草稿（/standalone-ai/settings）：任何输入 / 下拉变化都算 model 脏。
+  form.addEventListener('input', () => {
+    markDirty(true, 'model');
+    updateModelConnectHint();
+  });
+  form.addEventListener('change', () => {
+    markDirty(true, 'model');
+    updateModelConnectHint();
+  });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!form.reportValidity()) return;
@@ -440,11 +469,13 @@ export function wireSave(
     hideKeyField('azureSpeechKey', 'azureSpeechKey-eye');
     try {
       populateAi(await aiRequest('POST', input));
+      markDirty(false, 'model');
       setStatus(status, '已保存模型设置。', 'ok');
     } catch (error) {
       setStatus(status, error instanceof Error ? error.message : String(error), 'error');
     } finally {
-      save.disabled = false;
+      // 成功时已经 markDirty(false)（会一并置灰）；失败时草稿仍脏，这里把它重新点亮。
+      syncSaveBar();
     }
   });
 }

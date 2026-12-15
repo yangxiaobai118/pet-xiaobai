@@ -45,6 +45,13 @@ function seed(): void {
   mcp.mcpView.dirty = false;
   mcp.mcpView.note = '';
   mcp.mcpView.noteBad = false;
+  mcp.mcpView.tab = 'servers';
+  mcp.mcpView.openServer = null;
+  mcp.mcpView.toolQuery = '';
+  mcp.mcpView.toolFilter = 'all';
+  mcp.mcpView.toolLimit = 12;
+  mcp.mcpView.openGroups = new Set();
+  mcp.mcpView.openTools = new Set();
   overviewModule.setOverviewData({
     runs: null,
     approvals: null,
@@ -309,7 +316,51 @@ test('setMcpApprovalTimeoutSec：夹到 5–300、置脏、进提交体', () => 
   assert.equal(core.state.dirty, true);
 });
 
-test('renderMcp：两张状态卡 + 两张编辑卡，服务与工具各按行画', () => {
+/** 在假 DOM 树里按 id 找节点（make 写的是属性，动态节点也不进 dom.byId 索引）。 */
+function nodeById(root: FakeNode, id: string): FakeNode | undefined {
+  if (root.attributes.id === id || root.id === id) return root;
+  for (const child of root.children) {
+    const hit = nodeById(child, id);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+test('filterMcpTools：搜索名 / 描述 / 服务；只读 / 写 / 已改筛选', () => {
+  const tools = [
+    {
+      ref: 'mcp:fs.read',
+      description: '读文件 Read file',
+      server: 'fs',
+      riskLevel: 1,
+      readOnly: true,
+      readOnlyHint: true,
+    },
+    { ref: 'mcp:fs.write', description: '写文件', server: 'fs', riskLevel: 2, readOnly: false },
+    { ref: 'mcp:net.search', description: 'Search', server: 'net', riskLevel: 1, readOnly: true },
+  ];
+  assert.equal(mcp.filterMcpTools(tools, '', 'all').length, 3);
+  assert.deepEqual(
+    mcp.filterMcpTools(tools, 'fs', 'all').map((tool) => tool.ref),
+    ['mcp:fs.read', 'mcp:fs.write'],
+    '服务名也参与搜索',
+  );
+  assert.deepEqual(
+    mcp.filterMcpTools(tools, 'read', 'all').map((tool) => tool.ref),
+    ['mcp:fs.read'],
+  );
+  assert.deepEqual(
+    mcp.filterMcpTools(tools, '', 'readonly').map((tool) => tool.ref),
+    ['mcp:fs.read'],
+    '声明只读（readOnlyHint）筛选',
+  );
+  assert.deepEqual(
+    mcp.filterMcpTools(tools, '', 'changed', { 'mcp:fs.write': { allow: true } }).map((tool) => tool.ref),
+    ['mcp:fs.write'],
+  );
+});
+
+test('renderMcp：摘要常驻，服务页签默认折叠、展开后才有表单字段', () => {
   seed();
   core.state.globals!.mcp = {
     permissions: {},
@@ -346,16 +397,122 @@ test('renderMcp：两张状态卡 + 两张编辑卡，服务与工具各按行�
       ],
     },
   } as Parameters<typeof overviewModule.setOverviewData>[0]);
+  mcp.mcpView.tab = 'servers';
+  mcp.mcpView.openServer = null;
   mcp.renderMcp();
   const host = dom.byId.get('mcp-cards') as FakeNode;
-  assert.equal(host.children.length, 4);
+  assert.equal(host.children.length, 3, '摘要 + 页签 + 当前页签卡片');
   assert.match(host.textContent, /配置：E:\/verify\/data\/mcp\.json/);
-  assert.match(host.textContent, /起不来/, '服务错误原样显示');
-  assert.match(host.textContent, /mcp:fs\.read/);
-  assert.match(host.textContent, /L2 · 需确认/);
   assert.match(host.textContent, /当前已连接 0 台 \/ 清单 1 台/);
+  assert.match(host.textContent, /工具 1 · 声明只读 1/);
+  assert.match(host.textContent, /起不来/, '服务错误写进折叠行摘要');
+  assert.match(host.textContent, /服务（1）/);
+  assert.match(host.textContent, /工具（1）/);
+  assert.equal(nodeById(host, 'mcp-name-0'), undefined, '折叠时表单不渲染');
+
+  mcp.mcpView.openServer = 0;
+  mcp.renderMcp();
+  const field = nodeById(host, 'mcp-name-0');
+  assert.ok(field, '点开后才出现表单');
+  assert.equal(field?.value, 'filesystem');
+  assert.ok(nodeById(host, 'mcp-type-0'));
+  assert.ok(nodeById(host, 'mcp-command-0'));
+});
+
+test('renderMcp 工具页签：默认折叠、分组展开、工具详情与搜索筛选', () => {
+  seed();
+  core.state.globals!.mcp = {
+    permissions: {},
+    autoApproveReadOnly: false,
+    approvalTimeoutSec: 30,
+    allowedRunners: null,
+  };
+  overviewModule.setOverviewData({
+    ...(overviewModule.overview as NonNullable<typeof overviewModule.overview>),
+    mcp: {
+      file: 'E:/verify/data/mcp.json',
+      servers: [],
+      tools: [
+        {
+          ref: 'mcp:fs.read',
+          description: '读文件',
+          server: 'filesystem',
+          riskLevel: 2,
+          readOnly: false,
+          readOnlyHint: true,
+        },
+        { ref: 'mcp:fs.write', description: '写文件', server: 'filesystem', riskLevel: 2, readOnly: false },
+        { ref: 'mcp:net.search', description: '搜索', server: 'other', riskLevel: 1, readOnly: true },
+      ],
+    },
+  } as Parameters<typeof overviewModule.setOverviewData>[0]);
+  mcp.mcpView.tab = 'tools';
+  mcp.mcpView.toolQuery = '';
+  mcp.mcpView.toolFilter = 'all';
+  mcp.mcpView.toolLimit = 12;
+  mcp.mcpView.openGroups = new Set();
+  mcp.mcpView.openTools = new Set();
+  mcp.renderMcp();
+  const host = dom.byId.get('mcp-cards') as FakeNode;
+  assert.match(host.textContent, /显示 0 \/ 3 个/);
+  assert.equal(host.textContent.includes('mcp:fs.read'), false, '分组折叠时工具行不出现');
+  assert.ok(nodeById(host, 'mcp-tool-search'), '工具页签有搜索框');
+  assert.ok(nodeById(host, 'mcp-tool-filter-readonly'), '工具页签有筛选 chip');
+
+  mcp.mcpView.openGroups.add('filesystem');
+  mcp.renderMcp();
+  assert.match(host.textContent, /mcp:fs\.read/);
+  assert.match(host.textContent, /mcp:fs\.write/);
+  assert.match(host.textContent, /显示 2 \/ 3 个/);
+  assert.equal(host.textContent.includes('mcp:net.search'), false);
+
+  mcp.mcpView.openTools.add('mcp:fs.read');
+  mcp.renderMcp();
+  assert.match(host.textContent, /读文件/);
+  assert.match(host.textContent, /服务器声明只读/);
+  assert.ok(nodeById(host, 'mcp-risk-mcp-fs-read'));
+  assert.ok(nodeById(host, 'mcp-allow-mcp-fs-read'));
+
+  mcp.mcpView.toolQuery = 'read';
+  mcp.renderMcp();
+  assert.match(host.textContent, /显示 1 \/ 1 个（共 3 个，已筛选）/);
+  assert.match(host.textContent, /mcp:fs\.read/);
+  assert.equal(host.textContent.includes('mcp:fs.write'), false);
+});
+
+test('renderMcp 高级页签：审批策略与保存权限（既有 id 保留）', () => {
+  seed();
+  core.state.globals!.mcp = {
+    permissions: {},
+    autoApproveReadOnly: false,
+    approvalTimeoutSec: 30,
+    allowedRunners: null,
+  };
+  overviewModule.setOverviewData({
+    ...(overviewModule.overview as NonNullable<typeof overviewModule.overview>),
+    mcp: {
+      file: 'E:/verify/data/mcp.json',
+      servers: [],
+      tools: [
+        {
+          ref: 'mcp:fs.read',
+          description: '读文件',
+          server: 'filesystem',
+          riskLevel: 1,
+          readOnly: true,
+          readOnlyHint: true,
+        },
+      ],
+    },
+  } as Parameters<typeof overviewModule.setOverviewData>[0]);
+  mcp.mcpView.tab = 'advanced';
+  mcp.renderMcp();
+  const host = dom.byId.get('mcp-cards') as FakeNode;
   assert.match(host.textContent, /IM 里只读 MCP 工具免审/);
   assert.match(host.textContent, /审批等待超时（秒）/);
   assert.match(host.textContent, /当前 1 个工具声明只读/);
-  assert.match(host.textContent, /服务器声明只读/);
+  assert.ok(nodeById(host, 'mcp-approval-timeout'));
+  assert.ok(nodeById(host, 'mcp-auto-readonly'));
+  assert.ok(nodeById(host, 'mcp-save'));
+  assert.ok(nodeById(host, 'mcp-status'));
 });

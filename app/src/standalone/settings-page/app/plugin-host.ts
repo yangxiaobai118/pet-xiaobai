@@ -8,7 +8,7 @@
 
 import { byId, callApi, make } from './core.ts';
 import { confirmDialog } from './overlay.ts';
-import { badge, cardWith, mount, sinceText } from './rows.ts';
+import { badge, emptyState, foldCard, mount, sinceText } from './rows.ts';
 
 /** 清单里的一条插件。 */
 export interface PluginEntry {
@@ -136,7 +136,15 @@ export function renderPlugins(): void {
 
   const rows: HTMLElement[] =
     pluginView.plugins.length === 0
-      ? [make('p', { class: 'empty', text: '还没有装任何插件包。' })]
+      ? [
+          emptyState('还没有装任何插件包。点下面的「安装插件包」填一个本机目录，装进来先禁用。', {
+            label: '安装插件包',
+            onClick: () => {
+              const input = byId('plugin-source') as HTMLInputElement | null;
+              if (input) input.focus();
+            },
+          }),
+        ]
       : pluginView.plugins.map((plugin) => {
           const id = String(plugin.id ?? '');
           const enabled = plugin.enabled === true;
@@ -204,29 +212,29 @@ export function renderPlugins(): void {
         });
 
   const sourceId = 'plugin-source';
+  const enabledCount = pluginView.plugins.filter((plugin) => plugin && plugin.enabled === true).length;
+  const summaryHint =
+    (pluginView.dir ? '插件目录：' + pluginView.dir : '插件是「声明若干 MCP server」的包，代码在外部进程里跑。') +
+    ' · 已装 ' +
+    String(pluginView.plugins.length) +
+    ' 个 · 启用 ' +
+    String(enabledCount) +
+    ' 个';
   mount(host, [
-    cardWith(
-      '已装插件',
-      pluginView.dir ? '插件目录：' + pluginView.dir : '插件是「声明若干 MCP server」的包，代码在外部进程里跑。',
-      [
-        make('div', { class: 'rowList' }, rows),
-        make('div', { class: 'testRow' }, [
-          make('button', { class: 'btn ghost', type: 'button', text: '刷新', onclick: () => void loadPlugins() }),
-          make('span', {
-            class: pluginView.error === '' ? 'status' : 'status error',
-            text:
-              pluginView.error === ''
-                ? pluginView.at
-                  ? '已更新 · ' + sinceText(pluginView.at)
-                  : ''
-                : pluginView.error,
-          }),
-        ]),
-      ],
-    ),
-    cardWith(
+    foldCard('已装插件', summaryHint, [
+      make('div', { class: 'rowList' }, rows),
+      make('div', { class: 'testRow' }, [
+        make('button', { class: 'btn ghost', type: 'button', text: '刷新', onclick: () => void loadPlugins() }),
+        make('span', {
+          class: pluginView.error === '' ? 'status' : 'status error',
+          text:
+            pluginView.error === '' ? (pluginView.at ? '已更新 · ' + sinceText(pluginView.at) : '') : pluginView.error,
+        }),
+      ]),
+    ]),
+    foldCard(
       '代码插件（只在子进程里跑）',
-      '清单带 runtime 段的插件只占能力（语音 / 记忆 / 余额），不贡献工具；它跑在独立子进程里，崩了不影响桌宠。启用后能力会出现在「设置 → 语音」与「模型 → 余额」的下拉里。',
+      '清单带 runtime 段的插件只占能力（语音 / 记忆 / 余额），不贡献工具；它跑在独立子进程里，崩了不影响桌宠。',
       [
         make('p', {
           class: 'cardHint',
@@ -234,24 +242,29 @@ export function renderPlugins(): void {
         }),
       ],
     ),
-    cardWith('安装插件包', '选一个含 plugin.json 的本机目录；装进来先禁用，确认无误再启用。', [
-      make('div', { class: 'field' }, [
-        make('label', { for: sourceId, text: '插件包目录' }),
-        make('input', { id: sourceId, type: 'text', placeholder: '例如 C:/packs/weather-pack', maxlength: 500 }),
-        make('p', {
-          class: 'fieldHint',
-          text: '清单会声明它要拉起的命令；命令必须在 main.mcp.allowedRunners 里，或指向包目录内的可执行文件，否则不会加载。',
-        }),
-      ]),
-      make('div', { class: 'testRow' }, [
-        make('button', {
-          class: 'btn',
-          type: 'button',
-          text: pluginView.busy === 'install' ? '正在安装…' : '安装',
-          disabled: pluginView.busy !== '',
-          onclick: () => installPlugin(),
-        }),
-      ]),
-    ]),
+    foldCard(
+      '安装插件包',
+      '选一个含 plugin.json 的本机目录；装进来先禁用，确认无误再启用。',
+      [
+        make('div', { class: 'field' }, [
+          make('label', { for: sourceId, text: '插件包目录' }),
+          make('input', { id: sourceId, type: 'text', placeholder: '例如 C:/packs/weather-pack', maxlength: 500 }),
+          make('p', {
+            class: 'fieldHint',
+            text: '清单会声明它要拉起的命令；命令必须在 main.mcp.allowedRunners 里，或指向包目录内的可执行文件，否则不会加载。',
+          }),
+        ]),
+        make('div', { class: 'testRow' }, [
+          make('button', {
+            class: 'btn',
+            type: 'button',
+            text: pluginView.busy === 'install' ? '正在安装…' : '安装',
+            disabled: pluginView.busy !== '',
+            onclick: () => installPlugin(),
+          }),
+        ]),
+      ],
+      { open: pluginView.plugins.length === 0 },
+    ),
   ]);
 }

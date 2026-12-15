@@ -33,7 +33,7 @@ export function openModelMenu(trigger: HTMLButtonElement): void {
     model.value.trim(),
     (picked) => {
       model.value = picked;
-      markDirty(true);
+      markDirty(true, 'model');
       setStatus(byId('model-result'), '已填入模型名称，记得保存。', 'ok');
     },
     byId('model-combo'),

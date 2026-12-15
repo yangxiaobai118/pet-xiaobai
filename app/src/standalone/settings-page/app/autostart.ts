@@ -8,7 +8,7 @@
  */
 
 import { byId, callApi, make } from './core.ts';
-import { badge, cardWith, mount, rowItem } from './rows.ts';
+import { badge, foldCard, mount, rowItem } from './rows.ts';
 
 /** `GET /app/autostart` 的响应实体（宿主不支持时 `supported: false`）。 */
 export interface AutostartState {
@@ -61,8 +61,9 @@ export function renderAutostart(): void {
   const supported = state.supported !== false;
   const enabled = state.enabled === true;
   const command = String(state.command ?? '');
+  const hint = supported ? '开机自启 · ' + (enabled ? '已开启' : '关闭（默认）') : '开机自启 · 本平台暂不支持';
   mount(host, [
-    cardWith('启动', '开机自启：登录系统时自动把独立模式拉起来。', [
+    foldCard('启动', hint, [
       make('div', { class: 'rowList' }, [
         rowItem(
           '⏻',

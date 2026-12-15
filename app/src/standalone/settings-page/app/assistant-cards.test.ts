@@ -19,6 +19,11 @@ function findByText(node: FakeNode, text: string): FakeNode | undefined {
   }
   return undefined;
 }
+/** 折叠卡的 body（foldCard 的 children[1]）；卡内结构断言都从 body 里找。 */
+function bodyOf(card: FakeNode): FakeNode {
+  return card.children[1] as FakeNode;
+}
+
 const assistant = await import('./assistant.ts');
 const cards = await import('./assistant-cards.ts');
 
@@ -45,7 +50,7 @@ function seed(): void {
 test('摘要行：默认收起，只显示类型、状态与三个动作按钮', () => {
   seed();
   const card = cards.assistantChannelConfigCard({ overridden: {} }, [], []) as unknown as FakeNode;
-  const list = card.children.find((node) => node.className === 'rowList') as FakeNode;
+  const list = bodyOf(card).children.find((node) => node.className === 'rowList') as FakeNode;
   assert.equal(list.className, 'rowList');
   assert.equal(list.children.length, 2, '两条通道各一行');
   const row = list.children[0] as FakeNode;
@@ -62,7 +67,7 @@ test('展开飞书：四个密钥框（都带眼睛）+ 发送者/会话白名�
   seed();
   assistant.assistantChannelView.open = { feishu: true };
   const card = cards.assistantChannelConfigCard({ overridden: {} }, [], []) as unknown as FakeNode;
-  const list = card.children.find((node) => node.className === 'rowList') as FakeNode;
+  const list = bodyOf(card).children.find((node) => node.className === 'rowList') as FakeNode;
   const row = list.children[0] as FakeNode;
   const main = row.children[1] as FakeNode;
   const text = main.textContent;
@@ -87,7 +92,7 @@ test('被环境变量覆盖的字段只读，并写明是哪个变量', () => {
     [],
     [],
   ) as unknown as FakeNode;
-  const list = card.children.find((node) => node.className === 'rowList') as FakeNode;
+  const list = bodyOf(card).children.find((node) => node.className === 'rowList') as FakeNode;
   const main = (list.children[0] as FakeNode).children[1] as FakeNode;
   const field = main.children.find((node) => node.textContent?.includes('Verification Token')) as FakeNode;
   const control = field.children[1] as FakeNode;
@@ -115,7 +120,7 @@ test('未生效原因 / 测试结果 / 最近一条消息 / 被拒一键采纳',
   ];
   const pending = [{ id: 'telegram', label: 'Telegram 机器人', reason: '白名单里没有发送者' }];
   const card = cards.assistantChannelConfigCard({ overridden: {} }, live, pending) as unknown as FakeNode;
-  const list = card.children.find((node) => node.className === 'rowList') as FakeNode;
+  const list = bodyOf(card).children.find((node) => node.className === 'rowList') as FakeNode;
   const row = list.children[1] as FakeNode;
   const text = row.textContent;
   assert.match(text, /没生效：白名单里没有发送者/);
@@ -132,7 +137,7 @@ test('未生效原因 / 测试结果 / 最近一条消息 / 被拒一键采纳',
 test('加一条：已有两种类型时下拉只列剩下那种；加完后该行展开', () => {
   seed();
   const card = cards.assistantChannelConfigCard({ overridden: {} }, [], []) as unknown as FakeNode;
-  const addRow = card.children[card.children.length - 1] as FakeNode;
+  const addRow = bodyOf(card).children[bodyOf(card).children.length - 1] as FakeNode;
   const select = addRow.children.find((node) => node.tag === 'select') as FakeNode;
   assert.equal(select.children.length, 1, '只剩 webhook 可加');
   assert.equal((select.children[0] as FakeNode).value, 'webhook');
@@ -159,7 +164,7 @@ test('三种类型都不缺时整行不出现；有 problem 时卡顶给出警�
   assert.match(card.textContent, /现有 assistant-channels\.json 未生效/);
   // 没有可加的类型：head/liveLine/actions/rowList 四块，末尾不该再出现 testRow
   assert.equal(
-    card.children.filter((node) => node.className === 'testRow').length,
+    bodyOf(card).children.filter((node) => node.className === 'testRow').length,
     1,
     '没有可加的类型时不该出现「添加通道」那一排',
   );

@@ -13,7 +13,7 @@ import { byId, callApi, make, markDirty, state } from './core.ts';
 import { confirmDialog, createSelect } from './overlay.ts';
 import { overview, setOverviewData } from './overview.ts';
 import { savePets } from './pets.ts';
-import { badge, cardWith, mount, rowItem, sinceText } from './rows.ts';
+import { badge, cardWith, emptyState, mount, sinceText, chevronSvg } from './rows.ts';
 import { clampNumber, numberField } from './widgets.ts';
 
 /** 草稿里的一台服务。 */
@@ -76,6 +76,16 @@ export const mcpView: {
   noteBad: boolean;
   loadingConfig: boolean;
   configError: string;
+  /** 分区内页签：服务 / 工具 / 高级（内存态，刷新回到服务）。 */
+  tab: 'servers' | 'tools' | 'advanced';
+  /** 展开的服务行下标（同一时刻只开一台；null = 全部收起）。 */
+  openServer: number | null;
+  /** 工具页签的搜索 / 筛选 / 分页 / 展开态（都只放内存，不落浏览器存储）。 */
+  toolQuery: string;
+  toolFilter: 'all' | 'readonly' | 'changed';
+  toolLimit: number;
+  openGroups: Set<string>;
+  openTools: Set<string>;
 } = {
   reloading: false,
   error: '',
@@ -93,6 +103,13 @@ export const mcpView: {
   noteBad: false,
   loadingConfig: false,
   configError: '',
+  tab: 'servers',
+  openServer: null,
+  toolQuery: '',
+  toolFilter: 'all',
+  toolLimit: 12,
+  openGroups: new Set<string>(),
+  openTools: new Set<string>(),
 };
 
 /** 把当前只读数据换成「换掉某几段」的版本。 */
@@ -327,6 +344,9 @@ export function addMcpRow(): void {
     headerKeys: [],
     envKeys: [],
   });
+  // 新行自动展开并聚焦（折叠行里看不到输入框 → 不展开等于让人自己找）。
+  mcpView.openServer = mcpView.draft.length - 1;
+  mcpView.tab = 'servers';
   mcpView.dirty = true;
   mcpView.probes = {};
   mcpView.probing = {};
@@ -410,6 +430,8 @@ export async function removeMcpRow(index: number): Promise<void> {
     if (!ok) return;
   }
   rows.splice(index, 1);
+  if (mcpView.openServer === index) mcpView.openServer = null;
+  else if (mcpView.openServer !== null && mcpView.openServer > index) mcpView.openServer -= 1;
   mcpView.dirty = true;
   mcpView.issues = {};
   mcpView.probes = {};
@@ -421,6 +443,7 @@ export async function removeMcpRow(index: number): Promise<void> {
     // 没写成功（网络 / 别的行不合规）：把这条放回草稿——文件里还在，界面不能显示成已删除。
     if (mcpView.noteBad) {
       rows.splice(index, 0, row);
+      mcpView.openServer = index;
       mcpView.dirty = true;
       renderMcp();
     }
@@ -465,7 +488,10 @@ export async function reloadMcp(): Promise<void> {
   }
 }
 
-/** 画 MCP 分区。 */
+/** 工具列表「显示更多」一次加多少条。 */
+export const MCP_TOOL_PAGE_SIZE = 12;
+
+/** 画 MCP 分区：顶部摘要常驻；服务 / 工具 / 高级 三个页签按需只画当前那个。 */
 export function renderMcp(): void {
   const host = byId('mcp-cards');
   if (!host || !overview) return;
@@ -494,70 +520,87 @@ export function renderMcp(): void {
       mcpView.probing = {};
       const savedServers = Array.isArray(config.servers) ? config.servers : [];
       mcpView.savedNames = new Set(savedServers.map((one) => String(one.name || '')));
+      if (mcpView.openServer !== null && (mcpView.draft?.length ?? 0) <= mcpView.openServer) {
+        mcpView.openServer = null;
+      }
     }
   }
 
-  const serverRows: HTMLElement[] =
-    servers.length === 0
-      ? [make('p', { class: 'empty', text: 'mcp.json 里没有 server，或者文件还不存在。' })]
-      : servers.map((server) =>
-          rowItem(
-            '⇄',
-            String(server.name || '—') + ' · ' + String(server.type || '—'),
-            server.error
-              ? String(server.error)
-              : '已挂 ' +
-                  String(Number(server.tools) || 0) +
-                  ' 个工具' +
-                  (server.at ? ' · ' + sinceText(server.at) : ''),
-            mcpStateBadge(server.state),
-          ),
-        );
+  const rows = Array.isArray(mcpView.draft) ? mcpView.draft : [];
+  const connected = servers.filter((one) => one && one.state === 'connected').length;
+  const readOnly = tools.filter((one) => one && one.readOnlyHint === true).length;
+  const customPermissions = Object.keys(mcpPermissionAll()).length;
+  const file = mcp && mcp.file ? String(mcp.file) : '<数据根>/mcp.json';
+  const statusByName = new Map<string, McpServerStatus>();
+  for (const server of servers) {
+    if (server) statusByName.set(String(server.name || ''), server);
+  }
 
-  const toolRows: HTMLElement[] =
-    tools.length === 0
-      ? [make('p', { class: 'empty', text: '还没有挂上任何 MCP 工具。' })]
-      : tools.map((tool) =>
-          rowItem(
-            '⚙',
-            String(tool.ref || '—'),
-            (tool.description ? String(tool.description) : '（没有描述）') + ' · 来源 ' + String(tool.server || '—'),
-            badge(
-              tool.readOnly ? 'off' : 'warn',
-              'L' + String(tool.riskLevel) + (tool.readOnly ? ' · 只读' : ' · 需确认'),
-            ),
-          ),
-        );
-
-  mount(host, [
-    cardWith('MCP 服务', mcp && mcp.file ? '配置：' + String(mcp.file) : '配置：<数据根>/mcp.json', [
-      make('div', { class: 'rowList' }, serverRows),
-      make('div', { class: 'testRow' }, [
-        make('button', {
-          class: 'btn',
-          type: 'button',
-          text: mcpView.reloading ? '正在重挂…' : '重读 mcp.json',
-          disabled: mcpView.reloading,
-          onclick: () => void reloadMcp(),
-        }),
-        make('span', {
-          class: 'status',
-          'data-error': mcpView.error === '' ? 'false' : 'true',
-          text:
-            mcpView.error === ''
-              ? mcpView.at
-                ? '重挂完成 · ' + sinceText(mcpView.at)
-                : '改完配置点这里，不必重启'
-              : mcpView.error,
-        }),
-      ]),
+  const summary = make('div', { class: 'card summaryCard' }, [
+    make('div', { class: 'summaryMain' }, [
+      make('p', {
+        class: 'summaryLine',
+        id: 'mcp-live',
+        text: '当前已连接 ' + String(connected) + ' 台 / 清单 ' + String(rows.length) + ' 台（保存后这里会刷新）',
+      }),
+      make('p', {
+        class: 'summaryLine',
+        text:
+          '工具 ' +
+          String(tools.length) +
+          ' · 声明只读 ' +
+          String(readOnly) +
+          ' · 自定义权限 ' +
+          String(customPermissions),
+      }),
+      make('p', { class: 'summaryFile', title: file, text: '配置：' + file }),
     ]),
-    cardWith('已挂工具', '外部来源的风险由宿主裁定（MCP 最低 L2）；写操作一律走审批。', [
-      make('div', { class: 'rowList' }, toolRows),
+    make('div', { class: 'summaryActions' }, [
+      make('button', {
+        class: 'btn',
+        type: 'button',
+        text: mcpView.reloading ? '正在重挂…' : '重读 mcp.json',
+        disabled: mcpView.reloading,
+        onclick: () => void reloadMcp(),
+      }),
+      make('span', {
+        class: 'status',
+        'data-error': mcpView.error === '' ? 'false' : 'true',
+        text:
+          mcpView.error === ''
+            ? mcpView.at
+              ? '重挂完成 · ' + sinceText(mcpView.at)
+              : '改完配置点这里，不必重启'
+            : mcpView.error,
+      }),
     ]),
-    mcpServersCard(),
-    mcpPermissionCard(tools),
   ]);
+
+  const tabOf = (key: 'servers' | 'tools' | 'advanced', id: string, text: string): HTMLElement =>
+    make('button', {
+      class: 'chip',
+      type: 'button',
+      id,
+      'aria-pressed': mcpView.tab === key ? 'true' : 'false',
+      text,
+      onclick: () => {
+        mcpView.tab = key;
+        renderMcp();
+      },
+    });
+  const tabs = make('div', { class: 'sectionTabs', role: 'group', 'aria-label': 'MCP 视图' }, [
+    tabOf('servers', 'mcp-view-servers', '服务（' + String(rows.length) + '）'),
+    tabOf('tools', 'mcp-view-tools', '工具（' + String(tools.length) + '）'),
+    tabOf('advanced', 'mcp-view-advanced', '高级'),
+  ]);
+
+  const panel =
+    mcpView.tab === 'tools'
+      ? mcpToolsPanel(tools)
+      : mcpView.tab === 'advanced'
+        ? mcpAdvancedPanel(tools)
+        : mcpServersCard(statusByName);
+  mount(host, [summary, tabs, panel]);
 }
 
 /** 一条 MCP 工具的权限草稿（读写 state.globals.mcp.permissions）。 */
@@ -623,12 +666,11 @@ export function mcpField(label: string, input: HTMLElement): HTMLElement {
 }
 
 /**
- * 服务清单编辑卡：在面板里直接增删改 server，保存即写 mcp.json 并重连。
+ * 服务页签：服务行默认折叠成一行摘要，点开才显示表单；同一时刻只展开一台。
  *
- * 校验在宿主侧（名字字符集 / 类型 / command 非空与白名单 / http 地址），保存失败整份拒绝、逐行标红；
- * env / headers 的值不回显：留空沿用文件里的，填了就替换。
+ * @param statusByName - 运行时状态快照（`overview.mcp.servers`）按名字索引；没有就只显示草稿摘要。
  */
-export function mcpServersCard(): HTMLElement {
+export function mcpServersCard(statusByName: ReadonlyMap<string, McpServerStatus> = new Map()): HTMLElement {
   const config = (overview?.mcpServers ?? null) as McpServerConfig | null;
   const rows = Array.isArray(mcpView.draft) ? mcpView.draft : [];
   const problem = config && config.problem ? String(config.problem) : '';
@@ -662,9 +704,33 @@ export function mcpServersCard(): HTMLElement {
 
   const body: HTMLElement[] =
     rows.length === 0
-      ? [make('p', { class: 'empty', text: '清单是空的。点「增加一台服务」开始填，保存后会自动重连。' })]
+      ? [
+          emptyState('清单是空的。加第一台服务，填好名字与命令后保存会自动重连。', {
+            label: '增加一台服务',
+            onClick: () => addMcpRow(),
+          }),
+        ]
       : rows.map((row, index) => {
           const id = (key: string): string => 'mcp-' + key + '-' + String(index);
+          const open = mcpView.openServer === index;
+          const status = statusByName.get(String(row.name || ''));
+          const saved = row.name !== '' && mcpView.savedNames !== null && mcpView.savedNames.has(row.name);
+          const where = row.type === 'http' ? row.url || '未填地址' : row.command || '未填命令';
+          const extra = saved
+            ? status && status.error
+              ? String(status.error)
+              : status
+                ? String(Number(status.tools) || 0) + ' 个工具'
+                : ''
+            : row.name === ''
+              ? '未命名'
+              : '未保存';
+          const summary = [where, extra].filter((one) => one !== '').join(' · ');
+          const stateNode = saved
+            ? mcpStateBadge(status?.state)
+            : row.name === ''
+              ? badge('warn', '未命名')
+              : badge('warn', '未保存');
           const issue = mcpView.issues[index];
           const hints: string[] = [];
           if (Array.isArray(row.envKeys) && row.envKeys.length > 0) {
@@ -673,113 +739,128 @@ export function mcpServersCard(): HTMLElement {
           if (Array.isArray(row.headerKeys) && row.headerKeys.length > 0) {
             hints.push('文件里已有 headers：' + row.headerKeys.join('、') + '（值不回显，保存时沿用）。');
           }
-          const fields: HTMLElement[] = [
-            mcpField(
-              '名字（进工具引用，小写字母/数字/_/-）',
-              make('input', {
-                id: id('name'),
-                type: 'text',
-                value: row.name,
-                maxlength: 32,
-                oninput: (event: Event) => setMcpRow(index, 'name', inputValue(event)),
-              }),
-            ),
-            mcpField(
-              '类型',
-              (() => {
-                // 用面板自己的下拉（overlay 的 createSelect）：原生 datalist 的箭头点了只筛出当前值，
-                // 看着像个坏掉的控件；这里只有两项，直接给可点的菜单。
-                const select = createSelect(
-                  [
-                    { value: 'stdio', label: 'stdio（本地命令）' },
-                    { value: 'http', label: 'http（远程地址）' },
-                  ],
-                  row.type,
-                  (picked) => setMcpType(index, picked),
-                );
-                select.root.id = id('type');
-                return select.root;
-              })(),
-            ),
-          ];
-          if (row.type === 'http') {
-            fields.push(
-              mcpField(
-                '地址（http/https）',
-                make('input', {
-                  id: id('url'),
-                  type: 'url',
-                  value: row.url,
-                  placeholder: 'https://example.com/mcp',
-                  oninput: (event: Event) => setMcpRow(index, 'url', inputValue(event)),
+          const fields: HTMLElement[] = open
+            ? [
+                mcpField(
+                  '名字（进工具引用，小写字母/数字/_/-）',
+                  make('input', {
+                    id: id('name'),
+                    type: 'text',
+                    value: row.name,
+                    maxlength: 32,
+                    oninput: (event: Event) => setMcpRow(index, 'name', inputValue(event)),
+                  }),
+                ),
+                mcpField(
+                  '类型',
+                  (() => {
+                    // 用面板自己的下拉（overlay 的 createSelect）：只有两项，直接给可点的菜单。
+                    const select = createSelect(
+                      [
+                        { value: 'stdio', label: 'stdio（本地命令）' },
+                        { value: 'http', label: 'http（远程地址）' },
+                      ],
+                      row.type,
+                      (picked) => setMcpType(index, picked),
+                    );
+                    select.root.id = id('type');
+                    return select.root;
+                  })(),
+                ),
+              ]
+            : [];
+          if (open) {
+            if (row.type === 'http') {
+              fields.push(
+                mcpField(
+                  '地址（http/https）',
+                  make('input', {
+                    id: id('url'),
+                    type: 'url',
+                    value: row.url,
+                    placeholder: 'https://example.com/mcp',
+                    oninput: (event: Event) => setMcpRow(index, 'url', inputValue(event)),
+                  }),
+                ),
+                mcpField(
+                  'headers（JSON，或直接贴 API 密钥；留空沿用文件里的）',
+                  make('input', {
+                    id: id('headers'),
+                    type: 'text',
+                    value: row.headers,
+                    placeholder: HEADERS_EXAMPLE + '（不回显已存的值）',
+                    oninput: (event: Event) => setMcpRow(index, 'headers', inputValue(event)),
+                  }),
+                ),
+                make('p', {
+                  class: 'fieldHint',
+                  text:
+                    '填法：' +
+                    HEADERS_EXAMPLE +
+                    '；只贴一串密钥也行，会按 Authorization: Bearer 发送。远端要别的请求头（如 X-API-Key）时才需要手写 JSON。',
                 }),
-              ),
-            );
-            fields.push(
-              mcpField(
-                'headers（JSON，或直接贴 API 密钥；留空沿用文件里的）',
-                make('input', {
-                  id: id('headers'),
-                  type: 'text',
-                  value: row.headers,
-                  placeholder: HEADERS_EXAMPLE + '（不回显已存的值）',
-                  oninput: (event: Event) => setMcpRow(index, 'headers', inputValue(event)),
+              );
+            } else {
+              fields.push(
+                mcpField(
+                  '命令（须在 main.mcp.allowedRunners 里）',
+                  make('input', {
+                    id: id('command'),
+                    type: 'text',
+                    value: row.command,
+                    placeholder: 'npx',
+                    oninput: (event: Event) => setMcpRow(index, 'command', inputValue(event)),
+                  }),
+                ),
+                mcpField(
+                  '参数（空格分隔）',
+                  make('input', {
+                    id: id('args'),
+                    type: 'text',
+                    value: row.args,
+                    placeholder: '-y @modelcontextprotocol/server-filesystem D:/work',
+                    oninput: (event: Event) => setMcpRow(index, 'args', inputValue(event)),
+                  }),
+                ),
+              );
+            }
+            if (hints.length > 0) fields.push(make('p', { class: 'fieldHint', text: hints.join(' ') }));
+            if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
+            // 「测试连接」的结果留在展开区：绿字说明连上了几个工具，红字说为什么连不上。
+            const probe = mcpView.probes[index];
+            if (probe) {
+              fields.push(
+                make('p', {
+                  class: 'fieldHint',
+                  ...(probe.state === 'ok' ? { 'data-ok': 'true' } : {}),
+                  ...(probe.state === 'bad' ? { 'data-error': 'true' } : {}),
+                  text: (probe.state === 'ok' ? '✓ ' : probe.state === 'bad' ? '✗ ' : '… ') + String(probe.text),
                 }),
-              ),
-            );
-            fields.push(
-              make('p', {
-                class: 'fieldHint',
-                text:
-                  '填法：' +
-                  HEADERS_EXAMPLE +
-                  '；只贴一串密钥也行，会按 Authorization: Bearer 发送。远端要别的请求头（如 X-API-Key）时才需要手写 JSON。',
-              }),
-            );
-          } else {
-            fields.push(
-              mcpField(
-                '命令（须在 main.mcp.allowedRunners 里）',
-                make('input', {
-                  id: id('command'),
-                  type: 'text',
-                  value: row.command,
-                  placeholder: 'npx',
-                  oninput: (event: Event) => setMcpRow(index, 'command', inputValue(event)),
-                }),
-              ),
-            );
-            fields.push(
-              mcpField(
-                '参数（空格分隔）',
-                make('input', {
-                  id: id('args'),
-                  type: 'text',
-                  value: row.args,
-                  placeholder: '-y @modelcontextprotocol/server-filesystem D:/work',
-                  oninput: (event: Event) => setMcpRow(index, 'args', inputValue(event)),
-                }),
-              ),
-            );
+              );
+            }
           }
-          if (hints.length > 0) fields.push(make('p', { class: 'fieldHint', text: hints.join(' ') }));
-          if (issue) fields.push(make('p', { class: 'fieldHint', 'data-error': 'true', text: issue }));
-          // 「测试连接」的结果留在这一行下面：绿字说明连上了几个工具，红字说为什么连不上。
-          const probe = mcpView.probes[index];
-          if (probe) {
-            fields.push(
-              make('p', {
-                class: 'fieldHint',
-                ...(probe.state === 'ok' ? { 'data-ok': 'true' } : {}),
-                ...(probe.state === 'bad' ? { 'data-error': 'true' } : {}),
-                text: (probe.state === 'ok' ? '✓ ' : probe.state === 'bad' ? '✗ ' : '… ') + String(probe.text),
-              }),
-            );
-          }
-          return make('div', { class: 'rowItem tall' }, [
-            make('span', { class: 'rowIcon', text: '✎' }),
-            make('div', { class: 'rowMain' }, fields),
+          return make('div', { class: 'rowItem tall serverRow' }, [
+            make('span', { class: 'rowIcon' }, [chevronSvg('expanderChevron' + (open ? ' isOpen' : ''))]),
+            make(
+              'button',
+              {
+                class: 'rowMain serverHead',
+                type: 'button',
+                'aria-expanded': open ? 'true' : 'false',
+                'aria-controls': id('fields'),
+                onclick: () => {
+                  mcpView.openServer = open ? null : index;
+                  renderMcp();
+                },
+              },
+              [
+                make('span', { class: 'rowTitle', text: row.name === '' ? '（未命名）' : row.name }),
+                make('span', { class: 'rowDesc', text: summary === '' ? '点开编辑' : summary }),
+              ],
+            ),
             make('span', { class: 'rowActions' }, [
+              stateNode,
+              ...(issue ? [badge('warn', '有错')] : []),
               make('button', {
                 class: 'btn ghost',
                 type: 'button',
@@ -794,6 +875,7 @@ export function mcpServersCard(): HTMLElement {
                 onclick: () => void removeMcpRow(index),
               }),
             ]),
+            open ? make('div', { class: 'serverFields', id: id('fields') }, fields) : null,
           ]);
         });
 
@@ -814,93 +896,296 @@ export function mcpServersCard(): HTMLElement {
           onclick: () => void saveMcpServers(true),
         })
       : null,
+    rows.length > 0
+      ? make('button', { class: 'btn', type: 'button', text: '增加一台服务', onclick: () => addMcpRow() })
+      : null,
     mcpView.dirty ? make('span', { class: 'fieldHint', 'data-error': 'true', text: '有未保存的改动' }) : null,
     make('span', { class: 'status', 'data-error': mcpView.noteBad ? 'true' : 'false', text: mcpView.note }),
   ];
-  // 当前已连上的服务数：保存完不用再去上面翻状态卡。状态来自 GET /agent/mcp 的快照。
-  const statusServers =
-    overview && (overview.mcp as { servers?: McpServerStatus[] } | null)?.servers
-      ? ((overview.mcp as { servers?: McpServerStatus[] }).servers ?? [])
-      : [];
-  const connected = statusServers.filter((one) => one && one.state === 'connected').length;
-  const liveLine = make('p', {
-    class: 'fieldHint',
-    id: 'mcp-live',
-    text: '当前已连接 ' + String(connected) + ' 台 / 清单 ' + String(rows.length) + ' 台（保存后这里会刷新）',
-  });
 
   return cardWith(
-    '服务清单（可编辑）',
+    '服务',
     '保存会整份替换 mcp.json（其它顶层键保留）并立刻重连；命令须在 main.mcp.allowedRunners 里；env / headers 的值不回显——留空沿用文件里的，填了就替换。',
-    // 保存动作放最上面：填完直接看得到，不用滚到卡片底部找。
+    [make('div', {}, head), make('div', { class: 'testRow' }, actions), make('div', { class: 'rowList' }, body)],
+  );
+}
+
+/** 全部权限覆盖草稿（读 `state.globals.mcp.permissions` 的快照）。 */
+function mcpPermissionAll(): Record<string, { risk?: number; allow?: boolean }> {
+  const block = state.globals?.mcp?.permissions;
+  return block && typeof block === 'object' ? block : {};
+}
+
+/** 工具筛选口径：全部 / 宿主判定的只读 / 写（需确认）/ 有自定义权限。 */
+export type McpToolFilter = 'all' | 'readonly' | 'changed';
+
+/**
+ * 过滤工具：搜索名 / 描述 / 服务名（不区分大小写）；筛选与搜索同时成立。
+ *
+ * @param tools - `GET /agent/mcp` 的 tools 段。
+ * @param query - 搜索词。
+ * @param filter - 筛选口径。
+ * @param permissions - 权限覆盖草稿（缺省 = 没有自定义权限）。
+ * @returns 保序过滤后的工具。
+ */
+export function filterMcpTools(
+  tools: readonly McpToolInfo[],
+  query: string,
+  filter: McpToolFilter,
+  permissions: Record<string, { risk?: number; allow?: boolean }> = {},
+): McpToolInfo[] {
+  const needle = query.trim().toLowerCase();
+  return tools.filter((tool) => {
+    if (filter === 'readonly' && tool.readOnlyHint !== true) return false;
+    if (filter === 'changed') {
+      const draft = permissions[String(tool.ref || '')];
+      if (!draft || (draft.risk === undefined && draft.allow !== true)) return false;
+    }
+    if (needle === '') return true;
+    return (
+      String(tool.ref ?? '')
+        .toLowerCase()
+        .includes(needle) ||
+      String(tool.description ?? '')
+        .toLowerCase()
+        .includes(needle) ||
+      String(tool.server ?? '')
+        .toLowerCase()
+        .includes(needle)
+    );
+  });
+}
+
+/** 折叠 / 展开的小箭头（与全页 foldCard 同一个 SVG chevron）。 */
+function expanderChevron(open: boolean): HTMLElement {
+  return chevronSvg('expanderChevron' + (open ? ' isOpen' : '')) as unknown as HTMLElement;
+}
+
+/** 工具页签：搜索 + 筛选 + 按服务分组（默认折叠）+ 前 12 条 + 展开后的描述与权限覆盖。 */
+export function mcpToolsPanel(tools: McpToolInfo[]): HTMLElement {
+  const filterButton = (filter: McpToolFilter, id: string, text: string): HTMLElement =>
+    make('button', {
+      class: 'chip',
+      type: 'button',
+      id,
+      'aria-pressed': mcpView.toolFilter === filter ? 'true' : 'false',
+      text,
+      onclick: () => {
+        mcpView.toolFilter = filter;
+        mcpView.toolLimit = MCP_TOOL_PAGE_SIZE;
+        renderMcp();
+      },
+    });
+  const search = make('input', {
+    class: 'toolSearch',
+    id: 'mcp-tool-search',
+    type: 'text',
+    value: mcpView.toolQuery,
+    placeholder: '搜索工具名 / 描述 / 服务…',
+    spellcheck: 'false',
+    autocomplete: 'off',
+    oninput: (event: Event) => {
+      mcpView.toolQuery = inputValue(event);
+      mcpView.toolLimit = MCP_TOOL_PAGE_SIZE;
+      refreshMcpToolResults(tools);
+    },
+  });
+  return cardWith(
+    '工具与权限',
+    '点一行展开描述与权限覆盖；「声明只读」筛出服务器声明 readOnlyHint 的工具。改动后底部保存条会出现「保存设置」。',
     [
-      make('div', {}, head),
-      liveLine,
-      make('div', { class: 'testRow' }, actions),
-      // 「加一台」紧跟保存那一排：清单长了也不用滚到底。
-      make('div', { class: 'testRow' }, [
-        make('button', { class: 'btn', type: 'button', text: '增加一台服务', onclick: () => addMcpRow() }),
-        make('span', { class: 'fieldHint', text: '加完填名字与命令，再点「保存并重连」。' }),
+      make('div', { class: 'toolFilters' }, [
+        search,
+        filterButton('all', 'mcp-tool-filter-all', '全部'),
+        filterButton('readonly', 'mcp-tool-filter-readonly', '声明只读'),
+        filterButton('changed', 'mcp-tool-filter-changed', '已改'),
       ]),
-      make('div', { class: 'rowList' }, body),
+      make('div', { id: 'mcp-tool-results' }, buildMcpToolResults(tools)),
     ],
   );
 }
 
-/** 权限配置卡：每个已挂的 MCP 工具一行，选风险等级、勾免审。 */
-export function mcpPermissionCard(tools: McpToolInfo[]): HTMLElement {
-  const rows: HTMLElement[] =
-    tools.length === 0
-      ? [make('p', { class: 'empty', text: '还没有挂上 MCP 工具，等「MCP 服务」连上再来配。' })]
-      : tools.map((tool) => {
-          const ref = String(tool.ref || '');
-          const draft = mcpPermissionOf(ref);
-          const select = createSelect(
-            [
-              { value: '', label: '默认（L' + String(tool.riskLevel) + '）' },
-              { value: '0', label: 'L0 只读' },
-              { value: '1', label: 'L1 低风险' },
-              { value: '2', label: 'L2 需确认' },
-              { value: '3', label: 'L3 高风险' },
-            ],
-            draft.risk === undefined ? '' : String(draft.risk),
-            (picked) => {
-              setMcpPermission(ref, picked === '' ? { risk: undefined } : { risk: Number(picked) });
+/** 只重画工具结果区（搜索输入在打字时不重画整页，IME 与焦点不丢）。 */
+function refreshMcpToolResults(tools: McpToolInfo[]): void {
+  const host = byId('mcp-tool-results');
+  if (!host) return;
+  mount(host, buildMcpToolResults(tools));
+}
+
+/** 工具结果：计数 + 按服务分组的折叠组 + 每组的「显示更多」。 */
+function buildMcpToolResults(tools: McpToolInfo[]): HTMLElement[] {
+  const permissions = mcpPermissionAll();
+  const filtered = filterMcpTools(tools, mcpView.toolQuery, mcpView.toolFilter, permissions);
+  const filtering = mcpView.toolQuery.trim() !== '' || mcpView.toolFilter !== 'all';
+  const groups = new Map<string, McpToolInfo[]>();
+  for (const tool of filtered) {
+    const server = String(tool.server || '未知服务');
+    const list = groups.get(server);
+    if (list) list.push(tool);
+    else groups.set(server, [tool]);
+  }
+  const out: HTMLElement[] = [];
+  let visible = 0;
+  for (const [server, list] of groups) {
+    const open = filtering || mcpView.openGroups.has(server);
+    const shown = open ? list.slice(0, mcpView.toolLimit) : [];
+    visible += shown.length;
+    const slug = server.replace(/[^a-z0-9]+/gi, '-');
+    out.push(
+      make('div', { class: 'toolGroup' }, [
+        make(
+          'button',
+          {
+            class: 'toolGroupHead',
+            type: 'button',
+            id: 'mcp-tool-group-' + slug,
+            'aria-expanded': open ? 'true' : 'false',
+            onclick: () => {
+              if (mcpView.openGroups.has(server)) mcpView.openGroups.delete(server);
+              else mcpView.openGroups.add(server);
               renderMcp();
             },
-          );
-          const slug = ref.replace(/[^a-z0-9]+/gi, '-');
-          select.root.id = 'mcp-risk-' + slug;
-          const allowId = 'mcp-allow-' + slug;
-          const allow = make('input', { type: 'checkbox', id: allowId, checked: draft.allow === true });
-          allow.addEventListener('change', () => {
-            setMcpPermission(ref, { allow: allow.checked });
-            renderMcp();
-          });
-          const effectiveRisk = Number(draft.risk === undefined ? tool.riskLevel : draft.risk);
-          return make('div', { class: 'rowItem' }, [
-            make('span', { class: 'rowIcon', text: '⚙' }),
-            make('div', { class: 'rowMain' }, [
-              make('span', { class: 'rowTitle', text: ref }),
-              make('span', {
-                class: 'rowDesc',
-                text:
-                  (draft.allow === true && effectiveRisk <= 1
-                    ? '已免审（只对 L0/L1 生效）'
-                    : '改完点下面的「保存权限」') + (tool.readOnlyHint === true ? ' · 服务器声明只读' : ''),
-              }),
-            ]),
-            make('span', { class: 'rowActions' }, [
-              select.root,
-              make('label', { class: 'rowCheck', for: allowId }, [
-                allow,
-                make('span', { class: 'rowCheckTitle', text: '免审' }),
-              ]),
-            ]),
-          ]);
-        });
+          },
+          [
+            expanderChevron(open),
+            make('span', { class: 'toolGroupName', text: server }),
+            make('span', { class: 'toolGroupCount', text: String(list.length) }),
+          ],
+        ),
+        ...shown.map((tool) => mcpToolRow(tool, permissions)),
+        open && list.length > shown.length
+          ? make('button', {
+              class: 'btn ghost toolMore',
+              type: 'button',
+              text: '显示剩余 ' + String(list.length - shown.length) + ' 个',
+              onclick: () => {
+                mcpView.toolLimit += MCP_TOOL_PAGE_SIZE;
+                renderMcp();
+              },
+            })
+          : null,
+      ]),
+    );
+  }
+  const head = make('p', {
+    class: 'fieldHint mcpToolCount',
+    id: 'mcp-tool-count',
+    text:
+      '显示 ' +
+      String(visible) +
+      ' / ' +
+      String(filtered.length) +
+      ' 个（共 ' +
+      String(tools.length) +
+      ' 个' +
+      (filtering ? '，已筛选' : '') +
+      '）',
+  });
+  if (filtered.length === 0) {
+    out.push(
+      emptyState(
+        tools.length === 0 ? '还没有挂上 MCP 工具，等「服务」连上再来配。' : '没有匹配的工具。',
+        tools.length === 0
+          ? undefined
+          : {
+              label: '清空筛选',
+              onClick: () => {
+                mcpView.toolQuery = '';
+                mcpView.toolFilter = 'all';
+                mcpView.toolLimit = MCP_TOOL_PAGE_SIZE;
+                renderMcp();
+              },
+            },
+      ),
+    );
+    return [head, ...out];
+  }
+  return [head, ...out];
+}
 
-  const readOnlyCount = tools.filter((tool) => tool.readOnlyHint === true).length;
+/** 一个工具行：折叠时一行摘要（名字 + 徽标），点开才给描述与权限控件。 */
+function mcpToolRow(tool: McpToolInfo, permissions: Record<string, { risk?: number; allow?: boolean }>): HTMLElement {
+  const ref = String(tool.ref || '');
+  const open = mcpView.openTools.has(ref);
+  const draft = permissions[ref] ?? {};
+  const slug = ref.replace(/[^a-z0-9]+/gi, '-');
+  const detailId = 'mcp-tool-detail-' + slug;
+  const changed = draft.risk !== undefined || draft.allow === true;
+  const head = make(
+    'button',
+    {
+      class: 'toolHead',
+      type: 'button',
+      'aria-expanded': open ? 'true' : 'false',
+      'aria-controls': detailId,
+      title: String(tool.description || ''),
+      onclick: () => {
+        if (open) mcpView.openTools.delete(ref);
+        else mcpView.openTools.add(ref);
+        renderMcp();
+      },
+    },
+    [
+      expanderChevron(open),
+      make('span', { class: 'toolName', text: ref }),
+      ...(changed ? [badge('off', '已改')] : []),
+      ...(tool.readOnlyHint === true ? [badge('off', '声明只读')] : []),
+      badge(tool.readOnly ? 'off' : 'warn', 'L' + String(tool.riskLevel) + (tool.readOnly ? ' · 只读' : ' · 需确认')),
+    ],
+  );
+  const children: HTMLElement[] = [head];
+  if (open) {
+    const effectiveRisk = Number(draft.risk === undefined ? tool.riskLevel : draft.risk);
+    const select = createSelect(
+      [
+        { value: '', label: '默认（L' + String(tool.riskLevel) + '）' },
+        { value: '0', label: 'L0 只读' },
+        { value: '1', label: 'L1 低风险' },
+        { value: '2', label: 'L2 需确认' },
+        { value: '3', label: 'L3 高风险' },
+      ],
+      draft.risk === undefined ? '' : String(draft.risk),
+      (picked) => {
+        setMcpPermission(ref, picked === '' ? { risk: undefined } : { risk: Number(picked) });
+        renderMcp();
+      },
+    );
+    select.root.id = 'mcp-risk-' + slug;
+    const allowId = 'mcp-allow-' + slug;
+    const allow = make('input', { type: 'checkbox', id: allowId, checked: draft.allow === true });
+    allow.addEventListener('change', () => {
+      setMcpPermission(ref, { allow: allow.checked });
+      renderMcp();
+    });
+    children.push(
+      make('div', { class: 'toolDetail', id: detailId }, [
+        make('p', { class: 'toolDesc', text: tool.description ? String(tool.description) : '（没有描述）' }),
+        make('div', { class: 'toolPerm' }, [
+          make('span', { class: 'fieldLabel', text: '风险等级' }),
+          select.root,
+          make('label', { class: 'rowCheck', for: allowId }, [
+            allow,
+            make('span', { class: 'rowCheckTitle', text: '免审' }),
+          ]),
+          make('span', {
+            class: 'fieldHint',
+            text:
+              '来源 ' +
+              String(tool.server || '—') +
+              (tool.readOnlyHint === true ? ' · 服务器声明只读' : '') +
+              (draft.allow === true && effectiveRisk <= 1 ? ' · 已免审（只对 L0/L1 生效）' : '') +
+              ' · 改完点下面的「保存权限」或底部保存条',
+          }),
+        ]),
+      ]),
+    );
+  }
+  return make('div', { class: 'toolRow' }, children);
+}
+
+/** 高级页签：全局审批策略（逐工具的覆盖在「工具」页签里点开）。 */
+export function mcpAdvancedPanel(tools: McpToolInfo[]): HTMLElement {
+  const readOnlyCount = tools.filter((tool) => tool && tool.readOnlyHint === true).length;
   const autoId = 'mcp-auto-readonly';
   const auto = make('input', { type: 'checkbox', id: autoId, checked: mcpAutoApproveReadOnly() });
   auto.addEventListener('change', () => {
@@ -936,13 +1221,12 @@ export function mcpPermissionCard(tools: McpToolInfo[]): HTMLElement {
       hint: '本机与 IM 的确认卡片通用；到点未回应按未批准处理。默认 30，范围 5–300。',
     },
   );
-
   return cardWith(
-    '权限配置（P3）',
-    '按工具覆盖风险等级、给只读工具开免审；免审只对 L0/L1 生效，写操作仍要人工确认。IM 里只读 MCP 工具的免审由上面的开关单独控制；确认等待时长也在这里改。',
+    '高级',
+    '审批等待超时与 IM 只读免审在这里；按工具覆盖风险等级 / 免审 → 到「工具」页签点开某个工具。',
     [
       timeoutField,
-      make('div', { class: 'rowList' }, [autoRow, ...rows]),
+      make('div', { class: 'rowList' }, [autoRow]),
       make('div', { class: 'footer' }, [
         make('p', { class: 'status', id: 'mcp-status', role: 'status', 'aria-live': 'polite' }),
         make('button', {

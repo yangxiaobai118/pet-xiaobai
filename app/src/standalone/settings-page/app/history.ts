@@ -7,7 +7,7 @@
  */
 
 import { byId, callApi, make } from './core.ts';
-import { badge, cardWith, mount, sinceText } from './rows.ts';
+import { badge, mount, sinceText, foldCard } from './rows.ts';
 
 /** 一条执行记录 / 审批记录（字段与审计条目一致，缺的就不显示）。 */
 export interface HistoryEntry {
@@ -121,14 +121,20 @@ export function renderHistory(): void {
   }
   const rows = historyView.entries.map(historyRow);
   mount(host, [
-    cardWith('工具执行与审批记录', '与审计同源：参数已脱敏、正文不入库；只在本次运行内保留最近 200 条。', [
+    foldCard(
+      '工具执行与审批记录',
       rows.length === 0
-        ? make('p', { class: 'empty', text: '还没有记录（让桌宠用一次工具就有了）。' })
-        : make('div', { class: 'rowList' }, rows),
-      make('div', { class: 'testRow' }, [
-        make('button', { class: 'btn ghost', type: 'button', text: '刷新', onclick: () => void loadHistory() }),
-        make('span', { class: 'status', text: '游标 next = ' + String(historyView.next) }),
-      ]),
-    ]),
+        ? '还没有记录（让桌宠用一次工具就有了）'
+        : '共 ' + String(rows.length) + ' 条 · 参数已脱敏；本次运行只保留最近 200 条',
+      [
+        rows.length === 0
+          ? make('p', { class: 'empty', text: '还没有记录（让桌宠用一次工具就有了）。' })
+          : make('div', { class: 'rowList' }, rows),
+        make('div', { class: 'testRow' }, [
+          make('button', { class: 'btn ghost', type: 'button', text: '刷新', onclick: () => void loadHistory() }),
+          make('span', { class: 'status', text: '游标 next = ' + String(historyView.next) }),
+        ]),
+      ],
+    ),
   ]);
 }

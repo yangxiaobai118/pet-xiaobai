@@ -99,12 +99,15 @@ test('autostart：读到状态后画出开关与启动项位置，点按钮会 P
 
   await autostart.loadAutostart();
   assert.equal(calls[0]?.url, '/pet-xiaobai/app/autostart');
-  assert.equal(target.children[0]?.className, 'card');
+  assert.equal(target.children[0]?.className, 'card foldCard');
   const card = target.children[0] as FakeNode;
-  const list = card.children[2] as FakeNode;
+  assert.equal(card.children[0]?.className, 'foldSummary');
+  const body = card.children[1] as FakeNode;
+  assert.equal(body?.className, 'foldBody');
+  const list = body.children[0] as FakeNode;
   const firstRow = list.children[0] as FakeNode;
   assert.match(firstRow.children[1]?.children[1]?.textContent ?? '', /关闭（默认）.*开启后会执行/);
-  const actionRow = card.children[3] as FakeNode;
+  const actionRow = body.children[1] as FakeNode;
   const button = actionRow.children[0] as FakeNode;
   assert.equal(button.textContent, '开启自启');
   assert.equal(button.disabled, false);
@@ -123,9 +126,10 @@ test('autostart：宿主不支持时按钮禁用并显示原因', async () => {
   respond([], () => ({ supported: false, message: '本平台暂不支持开机自启' }));
   await autostart.loadAutostart();
   const card = target.children[0] as FakeNode;
-  const list = card.children[2] as FakeNode;
+  const body = card.children[1] as FakeNode;
+  const list = body.children[0] as FakeNode;
   assert.match(list.children[0]?.children[1]?.children[1]?.textContent ?? '', /本平台暂不支持/);
-  const button = (card.children[3] as FakeNode).children[0] as FakeNode;
+  const button = (body.children[1] as FakeNode).children[0] as FakeNode;
   assert.equal(button.disabled, true);
   assert.equal(button.className, 'btn ghost');
 });
@@ -135,7 +139,8 @@ test('autostart：接口失败把错误显示在状态行', async () => {
   respond([], () => ({ message: '宿主拒绝了这次写入' }), 500);
   await autostart.loadAutostart();
   const card = target.children[0] as FakeNode;
-  const status = (card.children[3] as FakeNode).children[1] as FakeNode;
+  const body = card.children[1] as FakeNode;
+  const status = (body.children[1] as FakeNode).children[1] as FakeNode;
   assert.equal(status.className, 'status error');
   assert.match(status.textContent, /宿主拒绝了这次写入/);
 });
@@ -183,8 +188,9 @@ test('history：拉取后倒序显示，工具行与审批行文案各自成形'
   assert.equal(history.historyView.loading, false);
 
   const card = target.children[0] as FakeNode;
-  assert.equal(card.className, 'card');
-  const list = card.children[2] as FakeNode;
+  assert.equal(card.className, 'card foldCard');
+  const body = card.children[1] as FakeNode;
+  const list = body.children[0] as FakeNode;
   assert.equal(list.className, 'rowList');
   assert.equal(list.children.length, 3);
 
@@ -206,7 +212,7 @@ test('history：空列表与失败态各有一条说明；切视图只管显隐�
   const target = host('history-cards');
   respond([], () => ({ entries: [], next: 0 }));
   await history.loadHistory();
-  const content = (target.children[0] as FakeNode).children[2] as FakeNode;
+  const content = (target.children[0] as FakeNode).children[1].children[0] as FakeNode;
   assert.match(content.textContent, /还没有记录/);
 
   respond([], () => ({ message: '宿主没响应' }), 500);
@@ -226,4 +232,51 @@ test('history：空列表与失败态各有一条说明；切视图只管显隐�
   history.selectChatView('dialog');
   assert.equal(chat.hidden, false);
   assert.equal(records.hidden, true);
+});
+
+test('emptyState：说明 + 主按钮（点击回调）；不传动作就只有说明', () => {
+  let clicked = 0;
+  const withAction = rows.emptyState('空', {
+    label: '增加',
+    onClick: () => {
+      clicked += 1;
+    },
+  }) as unknown as FakeNode;
+  assert.equal(withAction.className, 'emptyState');
+  assert.equal(withAction.children[0]?.className, 'empty');
+  const btn = withAction.children[1] as FakeNode;
+  assert.equal(btn.className, 'btn primary');
+  assert.equal(btn.textContent, '增加');
+  btn.fire('click');
+  assert.equal(clicked, 1);
+  const onlyText = rows.emptyState('空') as unknown as FakeNode;
+  assert.equal(onlyText.children.length, 1);
+});
+
+test('foldCard：details + summary（标题/说明/箭头）+ foldBody；open 决定默认展开', () => {
+  const closed = rows.foldCard('标题', '一句说明', [rows.badge('ok', '内容')]) as unknown as FakeNode;
+  assert.equal(closed.tag, 'details');
+  assert.equal(closed.className, 'card foldCard');
+  assert.equal(closed.attributes.open, undefined, '默认收起');
+  const summary = closed.children[0] as FakeNode;
+  assert.equal(summary.className, 'foldSummary');
+  const foldText = summary.children[0] as FakeNode;
+  assert.equal(foldText.children[0]?.textContent, '标题');
+  assert.equal(foldText.children[1]?.textContent, '一句说明');
+  assert.equal(summary.children[1]?.attributes.class, 'foldChevron');
+  assert.equal(closed.children[1]?.className, 'foldBody');
+  assert.equal(closed.children[1]?.children.length, 1);
+
+  const opened = rows.foldCard('标题', null, [], { open: true }) as unknown as FakeNode;
+  assert.equal(opened.attributes.open, 'open');
+  assert.equal((opened.children[0] as FakeNode).children[0]?.children.length, 1, '没有 hint 就只有标题');
+});
+
+test('foldCard：同一张卡重画后沿用用户的展开状态；箭头是共享 SVG chevron', () => {
+  const first = rows.foldCard('记住展开', '说明', []) as unknown as FakeNode;
+  assert.equal(first.children[0].children[1]?.tag, 'svg');
+  first.open = true;
+  first.fire('toggle', { currentTarget: first });
+  const second = rows.foldCard('记住展开', '说明', []) as unknown as FakeNode;
+  assert.equal(second.attributes.open, 'open', '重画后仍展开');
 });

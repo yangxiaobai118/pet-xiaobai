@@ -56,6 +56,9 @@ app
     trace('ready');
     // 只开一次窗、只加载一次：切分区与滚动都在同一个页面里做（见模块头）。
     const win = new BrowserWindow({ width, height: VIEWPORT_HEIGHT, show: false, webPreferences: { offscreen: true } });
+    // 页面有未保存草稿时 beforeunload 会拦关闭（真实使用里是防误关）；拍图工具必须能退出，
+    // 所以忽略这次拦截（临时数据根，草稿没有保存价值）。
+    win.webContents.on('will-prevent-unload', (event) => event.preventDefault());
     // 页面脚本出错时屏幕上一片空白，只有控制台说得出原因——拍图工具必须把它带进日志。
     win.webContents.on('console-message', (_event, level, message) => {
       if (level >= 2) trace('console[' + String(level) + '] ' + String(message));
@@ -80,10 +83,13 @@ app
         }
         const click = ${JSON.stringify(click)};
         if (click) {
-          const target = Array.prototype.find.call(
-            document.querySelectorAll('button'),
-            (node) => node.textContent === click || node.getAttribute('aria-label') === click,
-          );
+          const target =
+            click.startsWith('#') || click.startsWith('.')
+              ? document.querySelector(click)
+              : Array.prototype.find.call(
+                  document.querySelectorAll('button,summary'),
+                  (node) => node.textContent === click || node.getAttribute('aria-label') === click,
+                );
           if (target) target.click();
           await new Promise((resolve) => setTimeout(resolve, 900));
         }

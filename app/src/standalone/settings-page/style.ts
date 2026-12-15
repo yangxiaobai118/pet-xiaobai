@@ -60,11 +60,14 @@ a{color:var(--dsw-static-blue-500)}
 .navCell[aria-selected=true]{background:var(--dsw-specific-sidebar-nav-item-active);color:var(--dsw-alias-label-primary);font-weight:500}
 .navGlyph{flex:none;width:16px;height:16px;display:block}
 .navLabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.navGroup{display:flex;flex-direction:column;gap:2px}
+.navGroup+.navGroup{margin-top:8px}
+.navGroupTitle{padding:0 10px 3px;font-size:11px;line-height:16px;font-weight:600;color:var(--dsw-alias-label-tertiary)}
 .sideFoot{flex:none;margin-top:10px;padding:9px 10px 2px;border-top:1px solid var(--dsw-alias-border-l1);font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary)}
 .main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .topbar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;height:56px;padding:0 30px;background:var(--dsw-alias-bg-layer-2);border-bottom:1px solid var(--dsw-alias-border-l1)}
 .pageTitle{margin:0;font-size:15px;font-weight:600;line-height:24px;color:var(--dsw-alias-label-primary)}
-.dirty{font-size:12px;color:var(--dsw-alias-label-tertiary)}
+.dirty{display:inline-flex;align-items:center;height:22px;padding:0 10px;border:1px solid var(--dsw-alias-border-l3);border-radius:999px;background:var(--dsw-alias-bg-layer-1);font-size:11px;line-height:1;color:var(--dsw-alias-label-secondary);white-space:nowrap}
 .options{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0}
 .panel{display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden}
 .scroll{flex:1;min-height:0;overflow-y:auto;padding:22px 30px 4px}
@@ -85,6 +88,12 @@ a{color:var(--dsw-static-blue-500)}
 .row>input{flex:1;min-width:0}
 input[type=text],input[type=url],input[type=password],input[type=number],select,textarea{display:block;width:100%;min-height:36px;padding:7px 10px;border:1px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:14px}
 textarea{min-height:72px;resize:vertical;line-height:1.6}
+/* P0：输入列限宽（卡片可以更宽，控件不拉满整行）；选择器 / 眼睛按钮跟着自己的容器一起收窄。 */
+.scroll input[type=text],.scroll input[type=url],.scroll input[type=password],.scroll textarea{max-width:640px}
+.scroll input[type=number]{max-width:160px}
+.scroll select{max-width:420px}
+.scroll .select{max-width:420px}
+.scroll .combo,.scroll .keyField,.scroll .row{max-width:640px}
 input:hover,select:hover,textarea:hover{border-color:var(--dsw-static-neutral-bluish-300)}
 /* :where() 把元素选择器权重降到 0：对话面板用「外层容器 focus-within 变色」代替逐控件焦点环，
    保持 input:focus-visible 的 (0,1,1) 会压过面板里的 .pet-chat-input{outline:none}，把焦点环画进输入框。 */
@@ -110,6 +119,15 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 .tab:hover{background:var(--dsw-alias-interactive-bg-hover)}
 .tab[aria-selected=true]{background:var(--dsw-specific-sidebar-nav-item-active);color:var(--dsw-alias-label-primary)}
 .footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--dsw-alias-border-l1)}
+.saveBar{position:sticky;bottom:0;z-index:30;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 30px;background:var(--dsw-alias-bg-layer-2);border-top:1px solid var(--dsw-alias-border-l2);box-shadow:0 -4px 14px #0000000a}
+.saveBarHint{margin:0;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
+.saveBarActions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.aboutRow{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--dsw-alias-border-l1);font-size:12px;line-height:1.6}
+.aboutRow:first-child{border-top:0}
+.aboutKey{flex:none;width:72px;color:var(--dsw-alias-label-tertiary)}
+.aboutValue,.aboutLink{flex:1;min-width:0;color:var(--dsw-alias-label-secondary);word-break:break-all;user-select:text}
+.aboutLink{color:var(--dsw-static-blue-500);text-decoration:none}
+.aboutLink:hover{text-decoration:underline}
 .status{margin:0;min-height:20px;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-tertiary)}
 .status[data-error=true]{color:var(--dsw-static-red-500)}
 .status[data-ok=true]{color:var(--dsw-static-green-600)}
@@ -121,6 +139,63 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 .testRow{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
 /* 「新增通道」那一排：下拉按内容宽，别把整行占满、把按钮挤到下一行。 */
 .testRow select{flex:none;width:auto;min-width:200px;max-width:260px}
+/* ---- 全设置页共用：可折叠卡片（foldCard） ---- */
+.foldCard{padding:0}
+.foldSummary{display:flex;align-items:center;gap:12px;padding:14px 20px;list-style:none;cursor:pointer;border-radius:calc(var(--dsw-radius-lg) - 1px);transition:background .12s ease}
+.foldSummary::-webkit-details-marker{display:none}
+.foldSummary:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.foldSummary:active{background:var(--dsw-alias-interactive-bg-active)}
+.foldSummary:focus-visible{outline:2px solid var(--dsw-static-blue-500);outline-offset:-2px}
+.foldCard[open]>.foldSummary{border-bottom-left-radius:0;border-bottom-right-radius:0}
+.foldText{min-width:0;display:flex;flex-direction:column;gap:3px}
+.foldTitle{font-size:15px;font-weight:600;line-height:22px;color:var(--dsw-alias-label-primary)}
+.foldDesc{font-size:12px;line-height:1.5;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.foldChevron{margin-left:auto;flex:none;width:20px;height:20px;color:var(--dsw-alias-label-secondary);opacity:.7;transition:transform .18s var(--ds-ease-in-out),opacity .15s ease}
+.foldSummary:hover .foldChevron{opacity:1}
+.foldCard[open]>.foldSummary .foldChevron{transform:rotate(90deg);opacity:.9}
+.foldBody{padding:2px 20px 18px}
+.foldBlock{margin:14px 0 0;border-top:1px solid var(--dsw-alias-border-l1);padding-top:12px}
+.foldBlock>summary{list-style:none;cursor:pointer;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary);display:flex;align-items:center;gap:8px;padding:3px 0}
+.foldBlock>summary::-webkit-details-marker{display:none}
+.foldBlock>summary:hover{color:var(--dsw-alias-label-primary)}
+.foldBlock>summary::before{content:'';flex:none;width:6px;height:6px;margin-left:2px;border-right:1.5px solid var(--dsw-alias-label-tertiary);border-bottom:1.5px solid var(--dsw-alias-label-tertiary);transform:rotate(-45deg);transform-origin:center;transition:transform .16s var(--ds-ease-in-out)}
+.foldBlock[open]>summary::before{transform:rotate(45deg)}
+.foldBlockBody{padding-top:8px}
+/* ---- MCP 分区：摘要条 / 页签 / 折叠的服务行 / 工具筛选 ---- */
+.summaryCard{padding:14px 18px;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.summaryMain{min-width:0;display:flex;flex-direction:column;gap:2px}
+.summaryLine{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary)}
+.summaryFile{margin:0;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:640px}
+.summaryActions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:auto}
+.sectionTabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.expanderChevron{flex:none;width:18px;height:18px;color:var(--dsw-alias-label-tertiary);opacity:.75;transition:transform .16s var(--ds-ease-in-out),opacity .15s ease}
+.expanderChevron.isOpen{transform:rotate(90deg);opacity:.95}
+.toolGroupHead:hover .expanderChevron,.toolHead:hover .expanderChevron,.serverHead:hover ~ .rowIcon .expanderChevron{opacity:1}
+.rowMain.serverHead{border:0;background:transparent;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer;align-items:flex-start}
+.rowMain.serverHead:hover .rowTitle{text-decoration:underline;text-decoration-color:var(--dsw-alias-border-l3);text-underline-offset:3px}
+.rowItem.serverRow{flex-wrap:wrap;align-items:flex-start}
+.rowItem.serverRow .rowIcon{margin-top:2px}
+.rowItem.serverRow .rowActions{flex-wrap:wrap;justify-content:flex-end}
+.serverFields{flex:0 0 100%;min-width:0;padding:2px 0 0 44px}
+.toolFilters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.scroll input.toolSearch{flex:1;min-width:200px;max-width:420px}
+.toolGroup{border-top:1px solid var(--dsw-alias-border-l1);padding:2px 0}
+.toolGroup:first-child{border-top:0}
+.toolGroupHead{display:flex;align-items:center;gap:8px;width:100%;padding:9px 0;border:0;background:transparent;color:var(--dsw-alias-label-primary);font:500 13px/1.4 var(--dsw-font-family);text-align:left;cursor:pointer}
+.toolGroupHead:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.toolGroupName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toolGroupCount{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary)}
+.toolRow{padding:0 0 0 4px}
+.toolHead{display:flex;align-items:center;gap:8px;width:100%;padding:8px 0;border:0;background:transparent;color:var(--dsw-alias-label-primary);font:500 12.5px/1.5 var(--dsw-font-family);text-align:left;cursor:pointer}
+.toolHead:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.toolName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,"SF Mono",Consolas,monospace;font-size:12px;font-weight:400}
+.toolDetail{margin:0 0 8px 22px;padding:8px 10px;border-radius:var(--dsw-radius-sm);background:var(--dsw-static-neutral-bluish-50)}
+.toolDesc{margin:0 0 8px;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary);word-break:break-word}
+.toolPerm{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.toolPerm .select{width:200px;flex:none}
+.toolPerm .rowCheck{border-top:0;padding:0}
+.toolMore{height:26px;margin:2px 0 8px;padding:0 10px;font-size:12px}
+.mcpToolCount{margin:2px 0 6px}
 .combo{position:relative;display:flex;align-items:center}
 .combo input{padding-right:40px}
 .comboToggle{position:absolute;right:4px;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:var(--dsw-radius-xs);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer}
@@ -213,25 +288,14 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 .chipRow{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 0}
 .rowMeta{font-size:11px;color:var(--dsw-alias-label-tertiary);margin-top:2px}
 .card .empty{margin:8px 0 0;font-size:12px;color:var(--dsw-alias-label-tertiary)}
+.emptyState{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:14px 0}
+.emptyState .empty{padding:0;margin:0}
 .note{margin:10px 0 0;padding:10px 12px;border-radius:var(--dsw-radius-sm);font-size:12px;line-height:1.6;background:var(--dsw-static-neutral-bluish-75);color:var(--dsw-alias-label-secondary)}
 .note.warn{background:#fffbeb;color:#92400e}
 .note b{font-weight:600}
 .rowActions{display:flex;gap:8px;flex:none}
 .memoryLines{display:flex;flex-direction:column;gap:2px;margin-top:2px}
 .memoryLine{margin:0;font-size:12px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:767px){
-  .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
-  .side{padding:10px 8px 8px;border-right:0;border-bottom:1px solid var(--dsw-alias-border-l2)}
-  .brand{padding:0 6px 10px}
-  .nav{flex:none}
-  .navList{flex-direction:row;gap:4px;padding-bottom:2px;overflow-x:auto;overflow-y:hidden}
-  .navCell{flex:0 0 auto;padding:0 12px}
-  .navLabel{flex:none}
-  .sideFoot{display:none}
-  .topbar{height:48px;padding:0 16px}
-  .scroll{padding:16px 16px 4px}
-  .grid2,.grid3{grid-template-columns:1fr}
-}
 @media(prefers-reduced-motion:no-preference){.navCell,.btn,.tab{transition:background-color .1s ease}}
 /* ============ 外观主题（见 docs/audit/UI-THEME.md） ============
    属性挂在 <html data-appearance="…">；**classic 一条覆盖都不写**，所以「经典」= 上面那套原样式，
@@ -265,13 +329,17 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=macos] .navCell:hover:not([aria-selected=true]){background:#00000008}
 /* 选中项 = 强调色填充 + 白字；图标是 currentColor 的内联 svg，跟着一起变白 */
 [data-appearance=macos] .navCell[aria-selected=true]{background:#0a84ff;color:#fff;font-weight:500;box-shadow:0 1px 2px #0a84ff40}
-[data-appearance=macos] .navCell:nth-child(2),[data-appearance=macos] .navCell:nth-child(6){margin-bottom:8px}
+[data-appearance=macos] .navGroup{gap:1px}
+[data-appearance=macos] .navGroup+.navGroup{margin-top:10px}
+[data-appearance=macos] .navGroupTitle{padding:0 8px 3px;font-size:10px;font-weight:600;letter-spacing:.03em}
+[data-appearance=macos] .saveBar{background:#f2f2f7;border-top:1px solid #00000010;padding:8px 20px;box-shadow:none}
 [data-appearance=macos] .sideFoot{border-top-color:#00000010;color:#8a8a8e}
 [data-appearance=macos] .topbar{position:relative;justify-content:center;height:52px;background:#f2f2f7;border-bottom:1px solid #00000010}
 [data-appearance=macos] .pageTitle{font-size:13px;font-weight:600;color:#1d1d1f}
 [data-appearance=macos] .dirty{position:absolute;right:22px;top:50%;transform:translateY(-50%);font-size:11px}
 [data-appearance=macos] .scroll{padding:20px 28px 4px}
 [data-appearance=macos] .card{padding:16px 18px;margin-bottom:20px;border-radius:10px;background:#fff;border:1px solid #0000000f;box-shadow:0 1px 2px #0000000a}
+[data-appearance=macos] .foldCard{padding:0}
 [data-appearance=macos] .cardTitle{font-size:13px;font-weight:600;color:#1d1d1f}
 [data-appearance=macos] .cardHint{margin-bottom:10px;font-size:11px;color:#8a8a8e}
 [data-appearance=macos] .field{margin-top:10px}
@@ -300,6 +368,12 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=macos] .heroCard .btn{color:#0a7dff}
 [data-appearance=macos] .avatarImg{border-radius:10px}
 [data-appearance=macos] .dialog{border-radius:12px}
+[data-appearance=macos] .foldTitle{font-size:13px}
+[data-appearance=macos] .foldSummary{padding:11px 16px}
+[data-appearance=macos] .foldBody{padding:2px 16px 14px}
+[data-appearance=macos] .summaryCard{padding:12px 16px}
+[data-appearance=macos] .toolGroupHead,[data-appearance=macos] .toolHead{font-size:12px}
+[data-appearance=macos] .toolDetail{border-radius:6px;background:#f2f2f7}
 /* 开/关行：文字在左、开关在右（macOS 的滑动开关 38×22，开启为强调色） */
 [data-appearance=macos] .rowCheck{align-items:center;padding:9px 0;border-top-color:#0000000f}
 [data-appearance=macos] .rowCheckText{flex:1;min-width:0}
@@ -330,13 +404,16 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=ios] .brand{font-size:15px;font-weight:700}
 [data-appearance=ios] .navCell{height:38px;border-radius:9px;font-size:14px;color:#007aff}
 [data-appearance=ios] .navCell[aria-selected=true]{background:#007aff14;color:#007aff;font-weight:600}
-[data-appearance=ios] .navCell:nth-child(2),[data-appearance=ios] .navCell:nth-child(6){margin-bottom:8px}
+[data-appearance=ios] .navGroup+.navGroup{margin-top:12px}
+[data-appearance=ios] .navGroupTitle{padding:0 10px 4px;font-size:12px;font-weight:600;color:#8e8e93}
+[data-appearance=ios] .saveBar{background:#f2f2f7;border-top:0;padding:10px 20px;box-shadow:none}
 [data-appearance=ios] .sideFoot{border-top-color:#0000000f;color:#8e8e93}
 /* 大标题：iOS 的设置页标题是 34pt 粗体、和内容一起滚动；这里放在顶栏里保证不挡操作 */
 [data-appearance=ios] .topbar{height:64px;padding:0 20px;background:transparent;border-bottom:0}
 [data-appearance=ios] .pageTitle{font-size:26px;font-weight:700;letter-spacing:-.02em;color:#000}
 [data-appearance=ios] .scroll{padding:6px 20px 4px}
 [data-appearance=ios] .card{padding:14px 16px;margin-bottom:24px;border:0;border-radius:10px;background:#fff;box-shadow:none}
+[data-appearance=ios] .foldCard{padding:0}
 [data-appearance=ios] .cardTitle{font-size:13px;font-weight:600;color:#000}
 [data-appearance=ios] .cardHint{margin-bottom:10px;font-size:12px;color:#8e8e93}
 [data-appearance=ios] .field{margin-top:12px}
@@ -367,6 +444,12 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=ios] .heroCard{border-radius:12px;background:linear-gradient(135deg,#0a84ff,#007aff)}
 [data-appearance=ios] .heroCard .btn{color:#007aff}
 [data-appearance=ios] .dialog{border-radius:14px}
+[data-appearance=ios] .foldSummary{padding:13px 16px}
+[data-appearance=ios] .foldBody{padding:2px 16px 16px}
+[data-appearance=ios] .summaryCard{padding:14px 16px}
+[data-appearance=ios] .toolGroupHead{padding:12px 0;font-size:14px}
+[data-appearance=ios] .toolHead{padding:10px 0;font-size:13px}
+[data-appearance=ios] .toolDetail{border-radius:10px;background:#f2f2f7}
 [data-appearance=ios] .dialogActions .btn{flex:1}
 /* 开/关行：文字在左、绿色滑动开关在右（51×31） */
 [data-appearance=ios] .rowCheck{align-items:center;padding:13px 0;border-top:0}
@@ -400,7 +483,9 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=glass] .shell{background:transparent}
 [data-appearance=glass] body{background:radial-gradient(1200px 620px at 8% -12%,#cfe0ff,transparent 62%),radial-gradient(900px 520px at 100% 0%,#ffd9e6,transparent 58%),radial-gradient(820px 620px at 50% 120%,#d9fff2,transparent 62%),#eef1f7;background-attachment:fixed}
 [data-appearance=glass] .side,[data-appearance=glass] .topbar{background:#ffffff47;backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);border-color:#ffffff8c}
+[data-appearance=glass] .saveBar{background:#ffffff47;border-top:1px solid #ffffff8c;backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);box-shadow:none}
 [data-appearance=glass] .card{background:linear-gradient(180deg,#ffffff9e,#ffffff6e);border:1px solid #ffffffb5;backdrop-filter:blur(22px) saturate(170%);-webkit-backdrop-filter:blur(22px) saturate(170%);box-shadow:0 10px 30px #1b2a4a14,inset 0 1px 0 #ffffffd9}
+[data-appearance=glass] .foldCard{padding:0}
 [data-appearance=glass] .cardTitle{font-weight:600;letter-spacing:.01em}
 [data-appearance=glass] input[type=text],[data-appearance=glass] input[type=url],[data-appearance=glass] input[type=password],[data-appearance=glass] input[type=number],[data-appearance=glass] select,[data-appearance=glass] textarea,[data-appearance=glass] .selectTrigger{background:#ffffffa6;border-color:#ffffffcc;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 #ffffffd9}
 [data-appearance=glass] input:focus,[data-appearance=glass] textarea:focus,[data-appearance=glass] .selectTrigger:focus-visible{border-color:#0a84ff;box-shadow:0 0 0 3px #0a84ff2e}
@@ -414,6 +499,7 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=glass] .badge{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 [data-appearance=glass] .note{background:#ffffff8c;border:1px solid #ffffffb5}
 [data-appearance=glass] .dialog{background:#ffffffd9;backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%)}
+[data-appearance=glass] .toolDetail{background:#ffffff8c;border:1px solid #ffffffb5}
 [data-appearance=glass] .heroCard{background:linear-gradient(135deg,#3f93ff,#0a6ce0);border:1px solid #ffffff8c;box-shadow:0 12px 34px #0a84ff33,inset 0 1px 0 #ffffff59}
 [data-appearance=glass] .heroCard .btn{color:#0a84ff}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
@@ -422,4 +508,84 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
   [data-appearance=glass] .selectMenu{background:#fff}
 }
 ${PANEL_CSS}
+
+/* ============ 响应式：桌面侧栏 / 平板顶部页签 / 手机紧凑布局 ============
+   1024px 以上保持左侧栏（1024–1279 收窄到 184）；更窄时侧栏变顶部一行：
+   品牌 + 可横滑的分区页签。应用在主题之后，用两段选择器压过主题里的同名覆盖。 */
+@media (max-width:1023px){
+  .shell.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh}
+  .shell .side{flex-direction:row;align-items:center;gap:8px;padding:8px 12px;border-right:0;border-bottom:1px solid var(--dsw-alias-border-l2);min-height:0}
+  .side .brand{flex:none;padding:0 8px 0 2px;gap:7px;font-size:13px;line-height:20px}
+  .side .brandLogo{width:22px;height:22px}
+  .side .nav{flex:1;min-width:0}
+  .side .navList{flex-direction:row;align-items:center;gap:4px;padding:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .side .navList::-webkit-scrollbar{display:none}
+  .side .navGroup{display:contents}
+  .side .navGroupTitle{display:none}
+  .navList .navCell{flex:0 0 auto;height:38px;padding:0 11px;gap:6px;font-size:13px}
+  .navCell .navGlyph{width:15px;height:15px}
+  .navCell .navLabel{flex:none;overflow:visible}
+  .side .sideFoot{display:none}
+  .main .topbar{height:48px;padding:0 20px;gap:12px}
+  .topbar .pageTitle{font-size:14.5px;line-height:22px}
+  .topbar .dirty{height:20px;padding:0 8px;font-size:10px}
+  .panel .scroll{padding:18px 20px 4px}
+  .panel .chatTabs{padding:10px 20px 0}
+  .scroll .grid3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .scroll .summaryActions{margin-left:0}
+  .scroll .serverFields{padding-left:0}
+  .scroll .toolDetail{margin-left:0}
+  .main .saveBar{padding:10px 20px}
+  .foldCard .foldSummary{padding:13px 18px}
+  .foldCard .foldBody{padding:2px 18px 16px}
+}
+@media (max-width:767px){
+  .shell.shell{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  .shell .side{padding:6px 8px;gap:6px}
+  .side .brand{padding:0 2px 0 0;gap:6px;font-size:12px}
+  .side .brandLogo{width:20px;height:20px}
+  .side .navList{gap:2px;padding:1px}
+  .navList .navCell{height:36px;padding:0 9px;gap:5px;font-size:12px}
+  .navCell .navGlyph{width:14px;height:14px}
+  .main .topbar{height:42px;padding:0 12px;gap:8px}
+  .topbar .pageTitle{font-size:14px;line-height:20px}
+  .panel .scroll{padding:12px 12px 4px}
+  .panel .chatTabs{padding:8px 12px 0}
+  .scroll .card{margin-bottom:12px}
+  .scroll .grid2,.scroll .grid3{grid-template-columns:minmax(0,1fr)}
+  .scroll input[type=text],.scroll input[type=url],.scroll input[type=password],.scroll input[type=number],.scroll select,.scroll .select,.scroll .combo,.scroll .keyField,.scroll .row{max-width:none}
+  .scroll input[type=text],.scroll input[type=url],.scroll input[type=password],.scroll input[type=number],.scroll select,.scroll .selectTrigger{min-height:40px}
+  .scroll .selectTrigger{padding:8px 10px;font-size:14px}
+  .scroll .row{flex-wrap:wrap}
+  .scroll .row>input{flex:1 1 180px}
+  .scroll .testRow{gap:8px 10px}
+  .scroll .testRow select{min-width:0;max-width:100%;flex:1 1 160px}
+  .scroll .toolFilters{gap:6px}
+  .scroll input.toolSearch{min-width:0;max-width:none;flex:1 1 160px}
+  .scroll .toolPerm .select{width:100%;max-width:240px}
+  .scroll .toolHead{flex-wrap:wrap;gap:6px}
+  .scroll .toolHead .toolName{flex:1 1 140px}
+  .scroll .rowItem{gap:10px}
+  .scroll .rowActions{flex-wrap:wrap;justify-content:flex-end}
+  .scroll .tabs,.scroll .sectionTabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .scroll .tabs::-webkit-scrollbar,.scroll .sectionTabs::-webkit-scrollbar{display:none}
+  .scroll .tabs .tab,.scroll .sectionTabs .chip{flex:none}
+  .scroll .summaryCard{padding:12px 14px;gap:10px}
+  .scroll .summaryActions{margin-left:0}
+  .scroll .summaryFile{max-width:100%}
+  .scroll .btn,.scroll .chip{height:36px}
+  .scroll .toolMore{height:32px}
+  .scroll .toolGroupHead{padding:11px 0}
+  .main .saveBar{flex-wrap:wrap;padding:8px 12px;gap:6px 10px}
+  .saveBar .saveBarActions{flex-wrap:wrap;justify-content:flex-end;gap:6px}
+  .saveBar .btn{height:36px;padding:0 12px;font-size:12.5px}
+  .foldCard .foldSummary{padding:12px 14px;gap:10px}
+  .foldCard .foldBody{padding:2px 14px 14px}
+  .foldSummary .foldTitle{font-size:14px;line-height:20px}
+  .foldSummary .foldDesc{font-size:11.5px}
+  .foldSummary .foldChevron{width:18px;height:18px}
+}
+@media (min-width:1024px) and (max-width:1279px){
+  .shell.shell{grid-template-columns:184px minmax(0,1fr)}
+}
 `;

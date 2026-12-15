@@ -32,6 +32,10 @@ export interface SettingsBoot {
   readonly appearances: readonly string[];
   readonly appearanceLabels: Record<string, string>;
   readonly appearanceHints: Record<string, string>;
+  /** 安装包版本（关于卡用；读不到时为空串）。 */
+  readonly version?: string;
+  /** 源码仓库地址（关于卡用；读不到时为空串）。 */
+  readonly repoUrl?: string;
   readonly voices: readonly VoiceOption[];
   readonly defaultVoice: string;
   readonly fonts: readonly string[];
@@ -103,7 +107,14 @@ export interface SettingsState {
   prompts: Record<string, string>;
   entry: string;
   petIndex: number;
+  /** 任一草稿脏（保存前的离开确认用它）。 */
   dirty: boolean;
+  /** `/config` 草稿（宠物 / 设置 / MCP 权限…，`savePets` 负责提交）。 */
+  configDirty: boolean;
+  /** 模型表单草稿（`/standalone-ai/settings`，与 `/config` 独立）。 */
+  modelDirty: boolean;
+  /** 当前分区名（吸底保存条按它决定 config 按钮文案）。 */
+  activeTab: string;
   voiceOptions: unknown;
   speechProviders: unknown;
   memoryProviders: unknown;
@@ -119,6 +130,9 @@ export const state: SettingsState = {
   entry: 'main',
   petIndex: 0,
   dirty: false,
+  configDirty: false,
+  modelDirty: false,
+  activeTab: 'dash',
   voiceOptions: null,
   speechProviders: null,
   memoryProviders: null,
@@ -264,11 +278,56 @@ export function setStatus(node: HTMLElement | null, text: string, kind?: 'error'
   node.dataset.ok = kind === 'ok' ? 'true' : 'false';
 }
 
-/** 脏标记：全局一份，保存成功或初次加载后清掉。 */
-export function markDirty(value: boolean): void {
-  state.dirty = value;
+/** 草稿种类：宠物 / 设置共读一份 `/config`；模型表单是独立的一套。 */
+export type DirtyDraft = 'config' | 'model';
+
+/**
+ * 吸底保存条（P0 的统一保存入口）：按两份草稿显示当前能保存的那一条。
+ *
+ * 模型 / 宠物 / 设置三个表单分区**始终显示**（没有改动时按钮置灰，文案写「所有改动已保存」），
+ * 其他分区只在有未保存改动时出现——用户不必为了找保存按钮翻到页面底部。按钮文案沿用三个原有
+ * 保存按钮的写法（「保存宠物配置」/「保存设置」/「保存模型设置」），动作仍由 boot 接到原来的保存函数。
+ */
+export function syncSaveBar(): void {
+  const bar = byId('save-bar');
+  if (!bar) return;
+  const tab = state.activeTab;
+  const always = tab === 'model' || tab === 'pets' || tab === 'settings';
+  const show = always || state.configDirty || state.modelDirty;
+  bar.hidden = !show;
+  const hint = byId('save-bar-hint');
+  if (hint) hint.textContent = state.configDirty || state.modelDirty ? '有未保存的改动' : '所有改动已保存';
+  if (!show) return;
+  const configButton = byId('save-bar-config') as HTMLButtonElement | null;
+  if (configButton) {
+    configButton.hidden = !(state.configDirty || tab === 'pets' || tab === 'settings');
+    configButton.disabled = !state.configDirty;
+    configButton.textContent = tab === 'pets' ? '保存宠物配置' : '保存设置';
+  }
+  const modelButton = byId('save-bar-model') as HTMLButtonElement | null;
+  if (modelButton) {
+    modelButton.hidden = !(state.modelDirty || tab === 'model');
+    modelButton.disabled = !state.modelDirty;
+  }
+  const discard = byId('discard-changes');
+  if (discard) discard.hidden = !(state.configDirty || state.modelDirty);
+  // 表单里的原保存按钮与吸底条保持同一套可用状态：没有改动时同样置灰。
+  const inlineModel = byId('save') as HTMLButtonElement | null;
+  if (inlineModel) inlineModel.disabled = !state.modelDirty;
+  for (const id of ['pet-save', 'settings-save']) {
+    const inlineConfig = byId(id) as HTMLButtonElement | null;
+    if (inlineConfig) inlineConfig.disabled = !state.configDirty;
+  }
+}
+
+/** 脏标记：按草稿分开记；`state.dirty` 是两者的并集（离开确认用它）。 */
+export function markDirty(value: boolean, draft: DirtyDraft = 'config'): void {
+  if (draft === 'model') state.modelDirty = value;
+  else state.configDirty = value;
+  state.dirty = state.configDirty || state.modelDirty;
   const badge = byId('dirty');
-  if (badge) badge.hidden = !value;
+  if (badge) badge.hidden = !state.dirty;
+  syncSaveBar();
 }
 
 /**

@@ -280,3 +280,26 @@ test('wireBalanceQuery：成功打勾、403 打叉，自定义服务商查完仍
   assert.match(nodes.get('balance-result')?.textContent ?? '', /✗ 查询被拒绝（HTTP 500）/);
   assert.equal(nodes.get('balance-result')?.dataset.error, 'true');
 });
+
+test('wireSave：表单输入标成 model 草稿脏，保存成功后清掉（不碰 config 草稿）', async () => {
+  const nodes = installForm();
+  core.markDirty(false, 'config');
+  core.markDirty(false, 'model');
+  const calls: { url: string; method: string; body?: unknown }[] = [];
+  respond(calls, () => ({ body: SETTINGS }));
+  ai.setAiSelects({ protocol: null, service: null });
+  ai.populateAi(SETTINGS);
+  ai.wireSave(
+    nodes.get('settings') as unknown as HTMLFormElement,
+    nodes.get('save') as unknown as HTMLButtonElement,
+    nodes.get('status') as unknown as HTMLElement,
+  );
+  nodes.get('settings')!.fire('input');
+  assert.equal(core.state.modelDirty, true);
+  assert.equal(core.state.configDirty, false, '模型表单不动 /config 草稿');
+  nodes.get('settings')!.fire('submit', { preventDefault: () => undefined });
+  await tick();
+  await tick();
+  assert.equal(core.state.modelDirty, false);
+  assert.equal(core.state.dirty, false);
+});

@@ -212,6 +212,33 @@ export function saveUserConfig(
       },
     };
   };
+  // MCP 段落盘前的白名单清洗：权限条目只留 risk/allow，runner 去首尾空白；未知顶层键已被
+  // mcpValid 拒掉（整包 400），这里只防「合法但多了值」的条目键混进用户层。
+  const cleanMcp = (v: Record<string, unknown>): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    const permissionsRaw = v.permissions;
+    if (permissionsRaw !== undefined) {
+      const permissions: Record<string, { risk?: number; allow?: boolean }> = {};
+      if (permissionsRaw && typeof permissionsRaw === 'object' && !Array.isArray(permissionsRaw)) {
+        for (const [ref, entry] of Object.entries(permissionsRaw as Record<string, unknown>)) {
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+          const rec = entry as Record<string, unknown>;
+          const clean: { risk?: number; allow?: boolean } = {};
+          if (rec.risk !== undefined) clean.risk = Number(rec.risk);
+          if (rec.allow !== undefined) clean.allow = rec.allow === true;
+          if (clean.risk === undefined && clean.allow === undefined) continue;
+          permissions[ref] = clean;
+        }
+      }
+      out.permissions = permissions;
+    }
+    if (v.autoApproveReadOnly !== undefined) out.autoApproveReadOnly = v.autoApproveReadOnly === true;
+    if (v.approvalTimeoutSec !== undefined) out.approvalTimeoutSec = Number(v.approvalTimeoutSec);
+    if (Array.isArray(v.allowedRunners)) {
+      out.allowedRunners = v.allowedRunners.map((one) => String(one).trim());
+    }
+    return out;
+  };
   // 白名单可编辑字段：pets 来自请求体，其余（四个全局开关 / physics / 两个模型 /
   // 对话历史条数）同样只在请求体真的传了时才写（未传则走下面的透传保留，不凭空造值）
   const outConfig: { pets: unknown[]; [key: string]: unknown } = { pets: out };
@@ -234,6 +261,7 @@ export function saveUserConfig(
   if (sp !== undefined) outConfig.speechProvider = sp;
   if (bp !== undefined) outConfig.balanceProvider = bp;
   if (mem !== undefined) outConfig.memory = cleanMemory(mem as Record<string, unknown>);
+  if (mcpBlock !== undefined) outConfig.mcp = cleanMcp(mcpBlock as Record<string, unknown>);
   if (ec !== undefined) outConfig.environmentCity = String(ec).trim();
   if (te !== undefined) outConfig.trayEnabled = te;
   if (ap !== undefined) outConfig.appearance = ap;

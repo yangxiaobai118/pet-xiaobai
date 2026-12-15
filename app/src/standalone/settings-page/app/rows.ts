@@ -62,6 +62,25 @@ export function mount(host: HTMLElement | null, kids: readonly MakeChild[]): voi
   host.append(...nodes);
 }
 
+/**
+ * 空状态：一行说明 + 可选主按钮（P0 的空态 CTA，说明与行动按钮放同一处）。
+ *
+ * @param text - 说明文案。
+ * @param action - 可选的行动按钮（文案 + 点击回调）。
+ * @returns 空状态容器。
+ */
+export function emptyState(
+  text: string,
+  action?: { readonly label: string; readonly onClick: () => void },
+): HTMLElement {
+  return make('div', { class: 'emptyState' }, [
+    make('p', { class: 'empty', text }),
+    action
+      ? make('button', { class: 'btn primary', type: 'button', text: action.label, onclick: action.onClick })
+      : null,
+  ]);
+}
+
 /** 一张带标题的卡，内部再挂子节点。 */
 export function cardWith(title: string, hint: string | null | undefined, kids?: readonly MakeChild[]): HTMLElement {
   const head: MakeChild[] = [
@@ -69,6 +88,68 @@ export function cardWith(title: string, hint: string | null | undefined, kids?: 
     hint ? make('p', { class: 'cardHint', text: hint }) : null,
   ];
   return make('div', { class: 'card' }, head.concat(kids ?? []));
+}
+
+/** 这张卡当前是否展开（重画后沿用）；没有记录时回落到调用方给的默认值。 */
+const foldOpenState = new Map<string, boolean>();
+
+/** 展开箭头：比文字三角更清楚，也更像系统设置里的 disclosure chevron。 */
+export function chevronSvg(className = 'foldChevron'): SVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', className);
+  svg.setAttribute('viewBox', '0 0 20 20');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', 'M6.5 3.5 14 10l-7.5 6.5');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '1.8');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.append(path);
+  return svg;
+}
+
+/**
+ * 可折叠卡片（P1，全设置页共用）：`<details class="card foldCard">` + 标题/说明摘要行。
+ * 参考 Apple HIG disclosure / WinUI SettingsExpander：默认只显示标题与一句说明，点开才看内容。
+ *
+ * @param title - 卡片标题。
+ * @param hint - 折叠时也能看到的一句说明。
+ * @param kids - 展开后的内容。
+ * @param opts - `open: true` 时默认展开（例如当前有待处理事项）。
+ */
+export function foldCard(
+  title: string,
+  hint: string | null | undefined,
+  kids?: readonly MakeChild[],
+  opts: { readonly open?: boolean } = {},
+): HTMLElement {
+  // 同标题的卡片在重画后记住用户的展开状态（例如点一次刷新不应该把刚打开的表单收起来）。
+  const remembered = foldOpenState.get(title);
+  const open = remembered === undefined ? opts.open === true : remembered;
+  return make(
+    'details',
+    {
+      class: 'card foldCard',
+      ...(open ? { open: 'open' } : {}),
+      ontoggle: (event: Event) => {
+        const node = event.currentTarget as HTMLDetailsElement | null;
+        if (node) foldOpenState.set(title, node.open);
+      },
+    },
+    [
+      make('summary', { class: 'foldSummary' }, [
+        make('span', { class: 'foldText' }, [
+          make('span', { class: 'foldTitle', text: title }),
+          hint ? make('span', { class: 'foldDesc', text: hint }) : null,
+        ]),
+        chevronSvg(),
+      ]),
+      make('div', { class: 'foldBody' }, kids ?? []),
+    ],
+  );
 }
 
 /** 相对时间：给「最近一条」这类字段用，比裸时间戳好读。 */

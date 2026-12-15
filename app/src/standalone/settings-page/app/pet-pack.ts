@@ -8,7 +8,7 @@
 import { byId, callApi, make, state } from './core.ts';
 import { confirmDialog } from './overlay.ts';
 import { panels } from './registry.ts';
-import { badge, cardWith as card, mount, rowItem, sinceText } from './rows.ts';
+import { badge, foldCard, mount, rowItem, sinceText } from './rows.ts';
 
 /** 清单里的一只宠物包。 */
 interface PetPack {
@@ -194,7 +194,7 @@ export function petPackCard(): HTMLElement {
   // 包目录也亮出来：搬移就是靠文件管理器往这个目录里放/取，路径不给等于让人自己猜。
   if (petPackView.dir) rows.push(rowItem('▤', '包目录', petPackView.dir, badge('off', '本机')));
   const exportable = state.entry !== 'main';
-  return card(
+  return foldCard(
     '宠物包',
     '导出 = 把当前条目的配置与素材（表情包、动画、角色图）打成目录，存在数据根的 pet-packs/ 下；' +
       '拷到别的机器放进同一个目录就能导入。导出的是已保存到磁盘的那一份。',

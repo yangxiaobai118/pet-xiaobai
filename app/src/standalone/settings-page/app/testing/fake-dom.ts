@@ -21,6 +21,7 @@ export class FakeNode {
   /** 自身文本（没有子节点时就是 textContent；有子节点时按真实 DOM 语义拼起来）。 */
   private ownText = '';
   hidden = false;
+  open = false;
   disabled = false;
   checked = false;
   readOnly = false;
@@ -181,6 +182,8 @@ export const DEFAULT_BOOT = {
   appearances: ['classic', 'macos', 'glass', 'ios'],
   appearanceLabels: { classic: '经典', macos: 'macOS 设置', glass: '液态玻璃', ios: 'iOS 列表' },
   appearanceHints: { classic: '现在这套', macos: '系统设置风', glass: '液态玻璃风', ios: 'iOS 列表风' },
+  version: '0.0.0-test',
+  repoUrl: 'https://example.test/pet-xiaobai',
   voices: [{ id: 'azure/x', name: '音色', tag: '', provider: 'Azure' }],
   defaultVoice: 'azure/x',
   fonts: ['f1'],

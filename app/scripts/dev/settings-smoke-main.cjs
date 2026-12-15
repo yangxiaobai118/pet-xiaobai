@@ -219,8 +219,17 @@ const STEP_DEFS = [
       problems.push(id + '：面板没有可见内容');
     }
   }
+  const groupTitles = S.qa('.navGroupTitle').map((node) => S.text(node));
+  if (groupTitles.join('/') !== '概览/配置/桌宠/应用') {
+    problems.push('侧栏分组标题不对：' + groupTitles.join('/'));
+  }
   if (problems.length > 0) throw new Error(problems.join('；'));
-  return '九个分区都点得开：标题、选中态与面板内容都跟着变（' + tabs.length + ' 个分区）';
+  return (
+    '九个分区都点得开：标题、选中态与面板内容都跟着变（' +
+    tabs.length +
+    ' 个分区）；侧栏四组标题 = ' +
+    groupTitles.join(' / ')
+  );
 })()`,
   },
   {
@@ -245,6 +254,16 @@ const STEP_DEFS = [
   if (baseUrl !== 'https://api.deepseek.com') {
     throw new Error('接口地址应为 https://api.deepseek.com，实际是「' + baseUrl + '」');
   }
+  // P0：模型分区始终显示保存条；选完服务商后模型按钮可用，且只显示模型那一条
+  const bar = S.q('#save-bar');
+  if (!bar || bar.hidden) throw new Error('模型分区没有显示吸底保存条');
+  if (!S.q('#save-bar-model') || S.q('#save-bar-model').hidden) {
+    throw new Error('吸底保存条没显示模型保存按钮');
+  }
+  if (S.q('#save-bar-model').disabled) throw new Error('模型草稿已脏，保存按钮却还是置灰的');
+  if (S.q('#save-bar-config') && !S.q('#save-bar-config').hidden) {
+    throw new Error('只改了模型草稿，保存条却显示了 config 保存按钮');
+  }
   return (
     '服务商下拉 ' +
     items.length +
@@ -253,7 +272,8 @@ const STEP_DEFS = [
     '）；选「DeepSeek 官方」后密钥标签变成「' +
     keyLabel +
     '」、接口地址是 ' +
-    baseUrl
+    baseUrl +
+    '；吸底保存条出现且只显示「保存模型设置」'
   );
 })()`,
   },
@@ -301,10 +321,23 @@ const STEP_DEFS = [
   // 启动卡只读校验：它的按钮会写 HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run，冒烟不点。
   const autostart = S.text(S.q('#autostart-card'));
   if (autostart.indexOf('开机自启') < 0) problems.push('设置分区没有渲染出「启动」卡（#autostart-card）');
+  // P0：改过草稿后吸底保存条出现，config 按钮在设置分区叫「保存设置」；顶栏脏徽标也亮着
+  const bar = S.q('#save-bar');
+  const saveConfig = S.q('#save-bar-config');
+  if (!bar || bar.hidden) problems.push('改过草稿后吸底保存条没有出现');
+  if (!saveConfig || saveConfig.hidden || S.text(saveConfig) !== '保存设置') {
+    problems.push('吸底保存条的「保存设置」按钮不对：' + S.text(saveConfig));
+  }
+  if (!S.q('#dirty') || S.q('#dirty').hidden) problems.push('顶栏 dirty 胶囊没亮');
   if (problems.length > 0) throw new Error(problems.join('；'));
+  // P0：吸底保存条的「保存设置」是第二入口——点了走同一个 savePets（回执落在设置分区的状态行）
+  S.click(S.q('#save-bar-config'), '吸底保存条「保存设置」');
+  await S.waitFor('保存条保存设置成功', () => S.text(S.q('#settings-status')) === '已保存设置。', 15000);
+  await S.waitFor('保存条 config 按钮置灰', () => !S.q('#save-bar-config') || S.q('#save-bar-config').disabled, 15000);
   return (
     '外观 macos / glass / ios / classic 四套都跟着 <html data-appearance> 变、选中态正确，最后切回 classic；' +
-    '「系统通知」开关点一次状态翻转并点回原值（只改草稿，不保存）；autostart 只读校验，未点击（会写 HKCU Run）'
+    '「系统通知」开关点一次状态翻转并点回原值；autostart 只读校验，未点击（会写 HKCU Run）；' +
+    '吸底保存条出现后用它的「保存设置」提交成功（第二入口同函数）'
   );
 })()`,
   },
@@ -407,6 +440,9 @@ const STEP_DEFS = [
   const S = window.__smoke;
   S.tab('mcp');
   await S.waitFor('服务清单卡', () => S.byText('#panel-mcp button', '增加一台服务'), 15000);
+  // P0：空态自带 CTA（说明与按钮同一处），不只是列表下面孤零零一个按钮
+  const emptyCta = S.q('#panel-mcp .emptyState button');
+  if (!emptyCta || S.text(emptyCta) !== '增加一台服务') throw new Error('MCP 空态里没有「增加一台服务」CTA');
   S.click(S.byText('#panel-mcp button', '增加一台服务'), '「增加一台服务」');
   await S.waitFor('新增的服务行', () => S.q('#mcp-name-0'), 8000);
   S.fill(S.q('#mcp-name-0'), 'smoke-echo', '服务名字');
@@ -421,10 +457,26 @@ const STEP_DEFS = [
   const row = S.need(nameNow.closest('.rowItem'), '服务行容器 .rowItem');
   S.click(S.byTextIn(row, 'button', '删除'), '这一行的「删除」');
   await S.waitFor('服务行被移除', () => !S.q('#mcp-name-0'), 15000);
+  // P1：三个页签（服务 / 工具 / 高级）；默认服务页签、空工具页签有搜索框、高级页签有审批项
+  if (!S.q('.summaryCard')) throw new Error('MCP 分区没有顶部摘要');
+  if (!S.q('#mcp-view-servers') || !S.q('#mcp-view-tools') || !S.q('#mcp-view-advanced')) {
+    throw new Error('MCP 分区没有三个页签按钮');
+  }
+  S.click(S.q('#mcp-view-tools'), '工具页签');
+  await S.waitFor('工具页签的搜索框与筛选', () => S.q('#mcp-tool-search') && S.q('#mcp-tool-filter-readonly'), 8000);
+  if (S.q('#mcp-tool-search').value !== '') throw new Error('工具搜索框初始值不是空串');
+  if (S.text(S.q('#mcp-tool-results')).indexOf('还没有挂上 MCP 工具') < 0) {
+    throw new Error('工具页签空态不对：' + S.text(S.q('#mcp-tool-results')));
+  }
+  S.click(S.q('#mcp-view-advanced'), '高级页签');
+  await S.waitFor('高级页签的审批项', () => S.q('#mcp-approval-timeout') && S.q('#mcp-auto-readonly'), 8000);
+  S.click(S.q('#mcp-view-servers'), '服务页签');
+  await S.waitFor('回到服务页签', () => !S.q('#mcp-tool-search') && S.q('#mcp-view-servers').getAttribute('aria-pressed') === 'true', 8000);
   return (
     '点「增加一台服务」新增一台 stdio 服务，填名字 smoke-echo 与命令 echo 后都留在行里（类型 ' +
     typeText +
-    '），出现在清单后点「删除」把它移出草稿；没有点保存，所以 mcp.json 没被改'
+    '），出现在清单后点「删除」把它移出草稿；没有点保存，所以 mcp.json 没被改；' +
+    '摘要 + 服务 / 工具 / 高级三个页签都切得开（工具页签有搜索框与空态，高级页签有审批项）'
   );
 })()`,
   },
@@ -496,7 +548,7 @@ const STEP_DEFS = [
   const S = window.__smoke;
   S.tab('model');
   await S.waitFor('模型连接表单', () => S.q('#service-host .selectValue') && S.q('#baseUrl') && S.q('#save'), 15000);
-  await S.waitFor('#save 可点（设置已读到）', () => !S.q('#save').disabled, 15000);
+  await S.waitFor('#save 可点（上一步的模型草稿仍是脏的）', () => !S.q('#save').disabled, 15000);
   // 前面的 model 步骤把服务商切到了「DeepSeek 官方」：先切回「自定义」，这一步验的就是按当前服务商提交。
   if (S.text(S.q('#service-host .selectValue')) !== '自定义') {
     S.click(S.q('#service-host .selectTrigger'), '服务商下拉 #service-host .selectTrigger');
@@ -529,6 +581,25 @@ const STEP_DEFS = [
   }
   if (JSON.stringify(saved).indexOf(typed) >= 0) problems.push('设置响应里出现了密钥明文（不该回显）');
   if (problems.length > 0) throw new Error(problems.join('；'));
+  // P0：第二入口——再输入一次（只标脏、不改值），用吸底保存条保存，走同一条保存流程
+  if (!S.q('#save-bar-model') || S.q('#save-bar-model').hidden || !S.q('#save-bar-model').disabled) {
+    throw new Error('模型保存成功后，保存条应保留按钮并置灰');
+  }
+  S.fill(S.q('#model'), S.q('#model').value, '#model');
+  await S.waitFor(
+    '模型脏 → 保存条模型按钮可用',
+    () => S.q('#save-bar-model') && !S.q('#save-bar-model').hidden && !S.q('#save-bar-model').disabled,
+    8000,
+  );
+  if (S.text(S.q('#save-bar-model')) !== '保存模型设置') {
+    throw new Error('保存条模型按钮文案不对：' + S.text(S.q('#save-bar-model')));
+  }
+  S.click(S.q('#save-bar-model'), '吸底保存条「保存模型设置」');
+  await S.waitFor(
+    '保存条模型按钮保存后置灰',
+    () => S.q('#save-bar-model') && !S.q('#save-bar-model').hidden && S.q('#save-bar-model').disabled,
+    15000,
+  );
   return (
     '服务商「' +
     service +
@@ -544,7 +615,7 @@ const STEP_DEFS = [
     JSON.stringify(keys) +
     '、profiles.custom=' +
     JSON.stringify(profile) +
-    '，响应里没有密钥明文'
+    '，响应里没有密钥明文；再用吸底保存条的「保存模型设置」提交一次也成功（第二入口同函数）'
   );
 })()`,
   },
@@ -622,7 +693,7 @@ const STEP_DEFS = [
   await S.sleep(150);
   if (S.q('#apiKey').type !== 'text') throw new Error('第三次点眼睛后没变成明文：' + S.q('#apiKey').type);
   S.click(S.q('#save'), '「保存模型设置」#save');
-  await S.waitFor('保存完成', () => S.q('#apiKey').value === '' && !S.q('#save').disabled, 15000);
+  await S.waitFor('保存完成', () => S.q('#apiKey').value === '' && S.q('#save').disabled === true, 15000);
   await S.sleep(200);
   if (S.q('#apiKey').type !== 'password') throw new Error('保存后 #apiKey.type 是 ' + S.q('#apiKey').type + '，应为 password');
   const pressed = S.q('#apiKey-eye').getAttribute('aria-pressed');

@@ -24,7 +24,7 @@ import {
   toggleAssistantChannel,
 } from './assistant.ts';
 import type { AssistantChannelRow } from './assistant.ts';
-import { cardWith } from './rows.ts';
+import { emptyState, foldCard } from './rows.ts';
 
 /** 字段的可选项。 */
 interface FieldOptions {
@@ -251,7 +251,20 @@ export function assistantChannelConfigCard(
   const pendingNow = Array.isArray(pendingChannels) ? pendingChannels : [];
   const body: HTMLElement[] =
     rows.length === 0
-      ? [make('p', { class: 'empty', text: '还没有配置真 IM 通道。选一种类型加一条，填完保存即生效。' })]
+      ? [
+          emptyState(
+            '还没有配置真 IM 通道。选一种类型加一条，填完保存即生效。',
+            types.length > 0
+              ? {
+                  label: '添加第一条通道',
+                  onClick: () => {
+                    const add = byId('assistant-channel-add');
+                    if (add) add.click();
+                  },
+                }
+              : undefined,
+          ),
+        ]
       : rows.map((row, index) => {
           const overridden = overriddenOf(row.type);
           const pendingOne = pendingNow.find((one) => one && String(one.id) === row.id);
@@ -383,6 +396,7 @@ export function assistantChannelConfigCard(
       make('span', { class: 'fieldHint', text: '新增通道：' }),
       select as unknown as HTMLElement,
       make('button', {
+        id: 'assistant-channel-add',
         class: 'btn',
         type: 'button',
         text: '添加通道',
@@ -430,22 +444,23 @@ export function assistantChannelConfigCard(
   ];
 
   // 保存前先给「现在生效的是什么」：用户改完表单最想知道的就是这一条。
-  const liveLine = make('p', {
-    class: 'fieldHint',
-    id: 'assistant-live',
-    text:
-      (liveList.length === 0
-        ? '当前还没有真 IM 通道生效（回环通道只在本机）'
-        : '当前已生效：' + liveList.map((one) => String(one.id || '')).join('、')) +
-      (pendingNow.length > 0
-        ? ' · 未生效：' + pendingNow.map((one) => String(one.label || one.id)).join('、') + '（原因见上面「未启用」卡）'
-        : ''),
-  });
-  return cardWith(
+  const liveText =
+    (liveList.length === 0
+      ? '当前还没有真 IM 通道生效（回环通道只在本机）'
+      : '当前已生效：' + liveList.map((one) => String(one.id || '')).join('、')) +
+    (pendingNow.length > 0
+      ? ' · 未生效：' + pendingNow.map((one) => String(one.label || one.id)).join('、') + '（原因见上面「未启用」卡）'
+      : '');
+  const liveLine = make('p', { class: 'fieldHint', id: 'assistant-live', text: liveText });
+  const configHint = foldCard(
     '通道配置',
-    '凭证与白名单存到 <数据根>/assistant-channels.json（0600 / 仅当前用户）。环境变量优先：被覆盖的字段在下面是只读的；密钥只回「有没有」，值不回显。每条通道平时只占一行摘要，点「编辑」才铺开表单。',
-    // 保存动作与通道摘要都放最上面：加完/保存完就能看到那条通道现在是什么状态。
+    liveText + (assistantChannelView.dirty ? ' · 有未保存的改动' : ''),
+    // 保存动作与通道摘要都放上面：展开后加完/保存完就能看到那条通道现在是什么状态。
     [
+      make('p', {
+        class: 'cardHint',
+        text: '凭证与白名单存到 <数据根>/assistant-channels.json（0600 / 仅当前用户）。环境变量优先：被覆盖的字段在下面是只读的；密钥只回「有没有」，值不回显。每条通道平时只占一行摘要，点「编辑」才铺开表单。',
+      }),
       ...head,
       liveLine,
       make('div', { class: 'testRow' }, actions),
@@ -453,4 +468,5 @@ export function assistantChannelConfigCard(
       ...(addRow.length > 0 ? [make('div', { class: 'testRow' }, addRow)] : []),
     ],
   );
+  return configHint;
 }

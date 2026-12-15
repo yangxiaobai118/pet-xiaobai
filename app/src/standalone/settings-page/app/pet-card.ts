@@ -10,7 +10,8 @@ import { avatarRow } from './avatar.ts';
 import { confirmDialog, createSelect } from './overlay.ts';
 import { currentPets, renderPetsPanel } from './pets.ts';
 import type { PetDraft } from './drafts.ts';
-import { button, card, cornerLabel, displayLabel, numberField, selectField, textField, toggleRow } from './widgets.ts';
+import { foldCard } from './rows.ts';
+import { button, cornerLabel, displayLabel, numberField, selectField, textField, toggleRow } from './widgets.ts';
 
 /** 宠物选择器 + 新增/删除。 */
 export function petBar(): HTMLElement {
@@ -92,10 +93,15 @@ export function petCard(): HTMLElement {
   const list = currentPets();
   const pet = list[state.petIndex];
   if (!pet) {
-    return card('宠物', null, [
-      make('p', { class: 'empty', text: '这个条目下还没有实例，点「新增」加一只。' }),
-      make('div', { class: 'testRow' }, [button('新增', addPet)]),
-    ]);
+    return foldCard(
+      '宠物',
+      '这个条目下还没有实例，点开新增一只',
+      [
+        make('p', { class: 'empty', text: '这个条目下还没有实例，点「新增」加一只。' }),
+        make('div', { class: 'testRow' }, [button('新增', addPet)]),
+      ],
+      { open: true },
+    );
   }
   if (!pet.position) pet.position = { corner: 'bottom-right', marginX: 40, marginY: 40 };
   const position = pet.position as { corner?: string; marginX?: number; marginY?: number };
@@ -218,11 +224,14 @@ export function petCard(): HTMLElement {
       make('p', { class: 'fieldHint', text: '发给模型的 system = 这段 + 自动追加的名字与时间背景，别在这里重复写。' }),
     ]),
   ];
-  return card(
-    '宠物',
-    '这里编辑的是 ' + (state.entry === 'main' ? '默认条目' : state.entry) + ' 的实例；改动在点保存后写盘。',
-    children,
-  );
+  const hint =
+    (state.entry === 'main' ? '默认条目' : state.entry) +
+    ' · ' +
+    String(list.length) +
+    ' 只 · 当前：' +
+    (pet.name || pet.id) +
+    ' · 改动保存后写盘';
+  return foldCard('宠物', hint, children);
 }
 
 /** 条目人设提示：占位符里放的就是条目人设正文，这里只说规则。 */

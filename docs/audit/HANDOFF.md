@@ -1364,3 +1364,271 @@ classic 零覆盖（`[data-appearance=classic]` 必须是 0 条）。
 
 **提交**：§10.7–§10.18 全部改动已于 2026-12-15 提交并推送为 `7826342`（分支 `independent-main`），
 推送前 `gate.sh` full 11 项全绿，推送后工作树干净。
+
+## 10.19 设置客户端 P0（2026-12-15）
+
+**需求**：`SETTINGS-CLIENT-PROPOSAL.md` §8 的 P0 六件事：吸底保存条（第二入口）、侧栏四组 + 组标题、
+输入列 ≤640、About 折叠卡（版本 / 数据目录 / 日志 / 仓库）、空状态 CTA、顶栏 dirty 胶囊。
+验收：quick 门禁 + 14 步冒烟 14/14 + 四套外观 × 3 分区截图 + classic 零覆盖；硬约束是不动九分区
+`data-tab` / `panel-<tab>` 与三个原保存按钮的 id / 文案，不引入 `localStorage`。
+
+**改法**：
+
+- **保存条**（`chrome.ts` + `core.ts` + `boot.ts`）：`.main` 末尾新增 `#save-bar`（`#save-bar-config` /
+  `#save-bar-model` / `#discard-changes`，初始 hidden）。`state` 的脏标记拆成 `configDirty` / `modelDirty`
+  （`state.dirty` 仍是并集，beforeunload 不变）；`markDirty(value, draft = 'config')` + 新 `syncSaveBar()`：
+  只按脏的草稿显示按钮（宠物分区里 config 文案是「保存宠物配置」，其余「保存设置」；模型「保存模型设置」），
+  同一时刻最多两个。boot 的第二入口与分区里同一动作：config → `savePets(...)`，模型 → 原 `#save` 的 click；
+  「放弃改动」重读 `/config` / `/standalone-ai/settings`，其中一边读回失败时保留那一份草稿并说明。
+  模型侧（`ai.ts` / `model-picker.ts`）的脏标记改走 `'model'`，`#settings` 表单的 `input`/`change` 也标
+  model 脏，保存成功 / `loadAi` 成功清掉；`savePets` 在保存期间把 `#save-bar-config` 一起禁用。
+- **侧栏四组**（`chrome.ts` + `style.ts`）：`navList` 里按 概览（首页、聊天）/ 配置（助理、模型、MCP、插件）/
+  桌宠（宠物、记忆）/ 应用（设置）包 `.navGroup` 与 `.navGroupTitle`；`data-tab` 与顺序没动。
+  macos / ios 原来靠 `nth-child(2)/(6)` 做的分组边距换成 `.navGroup` 规则；`<768px` 隐藏分组标题。
+- **输入列限宽**（`style.ts`）：`.scroll` 内 text/url/password/textarea ≤640、number ≤160、
+  select 与 `.select` ≤420、`.combo` / `.keyField` / `.row` ≤640（不碰聊天面板）。
+- **关于卡**（新 `about.ts` + `chrome.ts` 的 `#about-card`）：`<details class="card aboutCard">` 默认收起，
+  四行：版本 / 数据目录（meta.storage 的 userData，回落 meta.user）/ 日志（meta.logs）/ 仓库；
+  版本由 `settingsBootData()` 注入（读 package.json 的 version）；仓库地址用 `PROJECT_REPO_URL`
+  常量（本项目 fork 仓库，不再读 package.json 的上游署名地址，见 §10.22）；boot 在 `loadPets` 成功后渲染。
+- **空状态 CTA**（`rows.ts` 新 `emptyState(text, action?)`）：MCP 服务清单空态（「增加一台服务」，
+  空清单时顶部的同名行隐藏，按钮就在空态里）、助理通道空态（「添加第一条通道」，点了触发原来的添加按钮）、
+  插件清单空态（「安装插件包」，聚焦安装目录输入框）、记忆概览空态（「去聊天」）。
+- **顶栏 dirty**：`.dirty` 改成圆角胶囊（边框 + 底色 + 11px），隐藏逻辑不变。
+- **主题覆盖**：macos / ios / glass 各补了保存条与分组标题规则；classic 仍然 **0 条**覆盖
+  （`settingsStyle` 里 `[data-appearance=classic]` 的出现次数由静态测试钉为 0；基础样式本身就是 classic）。
+- **顺手修一个真实配置回写 bug**（`host/config/save.ts`）：`saveUserConfig` 校验了 `mcp` 段并把它算进
+  `bodyOwned`，却从未写 `outConfig.mcp` —— 设置页（宠物 / 设置 / MCP 权限）任何一次保存都会把用户层
+  `main.mcp` 整段抹掉（`allowedRunners` 掉回默认，白名单里的 `echo` 等 runner 消失）。新增 `cleanMcp`
+  按白名单写回（权限条目只留 risk/allow、runner 去空白），`config.test.ts` 补 4 条单测。
+  这个 bug 是新冒烟里「用保存条保存设置」触发的，真实使用里同样存在。
+- **截图工具**（`settings-shot-main.cjs`）：补 `will-prevent-unload` 忽略——带脏状态的页面
+  `beforeunload` 会拦住关闭，带 `--click` 的截图以前会挂住不退出。
+
+**验证**：
+
+- `pnpm test`：4222 条 / **4219 通过** / 0 失败 / 3 skip。
+- settings 相关单测 **120 条**全过（新增 savebar 3、about 2、emptyState 1、P0 静态契约 1、ai 表单脏 1）；
+  `config.test.ts` **191 条**全过（新增 MCP 保存 4 条）。
+- `node scripts/dev/settings-smoke.mjs`：**14/14**（新增断言：侧栏四组标题；模型分区保存条出现且只显示
+  模型按钮；设置分区用保存条「保存设置」真的保存成功；MCP 空态 CTA；模型用保存条再保存一次）。
+- 截图（`app/shots/p0-*.png`，该目录被 .gitignore 忽略）：四套外观 × settings / model / mcp 三张一套；
+  settings 那张用 `--click <当前外观>` 触发脏状态，能看到胶囊 + 保存条；另拍了
+  `p0-classic-settings-5p*.png` 看「关于」卡。
+- `bash docs/audit/gate.sh quick` 全绿；`node scripts/dev/assistant-e2e.mjs` 全过。
+- 重建并部署 `E:\verify`（保留 `data/`），asar md5 `85eb42722b189dca56af0798837829b5`；
+  重启后 `/health` 200、`/assistant/channels` 200（loopback + telegram）、`/agent/mcp` 44 个工具 /
+  19 个 `readOnlyHint`，设置页 HTML 里已有 `#save-bar` / `#about-card` / 4 个 `navGroupTitle`。
+
+**未提交**：本轮（到 §10.20 完成时共 24 个已改文件 + 4 个未跟踪文件）等用户明确说「提交」后再走 `.githooks/pre-push` 全量门禁。
+
+## 10.20 MCP 分区改版（摘要 + 服务 / 工具 / 高级页签 + 折叠 + 搜索）（2026-12-15）
+
+**需求**：用户截图反馈：MCP 页「一大串全列出来、要上下翻很久」。根因：44 个工具被渲染两遍
+（`已挂工具` + `权限配置（P3）` = 88 行），每台服务的全部字段无条件展开，没有搜索 / 折叠 / 分页。
+方案见 `docs/audit/MCP-SETTINGS-UX-PROPOSAL.md`（参考 Apple HIG / 微软 Settings 模式，按推荐=三个页签）。
+
+**改法**（只动 `settings-page/mcp.ts`、`style.ts` 与测试 / 冒烟；host 接口没动）：
+
+- **顶部摘要卡**（`.mcpSummary`）：`#mcp-live`（已连接 / 清单台数）、`工具 N · 声明只读 R · 自定义权限 C`、
+  `配置：mcp.json 路径`、`重读 mcp.json` 按钮与重挂状态。
+- **三个页签**：`#mcp-view-servers` / `#mcp-view-tools` / `#mcp-view-advanced`，只渲染当前页签；
+  `mcpView` 新增 `tab / openServer / toolQuery / toolFilter / toolLimit / openGroups / openTools`。
+- **服务页签**：每台服务折叠成一行摘要（名字 + 地址/命令 + 状态/工具数/错误；右侧状态徽标 / 测试连接 / 删除），
+  点行展开；同一时刻只展开一台（手风琴）；新增自动展开并聚焦 `#mcp-name-0`；`#mcp-live` / `#mcp-name-0` /
+  `#mcp-type-0` / `#mcp-command-0`、保存并重连 / 确认覆盖 / dirty hint 全保留。
+- **工具页签**：把「已挂工具」与「权限配置（P3）」两张重复卡合并为「工具与权限」：
+  - 搜索框 `#mcp-tool-search`（名称 / 描述 / 服务，输入时只重画 `#mcp-tool-results`，不整页重画，IME 与焦点不丢）；
+  - 筛选 chip：`全部` / `声明只读`（`readOnlyHint=true`）/ `已改`（有自定义权限）；`#mcp-tool-count` 显示
+    `显示 N / 过滤后 / 共 M`（宿主 `readOnly` 在本机 44 个工具全为 false，用它做「只读」会得到 0 条，所以按声明只读筛）；
+  - 按服务分组（默认全部收起；搜索 / 筛选时自动展开），组内每页 12 条 + `显示剩余 N 个`（再点 +12）；
+  - 每个工具一行：`mcp:server:tool` + 已改 / 声明只读 + 风险徽标；点开才出现描述、风险覆盖下拉
+    （`mcp-risk-<slug>`）与免审勾选（`mcp-allow-<slug>`）。
+  - 权限改动仍走 `setMcpPermission` → `markDirty(true)` → P0 吸底保存条出现「保存设置」。
+- **高级页签**：原「权限配置（P3）」里的全局项收进来：`#mcp-approval-timeout`、`#mcp-auto-readonly`、
+  `#mcp-save`（`savePets('mcp-status')`）与 `#mcp-status`；逐工具覆盖去工具页签展开某个工具。
+- **样式**（`style.ts`）：`.mcpSummary / .sectionTabs / .expanderChevron / .serverRow / .serverFields / .toolFilters /
+.toolGroup / .toolGroupHead / .toolRow / .toolHead / .toolDetail / .toolPerm / .toolMore` 基础样式（classic）
+  - macos / ios / glass 小覆盖；classic 仍 0 条 `[data-appearance=classic]`。不引新依赖、不用 `localStorage`。
+- **单测**（`mcp.test.ts`）：`filterMcpTools`（名 / 描述 / 服务搜索 + 声明只读 / 已改筛选）、摘要 + 三页签、
+  服务折叠 → 展开、工具分组折叠 / 展开 / 详情控件 / 搜索计数、高级页签既有 id；settings 定向 123 条全过。
+- **冒烟**（14 步不变）：`mcp` 步骤新增断言——摘要存在、三个页签切得开、工具页签有搜索框且空态正确、
+  高级页签有审批项；**14/14 通过**。
+- **真机读数**（1680×1100 窗口，`E:\verify` 当前用户数据：1 台已连接、44 工具）：
+  工具页签默认折叠 `显示 0 / 44 个` 一屏；展开第一组 = 12 行 + 「显示剩余 32 个」，`.scroll` 高度 1051（仍在视口内）；
+  搜索 `update_settings` → 3 行（名 / 描述命中）；展开工具出现风险下拉 / 免审勾选；
+  摘要 `工具 44 · 声明只读 19 · 自定义权限 0`。截图：`app/shots/p1-mcp-tools-live.png`（折叠）、
+  `p1-mcp-tools-expanded.png`（展开第一组）、`p1-mcp-servers.png`（`--seed-mcp` 两台折叠）。
+- `pnpm test`：**4225 条 / 4222 通过 / 0 失败 / 3 skip**；`gate.sh quick` 全绿；`assistant-e2e.mjs` 全过。
+- 重建并部署 `E:\verify`（保留 `data/`），asar md5 `2b748a418f93d6acf9c7e5fbeb978553`；
+  重启后 `/health` 200、MCP `us-xs-ui:connected`、44 工具 / 19 个 `readOnlyHint`。
+
+**未提交**：含 §10.19 一起，共 24 个已改文件 + 4 个未跟踪文件（`about.ts`、`about.test.ts`、`savebar.test.ts`、
+`MCP-SETTINGS-UX-PROPOSAL.md`）；等用户说「提交」。
+
+## 10.21 同一套「折叠 / 摘要」铺到全部设置分区（2026-12-15）
+
+**用户反馈**：「所有的都要修改，为什么只修改了 MCP 界面的」——MCP 的改法（摘要 + 折叠 + 搜索 + 分页）
+要铺到其余设置类分区，不能只有 MCP 变短。
+
+**共用部件**：
+
+- `rows.ts` 新增 `foldCard(title, hint, kids, {open?})`：`<details class="card foldCard">` +
+  `<summary class="foldSummary">`（标题 + 一句说明 + 箭头）+ `foldBody`；默认收起，`open: true` 才展开。
+- `style.ts` 新增 `.foldCard / .foldSummary / .foldText / .foldTitle / .foldDesc / .foldChevron / .foldBody`
+  基础样式（classic）+ macos / ios 小覆盖；`.foldBlock`（卡片内部的「高级」小节，例如模型表单里的语音密钥）。
+- MCP 的 `.mcpSummary*` 泛化为 `.summaryCard / .summaryMain / .summaryLine / .summaryFile / .summaryActions`，
+  助手页顶部摘要复用同一套。
+- 仍无 `localStorage`、无新依赖、classic 保持 0 条 `[data-appearance=classic]`。
+
+**各分区改了什么**：
+
+- **设置**：`全局开关`（10 项，摘要写明）、`语音`、`外观与字体`、`环境与定位`、`高级` 全部改成 foldCard
+  （外观卡保留展开；启动 / 安全 / 关于不变）。以后每一项都是「标题 + 一句说明」点开再看。
+- **宠物**：`拖拽与抛掷手感`、`动作频率`、`宠物包` 改成 foldCard；实例编辑卡与宠物选择器保留展开。
+- **模型**：静态表单里的 DeepSeek / Azure 语音密钥 / 区域三块收进 `<details class="foldBlock">`（默认收起）；
+  `对话上下文` 与 `余额` 两张小卡也改成 foldCard；模型状态与「模型连接」主表单保持展开。
+- **记忆**：`长期记忆` 配置卡改成 foldCard；会话记忆明细改为**只渲染最近 10 轮**（`memoryView.limit`），
+  底部 `显示更早的 N 轮` 每次 +20；顶部显示 `共 M 轮，显示最近 N 轮`。原来的 200 轮全渲染会拉出很长页面。
+- **助理**：顶部新增 `.summaryCard`（通道 / 未启用 / 会话 / 出站 / 待确认计数）；`会话映射`、`出站队列`、
+  `待确认`（有待确认时默认展开）、`发一条测试消息` 改成 foldCard；通道 / 未启用 / 通道配置保持展开。
+- **插件**：已装插件卡提示补上 `已装 N 个 · 启用 M 个`；`代码插件` 改 foldCard；`安装插件包` 改 foldCard
+  （清单为空时默认展开，保证空态 CTA 聚焦输入框时是可见的）。
+- **首页 / 聊天**：本身分别是状态卡网格与聊天窗，没有长表单/长列表，本轮不改结构（说明写在方案文档里）。
+
+**测试改动**：
+
+- `globals.test.ts` 里依赖「卡片 children 下标」的断言改成走 `foldBody`（`memoryCard` / `motionCard` /
+  `environmentCard` / `globalFlagsCard`）；`panels-rows.test.ts` 新增 `foldCard` 结构用例。
+- `settings` 定向单测 **124 条全过**；全量 `pnpm test` **4226 条 / 4223 通过 / 0 失败 / 3 skip**。
+- `settings-smoke` **14/14**（隐藏的开关也能被现有选择器点到，所以 `#g-notify` 等用例不动仍过）；
+  `gate.sh quick` 全绿。
+- 真机同数据（`E:\verify` 当前数据）页面高度对比（1680×1100，单位 px）：
+  - 设置：2029 → **1484**（`全局开关` 收起来后一屏半以内）
+  - 记忆：2471 → **1635**（79 轮只显示最近 10 轮）
+  - 模型：1478 → **1340**（语音密钥收进折叠 + 上下文 / 余额折叠）
+  - 助理、宠物、插件、MCP、首页：分别为 1342 / 1522 / 1051 / 1051 / 1051（助理摘要与前一轮折叠已生效）
+  - 截图：`app/shots/p3-live-<tab>.png`、`p2-classic-settings.png`、`p2-classic-pets.png`
+    （shots 目录被 .gitignore 忽略）。
+- 重建并部署 `E:\verify`（保留 `data/`），asar md5 `a2415a35da7431ad4374ca16ed1bbdc8`；
+  重启后 `/health` 200。
+
+**未提交**：与 §10.19 / §10.20 一起（总量见交接页头部）。
+
+## 10.22 关于卡的仓库链接指向本项目（2026-12-16）
+
+**用户反馈**：「仓库不对」——关于卡里「仓库」打开的是 `https://github.com/PC2005-cloud/pet-xiaobai`
+（上游基线），不是这个分支自己的仓库 `https://github.com/yangxiaobai118/pet-xiaobai`。
+
+**原因**：§10.19 的 `packageInfo()` 读的是 `package.json` 的 `repository.url`，而该字段一直保留
+上游署名地址（`PC2005-cloud/pet-xiaobai`，`bugs.url` 甚至写成 `PC2005-cloud/app`）。
+
+**改法**：
+
+- `settings-page.ts` 不再从 `package.json` 推导仓库链接：新增导出常量
+  `PROJECT_REPO_URL = 'https://github.com/yangxiaobai118/pet-xiaobai'`，`settingsBootData()` 用它；
+  `packageInfo()` 收敛为 `packageVersion()`，只读 `version`。
+- `package.json` 的 `repository` / `homepage` / `bugs` **不动**：那里是上游署名与发布元数据，
+  与「这个页面该链接到哪个仓库」是两件事，不混用。
+- `settings.test.ts` 新增静态用例：`settingsBootData()` 的 `repoUrl` 必须是本项目地址，
+  且不得出现 `PC2005-cloud/`。
+
+**验证**：
+
+- `pnpm run typecheck` 通过；`settings` 定向用例（`settings.test.ts` + `about.test.ts`）9/9；
+- 全量 `pnpm test`：**4227 条 / 4224 通过 / 0 失败 / 3 skip**；`settings-smoke` **14/14**；
+  `gate.sh quick` 全绿；
+- 重建并部署 `E:\verify`（保留 `data/`），asar md5 `9ca0ff551730551a30d36bea99e876b1`；
+  重启后 `/health` 200，拉 `/standalone-ai/settings.js` 实测 `"repoUrl":"https://github.com/yangxiaobai118/pet-xiaobai"`、
+  `"version":"0.4.15"`。
+
+**未提交**：与 §10.19–§10.21 一起（等用户说「提交」）。
+
+## 10.23 全页折叠收口 + 常驻保存条 + 大号 SVG 箭头（2026-12-16）
+
+**用户反馈**（三张截图）：模型连接表单还没有折叠；长页面里看不到保存按钮，要翻到底；
+折叠箭头太小太难看；要求「所有地方」都按大厂标准优化得简洁明了。
+
+**改法**：
+
+- **模型连接也折叠**：`chrome.ts` 里 `#model-connect` 改成 `<details class="card foldCard">`，
+  默认收起；摘要 `#model-connect-hint` 由 `ai.ts` 动态写「服务商 · 模型 · 密钥状态」。
+  表单底部的隐私说明 / 状态 / 原来的 `#save` 留在折叠卡外，卡片收起时也能一眼看到。
+- **剩下的大卡片全部收进同一套 foldCard**：
+  - 模型：`模型状态`（摘要显示当前服务商·模型·已配置/待配置）；设置：`外观`、`启动`、`安全`；
+  - 宠物：实例编辑卡（摘要：条目 · 几只 · 当前哪只）；
+  - 助理：`通道`、`未启用`、`通道配置`（摘要带当前生效 / 未生效状态）；
+  - 插件：`已装插件`、静态「插件是什么」说明（安装包/代码插件原本就折叠）；
+  - 记忆：`记忆概览`、`长期记忆摘要`、`会话记忆`；
+  - 聊天执行记录：`工具执行与审批记录`；关于卡改用同一个 foldCard。
+  - MCP 保留「摘要 + 服务 / 工具 / 高级页签」：每个页签只渲染一块，服务行与工具行各自是折叠行，
+    不再给顶部面板套第二层折叠；MCP 的箭头也换成了同一套 SVG chevron。
+- **展开状态记忆**：`rows.ts` 的 `foldCard` 按标题在内存里记住展开状态（不落 localStorage），
+  重画后仍保持展开——刷新助理列表、记忆分页、自启动开关后不会把用户刚打开的表单收起来。
+- **保存按钮随手可用**：`core.ts` 的 `syncSaveBar()` 改为：
+  - `模型` / `宠物` / `设置` 三个表单分区**始终显示**吸底保存条；
+  - 干净时显示「所有改动已保存」，保存按钮置灰；脏了变「有未保存的改动」并点亮「保存设置 /
+    保存宠物配置 / 保存模型设置」与「放弃改动」；
+  - 其他分区仍只在有脏草稿时出现保存条；
+  - 表单里原有的 `#save` / `#pet-save` / `#settings-save` 与保存条共用同一套可用状态（干净时也置灰），
+    避免两处按钮一个亮一个灰。
+- **箭头重做**：`rows.ts` 导出 `chevronSvg()`（20 视窗、1.8 描边、20px 显示）；`foldSummary`
+  整行 hover / active / focus 可见，箭头随 `open` 旋转；卡片内 `foldBlock` 也换成 CSS chevron；
+  MCP 的 `expanderChevron` 与服务行图标改用同一 SVG，页面里不再有 `▸ / ▾` 文字三角。
+- **主题**：`.foldSummary` 全部走令牌；macos / ios / glass 各补一条 `.foldCard{padding:0}`；
+  classic 仍保持 **0 条** `[data-appearance=classic]` 覆盖。
+
+**测试与验收**：
+
+- `settings` 定向单测 **128 条全过**；全量 `pnpm test` **4230 条 / 4227 通过 / 0 失败 / 3 skip**；
+  `typecheck`、`gate.sh quick` 全绿；`settings-smoke` **14/14**（保存条断言改为「按钮保留但置灰 / 脏后点亮」）。
+- 离屏截图（临时数据根）：`p4-model2.png`（模型全部折叠 + 常驻保存条）、
+  `p4-model-open.png`（模型连接展开）、`p4-settings.png`、`p4-pets.png`、`p4-memory.png`、
+  `p4-plugins.png`、`p4-assistant.png`、`p4-mcp.png`（都在 `app/shots/`，该目录被 .gitignore 忽略）。
+- 重建并部署 `E:\verify`（保留 `data/`），asar md5 `58224e1c48cca81c129ddd85e9f3cf94`；
+  重启后 `/health` 200；拉 `/standalone-ai/settings.js` 确认 `model-connect-hint` /「所有改动已保存」都在，
+  `repoUrl` 仍是 `https://github.com/yangxiaobai118/pet-xiaobai`；`GET /pet-xiaobai/agent/mcp` 仍是 1 台服务 / 44 个工具。
+
+**未提交**：与 §10.19–§10.22 一起，现为 34 个已改 + 4 个新增（等用户说「提交」）。
+
+## 10.24 设置页自适应电脑 / 平板 / 手机（2026-12-16）
+
+**用户要求**：打开的 AI 设置页面要自适应电脑、手机、pad。
+
+**改法**：
+
+- `chrome.ts` 的 viewport 元信息加 `viewport-fit=cover,interactive-widget=resizes-content`：
+  允许铺到刘海屏安全区，手机软键盘弹出时收缩内容视口而不是盖住输入框。
+- 响应式 CSS 追加在主题之后（用两段选择器压过 macos / ios / glass 的同名覆盖）：
+  - **≥1280 桌面**：保持 208px 左侧栏；**1024–1279** 侧栏收窄到 184px，内容区更宽。
+  - **≤1023 平板 / 手机**：外壳改成单列，侧栏变成顶部一行——品牌 + 可横滑的九个分区页签；
+    隐藏分组标题、滚动条与 sideFoot；页签高 38px，图标 15px；`height:100dvh` 适配移动浏览器地址栏；
+    3 列统计卡降为 2 列；吸底保存条和折叠卡内边距同步收窄。
+  - **≤767 手机**：品牌与页签再收一档；`.scroll` 内边距 12px；`grid2 / grid3` 全部单列；
+    输入框 / 下拉 / 组合框 / 密码框 / 行容器取消 640px / 420px 限宽，输入框与下拉至少 40px 高；
+    添加通道下拉、工具搜索框、工具标题行、行操作区允许换行；tab 行只剩横滑；
+    保存条允许换行、按钮 36px；折叠标题 14px、箭头 18px；`.shell` 用 `env(safe-area-inset-*)` 让出安全区。
+- `boot.ts` 的 `selectTab` 在选中后调用 `scrollIntoView({ block: 'nearest', inline: 'nearest' })`，
+  窄屏顶部页签横滑时，从代码切过去的页签（例如「设置」）会自动滚进视口。
+- 同时把 `chrome.ts` 里三处静态折叠卡的 SVG chevron 路径补齐到与 `rows.ts` 相同的
+  20px 视窗 / 1.8 描边版本（上一轮只换了动态卡片）。
+
+**验证**：
+
+- `settings` 定向单测 **129 条全过**（新增 viewport / 响应式静态断言）；`typecheck` 通过；
+  全量 `pnpm test` **4231 条 / 4228 通过 / 0 失败 / 3 skip**；`gate.sh quick` 全绿。
+- `settings-smoke` **14/14** 在三种窗口下各跑一遍：**1680×1100（桌面）、820×1180（平板）、390×844（手机）**。
+- 离屏截图（`app/shots/`，被 .gitignore 忽略）：
+  - 手机：`p5-phone-model.png`、`p5-phone-model-open.png`、`p5-phone-settings.png`、`p5-phone-mcp.png`、
+    `p5-phone-plugins.png`、`p5-phone-pets.png`、`p5-phone-assistant.png`、`p5-phone-chat.png`、
+    `p5-phone-dash.png`、`p5-phone-memory.png`、`p5-phone-model-ios.png`；
+  - 平板：`p5-tablet-model.png`、`p5-tablet-settings.png`、`p5-tablet-mcp.png`；
+  - 1024 笔记本：`p5-1024-model.png`。
+    手机下顶部为「品牌 + 横滑页签」，内容单列，保存条仍在底部可见；平板九页签能一行放下；
+    1024 时左侧栏 184px、内容区正常；iOS 主题下响应式覆盖也生效。
+- 重建并部署 `E:\verify`（保留 `data/`），asar md5 `25220d0c25db2ade3c22a48ed7c998d6`；
+  重启后 `/health` 200，HTML 带 `viewport-fit=cover` / `interactive-widget=resizes-content`，
+  `settings.css` 带 `max-width:1023px` / `100dvh` / `max-width:767px` / `1024–1279` 四条规则，
+  `GET /pet-xiaobai/agent/mcp` 仍是 1 台服务 / 44 个工具。
+
+**未提交**：与 §10.19–§10.23 一起，仍是 34 个已改 + 4 个新增（等用户说「提交」）。

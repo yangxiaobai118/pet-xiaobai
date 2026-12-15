@@ -9,7 +9,7 @@
  * @module pet-xiaobai/src/standalone/settings-page/app/pets
  */
 
-import { applyAppearance, byId, callApi, markDirty, setStatus, state } from './core.ts';
+import { applyAppearance, byId, callApi, markDirty, setStatus, state, syncSaveBar } from './core.ts';
 import type { ConfigMap, GlobalsDraft, McpDraft, MemoryDraft, PetDraft, WeightsDraft } from './drafts.ts';
 import { FALLBACK_FONT, FALLBACK_PHYSICS, FALLBACK_WEIGHTS, DEFAULT_VOICE_ID } from './core.ts';
 import { confirmDialog } from './overlay.ts';
@@ -359,7 +359,11 @@ type SaveReply = Partial<ConfigMap> & {
 export async function savePets(statusId?: string): Promise<void> {
   const status = byId(statusId ?? 'pet-status');
   // 两个按钮提交的是同一份体（pets + 全局字段）：保存期间都禁掉，免得连点写出两次。
-  const both = [byId('pet-save') as HTMLButtonElement | null, byId('settings-save') as HTMLButtonElement | null];
+  const both = [
+    byId('pet-save') as HTMLButtonElement | null,
+    byId('settings-save') as HTMLButtonElement | null,
+    byId('save-bar-config') as HTMLButtonElement | null,
+  ];
   if (state.entry === 'main' && currentPets().length === 0) {
     setStatus(status, '默认条目至少要保留一只宠物，否则宿主会拒绝保存。', 'error');
     return;
@@ -407,5 +411,7 @@ export async function savePets(statusId?: string): Promise<void> {
     for (const btn of both) {
       if (btn) btn.disabled = false;
     }
+    // 保存完成后按脏状态把吸底条的按钮重新置灰（它和表单里的原按钮共用同一份草稿）。
+    syncSaveBar();
   }
 }

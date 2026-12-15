@@ -100,6 +100,28 @@ function readSettingsBundle(): string {
 }
 
 /**
+ * 设置页「关于」的仓库地址：本项目 fork 的仓库。
+ *
+ * 不读 `package.json` 的 `repository`——那里是上游基线（PC2005-cloud/pet-xiaobai）的署名地址，
+ * 不是这个分支自己的仓库；两者都不该混用。
+ */
+export const PROJECT_REPO_URL = 'https://github.com/yangxiaobai118/pet-xiaobai';
+
+/** package.json 里的版本（关于卡用；读不到就空串，页面自己回落）。 */
+function packageVersion(): string {
+  const candidates = [join(PACKAGE_ROOT, 'package.json'), join(PACKAGE_ROOT, '..', 'package.json')];
+  for (const file of candidates) {
+    try {
+      const raw = JSON.parse(readFileSync(file, 'utf8')) as { version?: unknown };
+      if (typeof raw.version === 'string' && raw.version !== '') return raw.version;
+    } catch {
+      /* 换下一个候选路径 */
+    }
+  }
+  return '';
+}
+
+/**
  * 启动数据前导：把服务端算好的常量交给页面脚本。
  *
  * A1 之前这些值是模板字符串插值；现在统一走 `window.__settingsBoot`，
@@ -107,6 +129,8 @@ function readSettingsBundle(): string {
  */
 export function settingsBootData(): string {
   const boot = {
+    version: packageVersion(),
+    repoUrl: PROJECT_REPO_URL,
     routePath: ROUTE_SEGMENT,
     voices: VOICES.map((voice) => ({
       id: limitedVoiceId(AZURE_PROVIDER_ID, voice.id),

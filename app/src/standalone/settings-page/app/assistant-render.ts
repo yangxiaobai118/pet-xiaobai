@@ -20,7 +20,7 @@ import {
 } from './assistant.ts';
 import { assistantChannelConfigCard } from './assistant-cards.ts';
 import { loadOverview, overview } from './overview.ts';
-import { badge, cardWith, mount, rowItem, sinceText } from './rows.ts';
+import { badge, foldCard, mount, rowItem, sinceText } from './rows.ts';
 
 /** 已装配通道（`GET /assistant/channels` 的 channels 段）。 */
 interface LiveChannelRow {
@@ -247,19 +247,15 @@ export function renderAssistant(): void {
   });
 
   const channelCards: HTMLElement[] = [
-    cardWith(
-      '通道',
-      '回环通道只在本机（不出网）。真 IM 通道的凭证来自环境变量或下面的「通道配置」文件（环境变量优先）：配齐才出现在这里，缺什么见「未启用」。',
-      [make('div', { class: 'rowList' }, channelRows)],
-    ),
+    foldCard('通道', '共 ' + String(channels.length) + ' 条生效 · 回环只在本机；真 IM 通道配齐凭证才出现在这里', [
+      make('div', { class: 'rowList' }, channelRows),
+    ]),
   ];
   if (pendingRows.length > 0) {
     channelCards.push(
-      cardWith(
-        '未启用',
-        '这些通道还没配齐（缺凭证或白名单）——在下面的「通道配置」里补齐（或补环境变量）后点保存即可生效。',
-        [make('div', { class: 'rowList' }, pendingRows)],
-      ),
+      foldCard('未启用', '共 ' + String(pendingRows.length) + ' 条未启用 · 缺凭证或白名单，点开看原因和补法', [
+        make('div', { class: 'rowList' }, pendingRows),
+      ]),
     );
   }
   channelCards.push(
@@ -270,56 +266,91 @@ export function renderAssistant(): void {
     ),
   );
 
+  const summary = make('div', { class: 'card summaryCard' }, [
+    make('div', { class: 'summaryMain' }, [
+      make('p', {
+        class: 'summaryLine',
+        text:
+          '通道 ' +
+          String(channels.length) +
+          ' 生效' +
+          (pendingChannels.length > 0 ? ' · ' + String(pendingChannels.length) + ' 未启用' : '') +
+          ' · 会话 ' +
+          String(sessions.length) +
+          ' · 出站 ' +
+          String(messages.length) +
+          ' · 待确认 ' +
+          String(pending.length),
+      }),
+      make('p', {
+        class: 'summaryLine',
+        text: '通道配置改动走「保存并生效」；审批可在「待确认」里直接批准 / 拒绝。',
+      }),
+    ]),
+  ]);
+
   mount(host, [
+    summary,
     ...channelCards,
-    cardWith('会话映射', '外部会话 → 内部会话 id；重启也从 assistant-sessions.json 接着用。', [
-      make('div', { class: 'rowList' }, sessionRows),
-    ]),
-    cardWith('出站队列', '最近 12 条（队列只留 200 条，重启清空）。', [
-      make('div', { class: 'rowList' }, outboundRows),
-      make('div', { class: 'testRow' }, [
-        make('button', { class: 'btn ghost', type: 'button', text: '刷新', onclick: () => void loadOverview() }),
-        make('span', { class: 'status', text: '游标 next = ' + String(outbox.next || 0) }),
-      ]),
-    ]),
-    cardWith('待确认', '点批准/拒绝与在手机上点按钮等价，哪边先回应哪边生效。', [
-      make('div', { class: 'rowList' }, approvalRows),
-    ]),
-    cardWith(
-      '发一条测试消息',
-      '走的是与真 IM 完全同一条链路：解析会话 → 排队 → 执行核 → 出站队列。选哪条通道，回帖就用那条通道发出去。',
+    foldCard(
+      '会话映射',
+      '共 ' + String(sessions.length) + ' 条 · 外部会话 → 内部会话 id；重启也从 assistant-sessions.json 接着用。',
+      [make('div', { class: 'rowList' }, sessionRows)],
+    ),
+    foldCard(
+      '出站队列',
+      '显示最近 ' +
+        String(Math.min(12, messages.length)) +
+        ' / 队列 ' +
+        String(messages.length) +
+        ' 条（队列只留 200 条，重启清空）。',
       [
-        make('div', { class: 'field' }, [
-          make('span', { class: 'fieldLabel', text: '用哪条通道' }),
-          pingChannelSelect as unknown as HTMLElement,
-          make('p', {
-            class: 'fieldHint',
-            text:
-              pingChannels.length <= 1
-                ? '现在只有回环通道（本机）；真 IM 通道配好并生效后会出现在这里。'
-                : '列的是已生效的通道；没生效的先在上面「通道配置」里配齐。',
-          }),
-        ]),
-        make('div', { class: 'field' }, [
-          make('label', { for: pingConvId, text: '会话 id（回复发到这里）' }),
-          make('input', {
-            id: pingConvId,
-            type: 'text',
-            value: assistantPingConversationDefault(pingChannel),
-            maxlength: 200,
-          }),
-          make('p', { class: 'fieldHint', id: pingConvId + '-hint', text: assistantPingConversationHint(pingChannel) }),
-        ]),
-        make('div', { class: 'field' }, [
-          make('label', { for: pingId, text: '消息正文' }),
-          make('input', { id: pingId, type: 'text', value: '你好，这条来自设置页。', maxlength: 500 }),
-        ]),
+        make('div', { class: 'rowList' }, outboundRows),
         make('div', { class: 'testRow' }, [
-          make('button', { class: 'btn', type: 'button', text: '投递', onclick: () => void sendAssistantPing() }),
-          make('span', { class: 'status', id: 'assistant-ping-status' }),
+          make('button', { class: 'btn ghost', type: 'button', text: '刷新', onclick: () => void loadOverview() }),
+          make('span', { class: 'status', text: '游标 next = ' + String(outbox.next || 0) }),
         ]),
       ],
     ),
+    foldCard(
+      '待确认',
+      pending.length > 0
+        ? '有 ' + String(pending.length) + ' 张等确认；点批准/拒绝与在手机上点按钮等价，哪边先回应哪边生效。'
+        : '没有等着的审批。',
+      [make('div', { class: 'rowList' }, approvalRows)],
+      { open: pending.length > 0 },
+    ),
+    foldCard('发一条测试消息', '与真 IM 同一条链路：解析会话 → 排队 → 执行核 → 出站队列。', [
+      make('div', { class: 'field' }, [
+        make('span', { class: 'fieldLabel', text: '用哪条通道' }),
+        pingChannelSelect as unknown as HTMLElement,
+        make('p', {
+          class: 'fieldHint',
+          text:
+            pingChannels.length <= 1
+              ? '现在只有回环通道（本机）；真 IM 通道配好并生效后会出现在这里。'
+              : '列的是已生效的通道；没生效的先在上面「通道配置」里配齐。',
+        }),
+      ]),
+      make('div', { class: 'field' }, [
+        make('label', { for: pingConvId, text: '会话 id（回复发到这里）' }),
+        make('input', {
+          id: pingConvId,
+          type: 'text',
+          value: assistantPingConversationDefault(pingChannel),
+          maxlength: 200,
+        }),
+        make('p', { class: 'fieldHint', id: pingConvId + '-hint', text: assistantPingConversationHint(pingChannel) }),
+      ]),
+      make('div', { class: 'field' }, [
+        make('label', { for: pingId, text: '消息正文' }),
+        make('input', { id: pingId, type: 'text', value: '你好，这条来自设置页。', maxlength: 500 }),
+      ]),
+      make('div', { class: 'testRow' }, [
+        make('button', { class: 'btn', type: 'button', text: '投递', onclick: () => void sendAssistantPing() }),
+        make('span', { class: 'status', id: 'assistant-ping-status' }),
+      ]),
+    ]),
   ]);
 }
 

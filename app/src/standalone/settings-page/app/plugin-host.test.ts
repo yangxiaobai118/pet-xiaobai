@@ -65,7 +65,7 @@ test('loadPlugins：空清单给说明；有清单按行画出标题、描述与
   await plugins.loadPlugins();
   assert.equal(plugins.pluginView.dir, 'E:/verify/data/plugins');
   assert.equal(plugins.pluginView.plugins.length, 3);
-  const list = target.children[0]?.children[2] as FakeNode;
+  const list = target.children[0]?.children[1]?.children[0] as FakeNode;
   assert.equal(list.className, 'rowList');
   assert.equal(list.children.length, 3);
 

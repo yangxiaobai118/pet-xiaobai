@@ -22,7 +22,8 @@ import {
 import type { GlobalsDraft } from './drafts.ts';
 import { confirmDialog } from './overlay.ts';
 import { initDrafts, renderPetsPanel, renderSettingsSection } from './pets.ts';
-import { button, card, clampNumber, fieldRow, numberField, selectField, textField, toggleRow } from './widgets.ts';
+import { foldCard } from './rows.ts';
+import { button, clampNumber, fieldRow, numberField, selectField, textField, toggleRow } from './widgets.ts';
 
 /** 改一个全局字段（草稿层；保存由 pets 的 savePets 统一提交）。 */
 export function setGlobal<K extends keyof GlobalsDraft>(key: K, value: GlobalsDraft[K]): void {
@@ -92,10 +93,13 @@ export function appearanceCard(): HTMLElement {
       renderSettingsSection();
     }),
   );
-  return card('外观', '只影响设置页与右键菜单的观感，不改任何功能与字段。选完点右下角「保存设置」持久化。', [
-    makeChipRow(chips),
-    makeHint(boot.appearanceHints[current] ?? ''),
-  ]);
+  return foldCard(
+    '外观',
+    '当前：' +
+      (boot.appearanceLabels[current] ?? current) +
+      ' · 只影响设置页与右键菜单的观感；选完点保存（或吸底保存条）持久化',
+    [makeChipRow(chips), makeHint(boot.appearanceHints[current] ?? '')],
+  );
 }
 
 /** 造一颗外观 chip（`aria-pressed` 决定高亮）。 */
@@ -128,7 +132,7 @@ function makeHint(text: string): HTMLElement {
 /** 全局开关：十个布尔项。 */
 export function globalFlagsCard(): HTMLElement {
   const g = globals();
-  return card('全局开关', '对所有宠物生效；保存后立即写盘。', [
+  return foldCard('全局开关', '10 个开关 · 对所有宠物生效；保存后立即写盘。', [
     toggleRow(
       'g-notify',
       '系统通知',
@@ -228,7 +232,7 @@ export function environmentCard(): HTMLElement {
   const inputRow = document.createElement('div');
   inputRow.className = 'row';
   inputRow.append(input, detect);
-  return card('环境与定位', '天气查哪座城市。留空 = 按出口 IP 自动定位；填了城市名就按它查。', [
+  return foldCard('环境与定位', '天气查哪座城市。留空 = 按出口 IP 自动定位；填了城市名就按它查。', [
     fieldRow('g-env-city', '城市', inputRow, '填城市名即可，「扬州」和「扬州市」都行。'),
     feedback,
   ]);
@@ -256,7 +260,7 @@ export function voiceCard(): HTMLElement {
   if (speechOptions.length === 0) speechOptions.push({ value: '', label: '（没有可用的识别实现）' });
   else speechOptions.unshift({ value: '', label: '未选择' });
   const speechSelected = providers.some((item) => item.id === g.speechProvider) ? g.speechProvider : '';
-  return card('语音', '四类语音各一个开关，互不从属；音色、识别实现与音量共用。', [
+  return foldCard('语音', '四类语音各一个开关，互不从属；音色、识别实现与音量共用。', [
     toggleRow('g-voice', '手动播报', '右键菜单与斜杠命令触发的碎碎念、对话回复念出来。', g.voiceEnabled, (value) =>
       setGlobal('voiceEnabled', value),
     ),
@@ -316,7 +320,7 @@ export function balanceCard(): HTMLElement {
   const options = [{ value: '', label: '跟随当前对话服务商' }].concat(
     providers.map((item) => ({ value: item.id, label: item.name })),
   );
-  return card('余额', '查余额用哪个服务商。默认跟随当前对话服务商，用同一家的密钥。', [
+  return foldCard('余额', '查余额用哪个服务商。默认跟随当前对话服务商，用同一家的密钥。', [
     selectField(
       'g-balance-provider',
       '余额服务商',
@@ -332,7 +336,7 @@ export function balanceCard(): HTMLElement {
 export function fontCard(): HTMLElement {
   const g = globals();
   const font = g.font as FontDraft;
-  return card('外观与字体', '气泡、悬浮提示与对话窗共用的字体。', [
+  return foldCard('外观与字体', '气泡、悬浮提示与对话窗共用的字体。', [
     selectField(
       'g-font-family',
       '字体',
@@ -383,7 +387,7 @@ export function physicsCard(): HTMLElement {
   const set = (patch: PhysicsDraftView): void => {
     g.physics = { ...physics, ...patch };
   };
-  return card('拖拽与抛掷手感', '所有宠物共用；数值改动保存后生效。', [
+  return foldCard('拖拽与抛掷手感', '所有宠物共用；数值改动保存后生效。', [
     makeGrid([
       numberField(
         'g-gravity',
@@ -478,7 +482,7 @@ export function motionCard(): HTMLElement {
       },
       { min: 0, max: 100, step: 1 },
     );
-  return card(
+  return foldCard(
     '动作频率',
     '四个框：待机 / 转向 / 移动可改，随机动作自动算（= 100 − 其余三项）。所有宠物共用；pet pack 可在自己种类文件里覆盖。',
     [
@@ -500,7 +504,7 @@ export function motionCard(): HTMLElement {
 /** 模型分区：对话上下文轮数与配图上限。 */
 export function modelCard(): HTMLElement {
   const g = globals();
-  return card('对话上下文', '服务商、密钥与模型在同分区下面的「模型连接」里改；这里管对话保留多少上下文。', [
+  return foldCard('对话上下文', '服务商、密钥与模型在同分区下面的「模型连接」里改；这里管对话保留多少上下文。', [
     makeGrid([
       numberField(
         'g-memory',
@@ -573,7 +577,7 @@ export function memoryCard(): HTMLElement {
       },
     ),
   );
-  return card('长期记忆', '对话时用哪个记忆实现；下面的地址、令牌与开关只属于 PowerContext。', [
+  return foldCard('长期记忆', '对话时用哪个记忆实现；下面的地址、令牌与开关只属于 PowerContext。', [
     selectField(
       'g-memory-provider',
       '记忆实现',
@@ -647,7 +651,7 @@ export function advancedCard(): HTMLElement {
   const action = document.createElement('div');
   action.className = 'testRow';
   action.append(button('用内置默认覆盖用户配置', syncFromDefault));
-  return card('高级', '手改配置文件时可以从这里找到位置；「同步」会用内置默认覆盖用户配置。', [box, action]);
+  return foldCard('高级', '手改配置文件时可以从这里找到位置；「同步」会用内置默认覆盖用户配置。', [box, action]);
 }
 
 /** 用内置默认覆盖用户配置（先确认，再 POST /config，成功后重建草稿）。 */

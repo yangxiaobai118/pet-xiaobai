@@ -7,7 +7,7 @@
 
 import { byId, make, state } from './core.ts';
 import { overview } from './overview.ts';
-import { badge, cardWith, mount, nameIn, rowItem } from './rows.ts';
+import { badge, foldCard, mount, nameIn, rowItem } from './rows.ts';
 
 /** 画模型状态卡（数据没到齐就什么都不做）。 */
 export function renderModelStatus(): void {
@@ -68,9 +68,11 @@ export function renderModelStatus(): void {
     ),
   );
 
-  mount(host, [
-    cardWith('模型状态', '要改服务商、密钥或模型，用下面的表单；这里只反映此刻的可用性。', [
-      make('div', { class: 'rowList' }, rows),
-    ]),
-  ]);
+  const hint =
+    (nameIn(services, ai.service) || '未选服务商') +
+    ' · ' +
+    (ai.model ? String(ai.model) : '未选模型') +
+    ' · ' +
+    (ai.hasKey && ai.model ? '已配置' : '待配置');
+  mount(host, [foldCard('模型状态', hint, [make('div', { class: 'rowList' }, rows)])]);
 }

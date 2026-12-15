@@ -619,6 +619,52 @@ describe('saveUserConfig —— 长期记忆（memory 整段）', () => {
   });
 });
 
+describe('saveUserConfig —— MCP 段（permissions / 免审 / 超时 / runner 白名单）', () => {
+  const MCP = {
+    permissions: { 'mcp:srv:read': { risk: 1, allow: true } },
+    autoApproveReadOnly: true,
+    approvalTimeoutSec: 45,
+    allowedRunners: ['node', 'echo'],
+  };
+
+  test('整段校验后落盘（请求体传了就必须写进用户层）', () => {
+    const out = saveOnce({ pets: PETS, mcp: MCP });
+    assert.deepEqual(out?.mcp, MCP);
+  });
+
+  test('非法 mcp → 整包拒绝（未知子键 / 超时越界 / runner 非数组）', () => {
+    assert.equal(saveOnce({ pets: PETS, mcp: 'x' }), null);
+    assert.equal(saveOnce({ pets: PETS, mcp: { ...MCP, approvalTimeoutSec: 1 } }), null);
+    assert.equal(saveOnce({ pets: PETS, mcp: { ...MCP, allowedRunners: 'node' } }), null);
+    assert.equal(saveOnce({ pets: PETS, mcp: { ...MCP, whatever: true } }), null);
+  });
+
+  test('请求体没带 mcp → 透传磁盘旧值；带了就整段覆盖', () => {
+    const kept = saveOnce({ pets: PETS }, { pets: PETS, mcp: MCP });
+    assert.deepEqual(kept?.mcp, MCP);
+    const replaced = saveOnce({ pets: PETS, mcp: { allowedRunners: ['node'] } }, { pets: PETS, mcp: MCP });
+    assert.deepEqual(replaced?.mcp, { allowedRunners: ['node'] });
+  });
+
+  test('子键按白名单清洗：权限条目只留 risk/allow，runner 去空白', () => {
+    const out = saveOnce({
+      pets: PETS,
+      mcp: {
+        permissions: { 'mcp:srv:read': { risk: 1, allow: true, extra: 'x' } },
+        autoApproveReadOnly: false,
+        approvalTimeoutSec: 30,
+        allowedRunners: [' node ', 'echo'],
+      },
+    });
+    assert.deepEqual(out?.mcp, {
+      permissions: { 'mcp:srv:read': { risk: 1, allow: true } },
+      autoApproveReadOnly: false,
+      approvalTimeoutSec: 30,
+      allowedRunners: ['node', 'echo'],
+    });
+  });
+});
+
 describe('readAllConfig —— 长期记忆', () => {
   const BASE = { memory: { provider: 'native', powercontext: { endpoint: '', token: '', optimizeQuery: false } } };
 

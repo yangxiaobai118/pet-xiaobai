@@ -50,7 +50,7 @@ test('appearanceCard：四颗 chip、当前项高亮、点一下即时预览 + �
   badge.hidden = true;
   dom.byId.set('dirty', badge);
   const card = globals.appearanceCard() as unknown as FakeNode;
-  const chips = (card.children[2] as FakeNode).children as FakeNode[];
+  const chips = (card.children[1].children[0] as FakeNode).children as FakeNode[];
   assert.equal(chips.length, 4);
   assert.deepEqual(
     chips.map((chip) => chip.attributes['aria-pressed']),
@@ -68,7 +68,7 @@ test('appearanceCard：四颗 chip、当前项高亮、点一下即时预览 + �
 test('globalFlagsCard：十个开关，点一下改草稿', () => {
   seed();
   const card = globals.globalFlagsCard() as unknown as FakeNode;
-  const rows = card.children.slice(2) as FakeNode[];
+  const rows = (card.children[1] as FakeNode).children as FakeNode[];
   assert.equal(rows.length, 10);
   const notifyRow = rows[0] as FakeNode;
   assert.match(notifyRow.textContent, /系统通知/);
@@ -92,8 +92,9 @@ test('voiceCard：DSH 专属识别实现不列；配置里存着它时显示为�
   // 记忆实现：切到 PowerContext 才显示那两块参数
   seed({ memory: { provider: '', powercontext: { endpoint: 'http://x', token: 't', optimizeQuery: false } } });
   const memoryCard = globals.memoryCard() as unknown as FakeNode;
-  const details = memoryCard.children[3] as FakeNode;
-  const optimize = memoryCard.children[4] as FakeNode;
+  const memoryBody = memoryCard.children[1] as FakeNode;
+  const details = memoryBody.children[1] as FakeNode;
+  const optimize = memoryBody.children[2] as FakeNode;
   assert.equal(details.hidden, true, '默认（非 PowerContext）不显示地址');
   assert.equal(optimize.hidden, true);
 });
@@ -104,7 +105,7 @@ test('motionCard：三项权重之和不超过 100，随机动作自动补足', 
   actionInput.value = '70';
   dom.byId.set('g-motion-action', actionInput);
   const card = globals.motionCard() as unknown as FakeNode;
-  const grid = card.children[2] as FakeNode;
+  const grid = (card.children[1] as FakeNode).children[0] as FakeNode;
   assert.equal(grid.children.length, 4);
   const idleInput = (grid.children[0] as FakeNode).children[1] as FakeNode;
   idleInput.value = '90';
@@ -176,7 +177,7 @@ test('environmentCard：检测会带上 fresh=1&ip=1 并把城市填回输入框
   seed({ environmentCity: '' });
   respond(calls, { city: '扬州' });
   const card = globals.environmentCard() as unknown as FakeNode;
-  const field = card.children[2] as FakeNode;
+  const field = (card.children[1] as FakeNode).children[0] as FakeNode;
   const row = field.children[1] as FakeNode;
   const detect = row.children[1] as FakeNode;
   detect.fire('click');

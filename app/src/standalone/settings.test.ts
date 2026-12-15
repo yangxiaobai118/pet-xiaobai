@@ -14,7 +14,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { validateSettings, publicSettings } from './settings.ts';
-import { settingsPage, settingsPageWithAppearance, settingsScript, settingsStyle } from './settings-page.ts';
+import {
+  settingsBootData,
+  settingsPage,
+  settingsPageWithAppearance,
+  settingsScript,
+  settingsStyle,
+} from './settings-page.ts';
 
 test('设置页外壳：不落浏览器存储、不外链、令牌走请求头、片段自己清掉', () => {
   // 密钥与配置只在服务端：页面脚本一律不碰浏览器存储（历史遗留的 innerHTML 也一并禁掉）。
@@ -158,4 +164,72 @@ test('九分区各就各位：导航与面板一一对应，两套保存各在�
   // 设置分区自己也有一个保存（与宠物同一份体）；启动项明确标注还没做
   assert.match(settingsPage, /id="settings-save"/);
   assert.match(settingsPage, /id="autostart-card"/, '启动项有独立的挂载点');
+});
+
+test('设置页 P0 壳层：四组侧栏 + 吸底保存条 + 关于宿主；classic 零覆盖', () => {
+  // 侧栏四组标题（分组只影响视觉，九个 data-tab 的顺序不能变）
+  const groups = ['概览', '配置', '桌宠', '应用'];
+  const groupPositions = groups.map((name) =>
+    settingsPage.indexOf('class="navGroupTitle" role="presentation">' + name + '<'),
+  );
+  assert.ok(
+    groupPositions.every((value) => value > 0),
+    '四个分组标题都要有',
+  );
+  assert.deepEqual(
+    groupPositions,
+    [...groupPositions].sort((a, b) => a - b),
+    '分组顺序是 概览 / 配置 / 桌宠 / 应用',
+  );
+  const tabs = ['dash', 'chat', 'assistant', 'model', 'mcp', 'plugins', 'pets', 'memory', 'settings'];
+  const tabPositions = tabs.map((tab) => settingsPage.indexOf('data-tab="' + tab + '"'));
+  assert.deepEqual(
+    tabPositions,
+    [...tabPositions].sort((a, b) => a - b),
+    '九个分区的顺序不能变',
+  );
+
+  // 吸底保存条：第二入口（id 不同），文案沿用原按钮的写法；三个原按钮还在
+  for (const id of ['save-bar', 'save-bar-config', 'save-bar-model', 'discard-changes']) {
+    assert.match(settingsPage, new RegExp('id="' + id + '"'), id);
+  }
+  assert.match(settingsPage, /id="save-bar-config"[^>]*>保存设置</);
+  assert.match(settingsPage, /id="save-bar-model"[^>]*>保存模型设置</);
+  for (const id of ['pet-save', 'settings-save', 'save']) {
+    assert.match(settingsPage, new RegExp('id="' + id + '"'), id);
+  }
+  assert.match(settingsPage, /id="about-card"/, '关于卡有独立挂载点');
+
+  // 基础样式（classic）里补了分组标题 / 保存条 / 空态；classic 主题一条覆盖都不写
+  assert.match(settingsStyle, /\.navGroupTitle\{/);
+  assert.match(settingsStyle, /\.saveBar\{/);
+  assert.match(settingsStyle, /\.emptyState\{/);
+  assert.equal((settingsStyle.match(/\[data-appearance=classic\]/g) ?? []).length, 0, 'classic 零覆盖');
+});
+
+test('设置页启动数据：关于卡的仓库指向本项目分支，不用 package.json 的上游署名地址', () => {
+  const boot = settingsBootData();
+  assert.match(boot, /"repoUrl":"https:\/\/github\.com\/yangxiaobai118\/pet-xiaobai"/);
+  assert.doesNotMatch(boot, /"repoUrl":"https:\/\/github\.com\/PC2005-cloud\//);
+});
+
+test('折叠卡铺满设置页：模型连接 / 安全 / 插件说明；吸底保存条有常驻提示位', () => {
+  assert.match(settingsPage, /<details class="card foldCard" id="model-connect">/);
+  assert.match(settingsPage, /id="model-connect-hint"/);
+  assert.match(settingsPage, /<details class="card foldCard">[\s\S]*?<span class="foldTitle">安全<\/span>/);
+  assert.match(settingsPage, /<span class="foldTitle">插件是什么<\/span>/);
+  assert.match(settingsPage, /id="save-bar-hint"/);
+  assert.match(settingsStyle, /\.foldSummary:hover\{/);
+  assert.match(settingsStyle, /\.foldChevron\{[^}]*width:20px/);
+});
+
+test('响应式外壳：viewport 适配刘海屏 + 输入法；1023 以下顶部页签、767 以下手机紧凑布局', () => {
+  assert.match(settingsPage, /viewport-fit=cover/);
+  assert.match(settingsPage, /interactive-widget=resizes-content/);
+  assert.match(settingsStyle, /@media \(max-width:1023px\)/);
+  assert.match(settingsStyle, /\.shell \.side\{flex-direction:row/);
+  assert.match(settingsStyle, /\.side \.navList\{flex-direction:row[^}]*overflow-x:auto/);
+  assert.match(settingsStyle, /\.shell\.shell\{[^}]*height:100dvh/);
+  assert.match(settingsStyle, /@media \(max-width:767px\)/);
+  assert.match(settingsStyle, /\.scroll \.grid2,\.scroll \.grid3\{grid-template-columns:minmax\(0,1fr\)\}/);
 });

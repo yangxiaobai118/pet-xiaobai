@@ -12,7 +12,7 @@ import { byId, callApi, make, POWERCONTEXT_ID, state } from './core.ts';
 import { confirmDialog, createSelect } from './overlay.ts';
 import { loadOverview, overview } from './overview.ts';
 import { currentPets } from './pets.ts';
-import { badge, cardWith, mount, rowItem, sinceText, nameIn } from './rows.ts';
+import { badge, emptyState, foldCard, mount, rowItem, sinceText, nameIn } from './rows.ts';
 
 /** 一条对话消息（`GET /chat` 的 messages 段）。 */
 interface MemoryMessage {
@@ -34,7 +34,9 @@ export const memoryView: {
   rounds: number;
   loading: boolean;
   error: string;
-} = { petId: '', messages: null, rounds: 0, loading: false, error: '' };
+  /** 会话记忆一次显示多少轮（「显示更早」每次 +20，只在内存里）。 */
+  limit: number;
+} = { petId: '', messages: null, rounds: 0, loading: false, error: '', limit: 10 };
 
 /** 轮次分组：一轮 = 一问一答（同一个 ts）。 */
 export function groupRounds(messages: readonly MemoryMessage[]): MemoryGroup[] {
@@ -58,6 +60,7 @@ export function messagePreview(message: MemoryMessage): string {
 /** 载入某只宠物的历史明细。 */
 export async function loadMemoryHistory(petId: string): Promise<void> {
   memoryView.petId = petId;
+  memoryView.limit = 10;
   memoryView.loading = true;
   memoryView.error = '';
   renderMemory();
@@ -114,7 +117,15 @@ export function renderMemory(): void {
   // 概览：每只宠物的轮数 / 条数 / 最后一次。
   const overviewRows: HTMLElement[] =
     rows.length === 0
-      ? [make('p', { class: 'empty', text: '还没有任何对话记忆。' })]
+      ? [
+          emptyState('还没有任何对话记忆。聊过之后这里会按宠物统计轮数。', {
+            label: '去聊天',
+            onClick: () => {
+              const tab = byId('tab-chat');
+              if (tab) tab.click();
+            },
+          }),
+        ]
       : rows.map((one) =>
           rowItem(
             '☰',
@@ -162,7 +173,18 @@ export function renderMemory(): void {
   else if ((memoryView.messages ?? []).length === 0)
     roundNodes.push(make('p', { class: 'empty', text: petId ? '这只还没有对话记忆。' : '先在「宠物」分区建一只。' }));
   else {
-    for (const group of groupRounds(memoryView.messages ?? [])) {
+    const allGroups = groupRounds(memoryView.messages ?? []);
+    const shownGroups = allGroups.slice(-Math.max(1, memoryView.limit));
+    const hiddenRounds = allGroups.length - shownGroups.length;
+    if (allGroups.length > 0) {
+      roundNodes.push(
+        make('p', {
+          class: 'fieldHint',
+          text: '共 ' + String(allGroups.length) + ' 轮，显示最近 ' + String(shownGroups.length) + ' 轮',
+        }),
+      );
+    }
+    for (const group of shownGroups) {
       const pieces = group.messages.map((message) =>
         make('p', { class: 'memoryLine', text: (message.role === 'user' ? '我：' : '它：') + messagePreview(message) }),
       );
@@ -184,16 +206,42 @@ export function renderMemory(): void {
         ]),
       );
     }
+    if (hiddenRounds > 0) {
+      roundNodes.push(
+        make('button', {
+          class: 'btn ghost toolMore',
+          type: 'button',
+          text: '显示更早的 ' + String(hiddenRounds) + ' 轮',
+          onclick: () => {
+            memoryView.limit += 20;
+            renderMemory();
+          },
+        }),
+      );
+    }
   }
 
+  const totalRounds = rows.reduce((sum, one) => sum + (Number(one.rounds) || 0), 0);
+  const totalMessages = rows.reduce((sum, one) => sum + (Number(one.messages) || 0), 0);
+  const petLabel = (pets.find((one) => one.id === petId)?.name as string | undefined) || petId || '未选择宠物';
   mount(host, [
-    cardWith('记忆概览', '只统计条数与时间，不展示正文；文件 ' + String(Math.round(fileBytes / 1024)) + ' KiB。', [
-      make('div', { class: 'rowList' }, overviewRows),
-    ]),
-    cardWith('长期记忆摘要', '换实现或填外部地址在下面的表单里改（保存走「保存宠物配置」或「保存设置」）。', [
+    foldCard(
+      '记忆概览',
+      rows.length === 0
+        ? '还没有任何对话记忆'
+        : '共 ' +
+            String(totalRounds) +
+            ' 轮 / ' +
+            String(totalMessages) +
+            ' 条 · 文件 ' +
+            String(Math.round(fileBytes / 1024)) +
+            ' KiB',
+      [make('div', { class: 'rowList' }, overviewRows)],
+    ),
+    foldCard('长期记忆摘要', '记忆实现：' + memoryName + (endpoint ? ' · 外部地址已填' : ' · 使用内置'), [
       make('div', { class: 'rowList' }, longTermRows),
     ]),
-    cardWith('会话记忆', '一轮 = 一问一答；删掉的一轮不会再进上下文。', [
+    foldCard('会话记忆', petLabel + ' · 共 ' + String(memoryView.rounds || 0) + ' 轮 · 一轮 = 一问一答', [
       make('div', { class: 'field' }, [
         make('span', { class: 'fieldLabel', text: '看哪只宠物' }),
         selector.root as unknown as HTMLElement,
@@ -206,7 +254,7 @@ export function renderMemory(): void {
           text: '刷新',
           onclick: () => void loadMemoryHistory(petId),
         }),
-        make('span', { class: 'status', text: '最多显示最近 200 轮' }),
+        make('span', { class: 'status', text: '按时间倒序（最新在下面），每次多显示 20 轮' }),
       ]),
     ]),
     // 长期记忆的配置表单由 pets 渲染到 chrome 里静态的 #memory-config（这里不能重建它，否则表单会被抹掉）。

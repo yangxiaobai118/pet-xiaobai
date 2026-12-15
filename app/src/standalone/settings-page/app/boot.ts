@@ -7,7 +7,7 @@
  * @module pet-xiaobai/src/standalone/settings-page/app/boot
  */
 
-import { byId, callApi, setStatus, state } from './core.ts';
+import { byId, callApi, markDirty, setStatus, state, syncSaveBar } from './core.ts';
 import { aiRequest, onServicePicked as aiOnServicePicked, populateAi, setAiSelects, wireAiPanel } from './ai.ts';
 import { loadAutostart } from './autostart.ts';
 import { renderPetPackCards } from './pet-pack.ts';
@@ -25,6 +25,7 @@ import { selectChatView } from './history.ts';
 import { loadMemoryHistory, memoryView, renderMemory } from './memory.ts';
 import { petCard } from './pet-card.ts';
 import { loadPetPacks } from './pet-pack.ts';
+import { renderAboutCard } from './about.ts';
 
 /** 装配时注入的面板实现（目前只剩三个还没迁完的面板需要，迁完后可以整体删掉）。 */
 export interface BootExtras {
@@ -41,6 +42,7 @@ let currentSelectTab: (name: string) => void = () => undefined;
 
 /** 切分区：只切显隐；数据类分区进来时刷新一次。 */
 export function selectTab(name: string): void {
+  state.activeTab = name;
   for (const cell of document.querySelectorAll<HTMLElement>('[data-tab]')) {
     const active = cell.dataset.tab === name;
     cell.setAttribute('aria-selected', active ? 'true' : 'false');
@@ -51,6 +53,8 @@ export function selectTab(name: string): void {
       if (title) title.textContent = cell.dataset.title;
     }
     if (!active) continue;
+    // 窄屏顶部页签是横滑的：选中项不在视口里时把它滚出来（桌面侧栏也顺便滚到可见）。
+    cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     // 数据类分区每次进来刷新一次：别处改完再回来看，数字不该还是旧的。
     // （宠物/设置是同一份草稿，重进只重画，不重拉——免得把没保存的编辑冲掉。）
     if (
@@ -69,6 +73,8 @@ export function selectTab(name: string): void {
       if (petId && memoryView.messages === null) void loadMemoryHistory(petId);
     }
   }
+  // 保存条的「保存宠物配置 / 保存设置」按当前分区切换文案（仍是同一份 /config 草稿）。
+  syncSaveBar();
 }
 
 /** 页签点击与方向键。 */
@@ -119,7 +125,7 @@ function mountProtocolSelect(): void {
       { value: 'anthropic', label: 'Anthropic' },
     ],
     'openai-compatible',
-    () => undefined,
+    () => markDirty(true, 'model'),
   );
   select.root.firstElementChild?.setAttribute('aria-labelledby', 'protocol-label');
   host.append(select.root);
@@ -176,9 +182,9 @@ export async function loadPets(): Promise<void> {
     if (!config || record.ok === false || !record.main) throw new Error('读取配置失败：宿主没有返回可用的配置。');
     state.meta = meta;
     initDrafts(record as Parameters<typeof initDrafts>[0]);
+    markDirty(false, 'config');
     renderPetsPanel();
-    const petSave = byId('pet-save') as HTMLButtonElement | null;
-    if (petSave) petSave.disabled = false;
+    renderAboutCard();
     setStatus(status, '');
   } catch (error) {
     setStatus(status, error instanceof Error ? error.message : String(error), 'error');
@@ -190,8 +196,7 @@ async function loadAi(): Promise<void> {
   const status = byId('status');
   try {
     populateAi(await aiRequest('GET'));
-    const save = byId('save') as HTMLButtonElement | null;
-    if (save) save.disabled = false;
+    markDirty(false, 'model');
     setStatus(status, '设置只在本机保存。');
   } catch (error) {
     setStatus(status, error instanceof Error ? error.message : String(error), 'error');
@@ -221,11 +226,44 @@ export function registerMigratedPanels(): void {
   setPluginChangeHook(() => void loadOverview());
 }
 
+/** 吸底保存条：第二入口——config 走 `savePets`，模型点原来的 `#save`，两处同一动作。 */
+function wireSaveBar(): void {
+  byId('save-bar-config')?.addEventListener('click', () => {
+    void savePets(state.activeTab === 'pets' ? 'pet-status' : 'settings-status');
+  });
+  byId('save-bar-model')?.addEventListener('click', () => {
+    const save = byId('save') as HTMLButtonElement | null;
+    if (save) save.click();
+  });
+  byId('discard-changes')?.addEventListener('click', () => void discardDrafts());
+}
+
+/** 放弃改动：重读已保存的配置 / AI 设置；读回失败时草稿保留并说明。 */
+async function discardDrafts(): Promise<void> {
+  let failed = false;
+  if (state.configDirty) {
+    await loadPets();
+    if (state.configDirty) failed = true;
+    else void loadOverview();
+  }
+  if (state.modelDirty) {
+    await loadAi();
+    if (state.modelDirty) failed = true;
+  }
+  if (failed) {
+    const text = '放弃改动失败：读回本机设置没成功，草稿还在。';
+    setStatus(byId('pet-status'), text, 'error');
+    setStatus(byId('settings-status'), text, 'error');
+    setStatus(byId('status'), text, 'error');
+  }
+}
+
 /** 首屏：接线 + 登记 + 加载。 */
 export function boot(): void {
   currentSelectTab = selectTab;
   registerMigratedPanels();
   wireTabs();
+  wireSaveBar();
   selectTab('dash');
   // 刷新后地址栏里的令牌已被清掉，此时靠首次访问换来的 HttpOnly cookie 继续；
   // cookie 也没了的时候，各面板自己的请求会失败并显示重新打开设置的提示。
