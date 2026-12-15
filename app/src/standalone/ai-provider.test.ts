@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createStandaloneAi } from './ai-provider.ts';
-import { isolatedFetch } from './ai-transport.ts';
+import { isolatedFetch, openAiToolDefs } from './ai-transport.ts';
 import { DEFAULT_AI_SETTINGS } from './ai-config.ts';
 
 const silent = { info() {}, warn() {}, error() {}, debug() {} };
@@ -456,4 +456,68 @@ test('testConnection checks parameters and reports success or friendly error', a
       return new Response('Unauthorized', { status: 401 });
     },
   );
+});
+
+test('DSH ToolSchema → OpenAI tools；只有 tool_calls 没有正文的一轮不算「没返回文本」', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'pet-ai-'));
+  let body: { tools?: { type?: string; function?: { name?: string; parameters?: unknown } }[] } = {};
+  const ai = await createStandaloneAi(home, silent, {
+    fetch: async (_url, init) => {
+      body = JSON.parse(String(init?.body));
+      const chunks = [
+        {
+          choices: [
+            {
+              index: 0,
+              delta: {
+                tool_calls: [
+                  { index: 0, id: 'call_1', type: 'function', function: { name: 'tool_mcp_x_y', arguments: '{"a"' } },
+                ],
+              },
+            },
+          ],
+        },
+        { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: ':1}' } }] } }] },
+        { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
+      ];
+      return new Response(chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n', {
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    },
+  });
+  try {
+    await ai.saveSettings(config);
+    const schema = {
+      name: 'tool_mcp_x_y',
+      description: '列东西',
+      parameters: { type: 'object', properties: { a: { type: 'string' } } },
+    };
+    const events: unknown[] = [];
+    for await (const event of ai.stream({ ...options, tools: [schema] })) events.push(event);
+    assert.deepEqual(body.tools, [
+      { type: 'function', function: { name: 'tool_mcp_x_y', description: '列东西', parameters: schema.parameters } },
+    ]);
+    assert.deepEqual(events, [
+      {
+        type: 'tool-call-delta',
+        toolCalls: [
+          {
+            index: 0,
+            id: 'call_1',
+            type: 'function',
+            function: { name: 'tool_mcp_x_y', arguments: '{"a"' },
+          },
+        ],
+      },
+      { type: 'tool-call-delta', toolCalls: [{ index: 0, function: { arguments: ':1}' } }] },
+    ]);
+  } finally {
+    ai.dispose();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('openAiToolDefs 兼容已经是 OpenAI 形状的定义，也不吞不认识的条目', () => {
+  const alreadyOpenAi = { type: 'function', function: { name: 'tool_a', description: 'a', parameters: {} } };
+  assert.deepEqual(openAiToolDefs([alreadyOpenAi, 'weird']), [alreadyOpenAi, 'weird']);
 });

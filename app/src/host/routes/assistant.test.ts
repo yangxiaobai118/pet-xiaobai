@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { createApprovalGate } from '../agent/approval-gate.ts';
 import { createChannelConfig, type ChannelConfigService } from '../assistant/channel-config.ts';
 import { createAssistantSurface, type AssistantSurface } from '../assistant/surface.ts';
+import type { PetImageRef } from '../image-attachment.ts';
 import { handleAssistantRoutes } from './assistant.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 
@@ -39,12 +40,15 @@ let gate: ReturnType<typeof createApprovalGate>;
 
 /** 最近一次执行核收到的正文（假执行核回它）。 */
 let lastText = '';
+/** 最近一次执行核收到的整批图片引用（落盘后的）。 */
+let lastImages: readonly PetImageRef[] = [];
 /** 「测试连接」的假实现：记录收到的通道，结论可由用例改。 */
 let probed: Array<{ id: string; type: string; inboundSecret?: string; botWebhook?: string }> = [];
 let probeReply: Record<string, unknown> = { ok: true, message: '已送达', durationMs: 5 };
 
 beforeEach(() => {
   lastText = '';
+  lastImages = [];
   probed = [];
   probeReply = { ok: true, message: '已送达', durationMs: 5 };
   dir = mkdtempSync(join(tmpdir(), 'assistant-routes-'));
@@ -54,12 +58,20 @@ beforeEach(() => {
   surface = createAssistantSurface({
     userRoot: dir,
     approvals: gate,
-    chatWithPet: async (petId, text, _image, _origin, hooks) => {
+    chatWithPet: async (petId, text, _image, _origin, hooks, images) => {
       lastText = text;
+      lastImages = images ?? [];
       hooks?.onRun?.({ runId: 'run-1', model: 'fake' });
       return { ok: true, text: '回：' + petId + '：' + text };
     },
     resolvePetId: () => 'main',
+    saveImage: async (image) => ({
+      attachmentId: 'sha256:' + 'a'.repeat(64),
+      mediaType: image.mediaType,
+      bytes: image.data.byteLength,
+      width: 1,
+      height: 1,
+    }),
     log: { info: () => undefined, warn: () => undefined },
   });
 });
@@ -288,6 +300,39 @@ describe('POST /assistant/inbound', () => {
     assert.equal(body.state, 'queued');
     await until(() => lastText !== '', '执行核被调用');
     assert.equal(lastText, '你好');
+  });
+
+  test('带图消息：只有图片也能投；桥接逐张落盘后把 images 整批交给执行核', async () => {
+    const data = Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64');
+    const body = objOf(
+      await call(
+        'assistant/inbound',
+        'POST',
+        JSON.stringify({ conversationId: 'c1', images: [{ mediaType: 'image/png', data }] }),
+      ),
+    );
+    assert.equal(body.ok, true);
+    await until(() => lastImages.length > 0, '执行核收到图片');
+    assert.equal(lastText, '');
+    assert.equal(lastImages[0]?.mediaType, 'image/png');
+    assert.equal(lastImages[0]?.bytes, 4);
+  });
+
+  test('images 不合法 → bad-request；空 images 又没 text 也是 bad-request', async () => {
+    const bad = objOf(
+      await call(
+        'assistant/inbound',
+        'POST',
+        JSON.stringify({ text: '看看', images: [{ mediaType: 'image/tiff', data: 'AA==' }] }),
+      ),
+    );
+    assert.equal(bad.ok, false);
+    assert.equal(bad.reason, 'bad-request');
+    assert.match(String(bad.message), /mediaType/);
+
+    const empty = objOf(await call('assistant/inbound', 'POST', JSON.stringify({ text: '  ', images: [] })));
+    assert.equal(empty.reason, 'bad-request');
+    assert.match(String(empty.message), /text 与 images 至少要有一样/);
   });
 
   test('缺 text / 空 text / 坏 JSON 都是 bad-request', async () => {

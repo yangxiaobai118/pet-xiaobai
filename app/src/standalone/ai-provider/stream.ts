@@ -61,6 +61,8 @@ export function createTextStream(
     const iterator = sdkTextStream(settings, request, controller.signal, runtime.fetcher)[Symbol.asyncIterator]();
     let emitted = 0;
     let events = 0;
+    // 工具调用轮可以**只有 tool_calls、没有正文**：那时不能按「模型没返回文本」判失败。
+    let toolCallParts = 0;
     try {
       while (true) {
         const part: IteratorResult<AiTransportEvent> = await abortable(iterator.next(), controller.signal);
@@ -72,6 +74,7 @@ export function createTextStream(
         if (part.value.refusal) throw new Error('Standalone AI could not answer this request.');
         // 原生工具调用增量：上层（generateChat）自己折叠；这里不参与「有无正文」的判定
         if (part.value.toolCalls !== undefined) {
+          toolCallParts += 1;
           yield { type: 'tool-call-delta', toolCalls: part.value.toolCalls } as never;
           continue;
         }
@@ -81,7 +84,7 @@ export function createTextStream(
         if (emitted > MAX_OUTPUT_CHARS) throw new Error('Standalone AI response exceeds limits.');
         yield { type: 'text', text };
       }
-      if (emitted === 0) throw new Error('Standalone AI returned no text.');
+      if (emitted === 0 && toolCallParts === 0) throw new Error('Standalone AI returned no text.');
     } catch (error) {
       throw normalizeFailure(runtime, controller, error);
     } finally {

@@ -361,6 +361,454 @@ test('审批：回「批准 <短码>」解开等待，并回一条回执', async
   );
 });
 
+test('审批：卡片不摆短码，裸「批准」也能解开唯一等待', async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const incoming: unknown[][] = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/getUpdates')) {
+      return new Response(JSON.stringify({ ok: true, result: incoming.shift() ?? [] }), { status: 200 });
+    }
+    if (url.includes('/sendMessage')) {
+      bodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(JSON.stringify({ ok: true, result: { message_id: bodies.length } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: false }), { status: 400 });
+  }) as unknown as typeof fetch;
+  const channel = createTelegramChannel({
+    botToken: '123:abc',
+    allowedSenders: ['7'],
+    allowedChats: [],
+    allowAll: false,
+    fetchImpl,
+    apiBase: 'https://tg.test',
+    pollTimeoutSec: 1,
+  });
+  const card = {
+    id: 'req-abcdef01',
+    riskLevel: 2 as const,
+    riskLabel: 'L2 需确认',
+    tool: 'mcp:us-xs-ui:list_nodes',
+    argsSummary: '{}',
+    reason: '不是本机直接输入',
+    expiresAt: Date.now() + 30_000,
+    verdict: 'pending' as const,
+  };
+  const code = approvalCode(card.id);
+  const stop = channel.channel.start?.(async () => ({ ok: true, sessionId: 's', state: 'queued' }));
+  const pendingVerdict = channel.channel.awaitApproval({ card, conversationId: '42' });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const prompt = String(bodies[0]?.text ?? '');
+  assert.match(prompt, /参数：无/);
+  assert.match(prompt, /点卡片上的「批准」或「拒绝」/);
+  assert.equal(prompt.includes(code), false, '单条待确认的卡片不先摆短码');
+  assert.equal(
+    JSON.stringify(bodies[0]?.reply_markup ?? {}).includes('approve:' + code),
+    true,
+    '卡片要带批准按钮的回调数据',
+  );
+  incoming.push([{ update_id: 9, message: message(42, 7, '批准') }]);
+  const verdict = await pendingVerdict;
+  stop?.();
+  assert.equal(verdict, 'approved');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.match(String(bodies[bodies.length - 1]?.text ?? ''), /已批准，继续执行/);
+});
+
+test('审批：多条待确认时裸「批准」只回短码提示，不误批', async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const incoming: unknown[][] = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/getUpdates')) {
+      return new Response(JSON.stringify({ ok: true, result: incoming.shift() ?? [] }), { status: 200 });
+    }
+    if (url.includes('/sendMessage')) {
+      bodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(JSON.stringify({ ok: true, result: { message_id: bodies.length } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: false }), { status: 400 });
+  }) as unknown as typeof fetch;
+  const channel = createTelegramChannel({
+    botToken: '123:abc',
+    allowedSenders: ['7'],
+    allowedChats: [],
+    allowAll: false,
+    fetchImpl,
+    apiBase: 'https://tg.test',
+    pollTimeoutSec: 1,
+  });
+  const base = {
+    riskLevel: 2 as const,
+    riskLabel: 'L2 需确认',
+    argsSummary: '{}',
+    reason: '不是本机直接输入',
+    expiresAt: Date.now() + 30_000,
+    verdict: 'pending' as const,
+  };
+  const first = { ...base, id: 'req-1111aaaa', tool: 'mcp:us-xs-ui:list_nodes' };
+  const second = { ...base, id: 'req-2222bbbb', tool: 'mcp:us-xs-ui:get_node' };
+  const stop = channel.channel.start?.(async () => ({ ok: true, sessionId: 's', state: 'queued' }));
+  const one = channel.channel.awaitApproval({ card: first, conversationId: '42' });
+  const two = channel.channel.awaitApproval({ card: second, conversationId: '42' });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  incoming.push([{ update_id: 9, message: message(42, 7, '批准') }]);
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(channel.pending().length, 2, '多条时裸批准不能猜一条执行');
+  assert.match(String(bodies[bodies.length - 1]?.text ?? ''), /同时有 2 条待确认/);
+  incoming.push([{ update_id: 10, message: message(42, 7, '批准 ' + approvalCode(first.id)) }]);
+  assert.equal(await one, 'approved');
+  incoming.push([{ update_id: 11, message: message(42, 7, '拒绝 ' + approvalCode(second.id)) }]);
+  assert.equal(await two, 'denied');
+  stop?.();
+});
+
+test('审批：回「不行」也算拒绝，回执不再说「不会动你的文件」', async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const incoming: unknown[][] = [];
+  let handled = 0;
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/getUpdates')) {
+      return new Response(JSON.stringify({ ok: true, result: incoming.shift() ?? [] }), { status: 200 });
+    }
+    if (url.includes('/sendMessage')) {
+      bodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(JSON.stringify({ ok: true, result: { message_id: bodies.length } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: false }), { status: 400 });
+  }) as unknown as typeof fetch;
+  const channel = createTelegramChannel({
+    botToken: '123:abc',
+    allowedSenders: ['7'],
+    allowedChats: [],
+    allowAll: false,
+    fetchImpl,
+    apiBase: 'https://tg.test',
+    pollTimeoutSec: 1,
+  });
+  const card = {
+    id: 'req-3333cccc',
+    riskLevel: 2 as const,
+    riskLabel: 'L2 需确认',
+    tool: 'mcp:us-xs-ui:list_clients',
+    argsSummary: '{"page_size":50}',
+    reason: '本次输入不是本机键盘输入（可能来自 IM、粘贴等入口）',
+    expiresAt: Date.now() + 30_000,
+    verdict: 'pending' as const,
+  };
+  const stop = channel.channel.start?.(async () => {
+    handled += 1;
+    return { ok: true, sessionId: 's', state: 'queued' };
+  });
+  const pendingVerdict = channel.channel.awaitApproval({ card, conversationId: '42' });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  incoming.push([{ update_id: 9, message: message(42, 7, '不行') }]);
+  assert.equal(await pendingVerdict, 'denied');
+  assert.equal(handled, 0, '「不行」不能当成普通消息排到模型那里');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const receipt = String(bodies[bodies.length - 1]?.text ?? '');
+  assert.match(receipt, /已拒绝，本轮不会执行这个工具/);
+  stop?.();
+});
+
+test('审批等待中：其它消息只回提示，不排队触发新工具调用', async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const incoming: unknown[][] = [];
+  let handled = 0;
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/getUpdates')) {
+      return new Response(JSON.stringify({ ok: true, result: incoming.shift() ?? [] }), { status: 200 });
+    }
+    if (url.includes('/sendMessage')) {
+      bodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(JSON.stringify({ ok: true, result: { message_id: bodies.length } }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: false }), { status: 400 });
+  }) as unknown as typeof fetch;
+  const channel = createTelegramChannel({
+    botToken: '123:abc',
+    allowedSenders: ['7'],
+    allowedChats: [],
+    allowAll: false,
+    fetchImpl,
+    apiBase: 'https://tg.test',
+    pollTimeoutSec: 1,
+  });
+  const card = {
+    id: 'req-4444dddd',
+    riskLevel: 2 as const,
+    riskLabel: 'L2 需确认',
+    tool: 'mcp:us-xs-ui:list_clients',
+    argsSummary: '{}',
+    reason: '本次输入不是本机键盘输入',
+    expiresAt: Date.now() + 30_000,
+    verdict: 'pending' as const,
+  };
+  const stop = channel.channel.start?.(async () => {
+    handled += 1;
+    return { ok: true, sessionId: 's', state: 'queued' };
+  });
+  const pendingVerdict = channel.channel.awaitApproval({ card, conversationId: '42' });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  incoming.push([{ update_id: 9, message: message(42, 7, '在吗') }]);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.equal(handled, 0, '待确认期间的普通消息不进执行核');
+  assert.equal(channel.pending().length, 1, '审批还在等');
+  assert.match(String(bodies[bodies.length - 1]?.text ?? ''), /现在有 1 条待确认：请先回复「批准」或「拒绝」/);
+  incoming.push([{ update_id: 10, message: message(42, 7, '批准') }]);
+  assert.equal(await pendingVerdict, 'approved');
+  stop?.();
+});
+
+test('图片：下载最大的照片并作为 image 交给入站处理（无 caption 时正文为空）', async () => {
+  const incoming: unknown[][] = [];
+  const fileRequests: Array<Record<string, unknown>> = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/getUpdates')) {
+      return new Response(JSON.stringify({ ok: true, result: incoming.shift() ?? [] }), { status: 200 });
+    }
+    if (url.includes('/getFile')) {
+      fileRequests.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(JSON.stringify({ ok: true, result: { file_path: 'photos/big.jpg', file_size: 4 } }), {
+        status: 200,
+      });
+    }
+    if (url.includes('/file/bot')) {
+      return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg' },
+      });
+    }
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const channel = createTelegramChannel({
+    botToken: '123:abc',
+    allowedSenders: ['7'],
+    allowedChats: [],
+    allowAll: false,
+    fetchImpl,
+    apiBase: 'https://tg.test',
+    pollTimeoutSec: 1,
+  });
+  const seen: InboundMessage[] = [];
+  const stop = channel.channel.start?.(async (incomingMessage) => {
+    seen.push(incomingMessage);
+    return { ok: true, sessionId: 's', state: 'queued' };
+  });
+  incoming.push([
+    {
+      update_id: 1,
+      message: {
+        message_id: 1,
+        from: { id: 7, is_bot: false },
+        chat: { id: 42, type: 'private' },
+        photo: [
+          { file_id: 'small', file_size: 100, width: 90, height: 90 },
+          { file_id: 'big', file_size: 200, width: 800, height: 800 },
+        ],
+      },
+    },
+  ]);
+  await until(() => seen.length > 0, '收到图片消息');
+  stop?.();
+  assert.equal(seen[0]?.text, '', '无 caption 的图片消息正文为空');
+  assert.equal(fileRequests[0]?.file_id, 'big', '应下载最大那张');
+  assert.equal(seen[0]?.image?.mediaType, 'image/jpeg');
+  assert.deepEqual([...(seen[0]?.image?.data ?? [])], [0xff, 0xd8, 0xff, 0xd9]);
+});
+
+test('相册：同 media_group_id 的多张照片合并成一条入站消息', async () => {
+  const incoming: unknown[][] = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/getUpdates')) {
+      return new Response(JSON.stringify({ ok: true, result: incoming.shift() ?? [] }), { status: 200 });
+    }
+    if (url.includes('/getFile')) {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { file_id?: unknown };
+      return new Response(
+        JSON.stringify({ ok: true, result: { file_path: 'photos/' + String(body.file_id ?? '') + '.jpg' } }),
+        { status: 200 },
+      );
+    }
+    if (url.includes('/file/bot')) {
+      const bytes = url.includes('a.jpg') ? [1, 2] : [3, 4];
+      return new Response(new Uint8Array(bytes), {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg' },
+      });
+    }
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const channel = createTelegramChannel({
+    botToken: '123:abc',
+    allowedSenders: ['7'],
+    allowedChats: [],
+    allowAll: false,
+    fetchImpl,
+    apiBase: 'https://tg.test',
+    pollTimeoutSec: 1,
+  });
+  const seen: InboundMessage[] = [];
+  const stop = channel.channel.start?.(async (incomingMessage) => {
+    seen.push(incomingMessage);
+    return { ok: true, sessionId: 's', state: 'queued' };
+  });
+  incoming.push([
+    {
+      update_id: 1,
+      message: {
+        message_id: 1,
+        from: { id: 7, is_bot: false },
+        chat: { id: 42, type: 'private' },
+        media_group_id: 'grp-1',
+        caption: '第一张说明',
+        photo: [{ file_id: 'a', file_size: 2, width: 10, height: 10 }],
+      },
+    },
+    {
+      update_id: 2,
+      message: {
+        message_id: 2,
+        from: { id: 7, is_bot: false },
+        chat: { id: 42, type: 'private' },
+        media_group_id: 'grp-1',
+        photo: [{ file_id: 'b', file_size: 2, width: 20, height: 20 }],
+      },
+    },
+  ]);
+  await until(() => seen.length > 0, '相册合并后入站', 3000);
+  stop?.();
+  assert.equal(seen.length, 1, '同一相册只入站一次，而不是两张图各一轮');
+  assert.equal(seen[0]?.text, '第一张说明');
+  assert.equal(seen[0]?.images?.length, 2);
+  assert.deepEqual(
+    seen[0]?.images?.map((one) => [...one.data]),
+    [
+      [1, 2],
+      [3, 4],
+    ],
+  );
+});
+
+test('审批按钮：点 approve 按钮解开等待，清掉按钮并回执', async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const answers: Array<Record<string, unknown>> = [];
+  const edits: Array<Record<string, unknown>> = [];
+  const incoming: unknown[][] = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/getUpdates')) {
+      return new Response(JSON.stringify({ ok: true, result: incoming.shift() ?? [] }), { status: 200 });
+    }
+    if (url.includes('/sendMessage')) {
+      bodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 77 } }), { status: 200 });
+    }
+    if (url.includes('/answerCallbackQuery')) {
+      answers.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+    }
+    if (url.includes('/editMessageReplyMarkup')) {
+      edits.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const channel = createTelegramChannel({
+    botToken: '123:abc',
+    allowedSenders: ['7'],
+    allowedChats: [],
+    allowAll: false,
+    fetchImpl,
+    apiBase: 'https://tg.test',
+    pollTimeoutSec: 1,
+  });
+  const card = {
+    id: 'req-5555eeee',
+    riskLevel: 2 as const,
+    riskLabel: 'L2 需确认',
+    tool: 'mcp:us-xs-ui:list_clients',
+    argsSummary: '{}',
+    reason: '本次输入不是本机键盘输入',
+    expiresAt: Date.now() + 30_000,
+    verdict: 'pending' as const,
+  };
+  const code = approvalCode(card.id);
+  const stop = channel.channel.start?.(async () => ({ ok: true, sessionId: 's', state: 'queued' }));
+  const pendingVerdict = channel.channel.awaitApproval({ card, conversationId: '42' });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.match(JSON.stringify(bodies[0]?.reply_markup ?? {}), /approve:/);
+  assert.match(JSON.stringify(bodies[0]?.reply_markup ?? {}), /deny:/);
+  incoming.push([
+    {
+      update_id: 9,
+      callback_query: {
+        id: 'cb-1',
+        from: { id: 7, is_bot: false },
+        message: { message_id: 77, chat: { id: 42, type: 'private' } },
+        data: 'approve:' + code,
+      },
+    },
+  ]);
+  assert.equal(await pendingVerdict, 'approved');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  stop?.();
+  assert.equal(answers[0]?.callback_query_id, 'cb-1');
+  assert.equal(answers[0]?.text, '已批准');
+  assert.equal(
+    edits.some((one) => JSON.stringify(one).includes('"inline_keyboard":[]')),
+    true,
+    '点击后按钮应被拿掉',
+  );
+  const receipt = String(bodies[bodies.length - 1]?.text ?? '');
+  assert.match(receipt, /已批准，继续执行/);
+  assert.equal(receipt.includes(code), false, '点按钮的回执不需要回显短码');
+});
+
+test('正在用工具：同会话连续进度编辑同一条，回复后重新发', async () => {
+  const sends: Array<Record<string, unknown>> = [];
+  const edits: Array<Record<string, unknown>> = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/sendMessage')) {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      sends.push(body);
+      return new Response(JSON.stringify({ ok: true, result: { message_id: sends.length } }), { status: 200 });
+    }
+    if (url.includes('/editMessageText')) {
+      edits.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, result: [] }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const channel = createTelegramChannel({
+    botToken: '123:abc',
+    allowedSenders: [],
+    allowedChats: [],
+    allowAll: true,
+    fetchImpl,
+    apiBase: 'https://tg.test',
+    pollTimeoutSec: 1,
+  });
+  await channel.channel.send({ conversationId: '42', kind: 'notice', text: '正在用工具：mcp:a' });
+  await channel.channel.send({ conversationId: '42', kind: 'notice', text: '正在用工具：mcp:b' });
+  await channel.channel.send({ conversationId: '42', kind: 'notice', text: '正在用工具：mcp:b' });
+  await channel.channel.send({ conversationId: '42', kind: 'reply', text: '好了' });
+  await channel.channel.send({ conversationId: '42', kind: 'notice', text: '正在用工具：mcp:c' });
+  assert.deepEqual(
+    sends.map((one) => one.text),
+    ['正在用工具：mcp:a', '好了', '正在用工具：mcp:c'],
+    '连续进度只发一条，正文回复后重新开一条',
+  );
+  assert.equal(edits.length, 1, '第二次进度编辑同一条消息');
+  assert.equal(edits[0]?.message_id, 1);
+  assert.equal(edits[0]?.text, '正在用工具：mcp:b');
+});
+
 test('出站：chat_id 用会话 id；超长文本自动分条', async () => {
   const api = fakeOutbound();
   const channel = createTelegramChannel({

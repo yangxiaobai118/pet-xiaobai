@@ -78,6 +78,13 @@ export interface ToolExecutorDeps {
    * 缺省 = 完全按注册表裁定的风险，行为与加这个口子之前一致。
    */
   readonly permissions?: ToolPermissions;
+  /**
+   * 用户显式打开的「IM 里只读 MCP 工具免审」：每次调用现读（配置保存后下一条生效）。
+   *
+   * 只对 `origin === 'mcp'`、服务器声明 `readOnlyHint=true`（且未声明 `destructiveHint=true`）、
+   * 风险仍不高于 L2、来源为 `channel` 的调用放行；配置覆盖成 L3 时尊重覆盖。
+   */
+  readonly readOnlyAutoApprove?: () => boolean;
 }
 
 /** 并发闸门：只读与写各一条队列。 */
@@ -170,8 +177,15 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
     const startedAt = now();
     /** 审批结果（要过审批时记录，审计里要能看出「依据什么授权」）。 */
     let approvalVerdict: 'approved' | 'denied' | 'timeout' | 'cancelled' | undefined;
+    /** 真正弹过确认时的裁决：随结果带回，供上层把「拒绝 / 超时 / 取消」分别告诉模型。 */
+    let approvalOutcome: 'approved' | 'denied' | 'timeout' | 'cancelled' | undefined;
     const done = (patch: Partial<ToolResult> & Pick<ToolResult, 'ok' | 'content'>): ToolResult => {
-      const result: ToolResult = { truncated: false, durationMs: now() - startedAt, ...patch };
+      const result: ToolResult = {
+        truncated: false,
+        durationMs: now() - startedAt,
+        ...(approvalOutcome === undefined ? {} : { approval: approvalOutcome }),
+        ...patch,
+      };
       deps.audit?.write({
         ts: startedAt,
         sessionId: input.sessionId,
@@ -201,8 +215,16 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
     // 风险等级与免审白名单：配置覆盖优先，其余照注册表裁定（P3）。
     // 免审只对 L0/L1 生效——写操作哪怕配了 allow 也照旧走人工确认（见 resolvePermission）。
     const effective = resolvePermission(deps.permissions?.(input.ref), info.riskLevel);
+    // 用户显式打开的「IM 只读工具免审」：只信服务器声明的 readOnlyHint（未声明 destructiveHint），
+    // 只放行 IM 来源（channel），且不越过用户把风险覆盖成 L3 的决定。
+    const readOnlyAutoApproved =
+      deps.readOnlyAutoApprove?.() === true &&
+      info.origin === 'mcp' &&
+      info.readOnlyHint === true &&
+      effective.riskLevel <= 2 &&
+      input.inputOrigin === 'channel';
     // 8.5 硬规则 2：L2/L3 且输入不可信 → 必须人工确认；无人可确认时按拒绝处理（fail closed）。
-    if (!effective.allowed && !mayRunWithoutApproval(effective.riskLevel, input.inputOrigin)) {
+    if (!effective.allowed && !readOnlyAutoApproved && !mayRunWithoutApproval(effective.riskLevel, input.inputOrigin)) {
       const gate = input.approval;
       if (gate === undefined) {
         // 无人可确认 = 拒绝（fail closed）：审计里也要能看出是「没有审批通道」而不是「用户拒绝」。
@@ -213,7 +235,10 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
         riskLevel: effective.riskLevel,
         tool: input.ref,
         args: input.args,
-        reason: '该操作风险等级为 L' + String(effective.riskLevel) + '，且不是用户直接输入发起的',
+        // 说清「为什么要确认」：来源不是本机键盘。IM 里用户明明发了消息，写成「不是用户
+        // 直接输入」会让人以为系统没认出他；「不是本机键盘输入」才是准确的原因。风险等级
+        // 已经在卡片标题里，不在这里重复。
+        reason: '本次输入不是本机键盘输入（可能来自 IM、粘贴等入口）',
         signal: input.signal,
         // run / 会话身份要进请求：远程通道（助理）靠它认领「这一条是不是我这一轮的」，
         // 本机对话与助理对话可能同时在等审批。
@@ -221,6 +246,7 @@ export function createToolExecutor(deps: ToolExecutorDeps) {
         sessionId: input.sessionId,
       });
       approvalVerdict = verdict;
+      approvalOutcome = verdict;
       // 取消不是「用户拒绝」：审计里要能分开看，调用方也该按 ABORTED 处理
       if (verdict === 'cancelled') {
         return done({ ok: false, content: '', errorCode: 'ABORTED' as AgentErrorCode });

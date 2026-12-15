@@ -21,7 +21,7 @@ import type { AgentBudgets, ApprovalGate, Origin, ToolRef } from './contracts.ts
 import type { AuditSink } from './audit.ts';
 import { createToolExecutor, type ToolHandler, type ToolImplementation } from './tool-executor.ts';
 import type { ToolPermissions } from './tool-permissions.ts';
-import { ToolRegistry, type ToolRegistration } from './tool-registry.ts';
+import { ToolRegistry, type RegisteredTool, type ToolRegistration } from './tool-registry.ts';
 
 /** 一条从回复里解析出来的调用。 */
 export interface ParsedToolCall {
@@ -79,6 +79,8 @@ export interface ToolCallOutcome {
   readonly content: string;
   /** 失败原因（中文，直接进上下文，模型据此决定要不要换个做法）。 */
   readonly error?: string;
+  /** 走过人工确认时的裁决（区分用户拒绝 / 等待超时 / 取消）。 */
+  readonly approval?: 'approved' | 'denied' | 'timeout' | 'cancelled';
 }
 
 /** 工具运行时：注册表 + 执行器 + 给模型看的清单。 */
@@ -115,6 +117,8 @@ export interface PetToolRuntimeOptions {
   readonly budgets?: AgentBudgets;
   /** 按引用覆盖风险 / 免审白名单（P3）。缺省 = 完全按注册表裁定的风险。 */
   readonly permissions?: ToolPermissions;
+  /** 用户显式打开的「IM 里只读 MCP 工具免审」；每次调用现读。 */
+  readonly readOnlyAutoApprove?: () => boolean;
 }
 
 /** 文件类工具的参数。 */
@@ -149,6 +153,41 @@ function fsErrorText(error: unknown): string {
     return table[error.reason] ?? '路径不被接受';
   }
   return error instanceof Error ? error.message : String(error);
+}
+
+/** 内置工具在提示词清单里的固定说明（引入动态清单之前就是这两行，保持逐字一致）。 */
+const BUILTIN_CATALOG: Readonly<Record<string, string>> = {
+  'builtin:file.read': '- builtin:file.read —— 读工作区里的一个文本文件，参数 {"path":"相对路径"}',
+  'builtin:file.write':
+    '- builtin:file.write —— 在工作区里写文本文件，参数 {"path":"相对路径","content":"内容"}（L2，需要用户确认）',
+};
+
+/** 把工具描述压成一行（清单一条一行，多行描述会把列表打散）。 */
+function oneLine(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > max ? flat.slice(0, max) + '…' : flat;
+}
+
+/** 参数摘要：只列顶层字段名（必填的不带问号），完整 schema 在原生工具定义里。 */
+function paramsHintOf(schema: unknown): string {
+  if (schema === null || typeof schema !== 'object' || Array.isArray(schema)) return '';
+  const record = schema as { properties?: unknown; required?: unknown };
+  const props = record.properties;
+  if (props === null || typeof props !== 'object' || Array.isArray(props)) return '';
+  const names = Object.keys(props);
+  if (names.length === 0) return '';
+  const required = new Set(
+    Array.isArray(record.required) ? record.required.filter((name): name is string => typeof name === 'string') : [],
+  );
+  return '（参数：' + names.map((name) => (required.has(name) ? name : name + '?')).join('、') + '）';
+}
+
+/** 一条工具在提示词清单里的那一行。 */
+function catalogLineOf(tool: RegisteredTool): string {
+  const fixed = BUILTIN_CATALOG[tool.ref];
+  if (fixed !== undefined) return fixed;
+  const description = oneLine(tool.description, 240);
+  return '- ' + tool.ref + ' —— ' + (description === '' ? tool.name : description) + paramsHintOf(tool.inputSchema);
 }
 
 /**
@@ -215,16 +254,17 @@ export function createPetToolRuntime(options: PetToolRuntimeOptions): PetToolRun
     implementations,
     ...(options.budgets === undefined ? {} : { budgets: options.budgets }),
     ...(options.permissions === undefined ? {} : { permissions: options.permissions }),
+    ...(options.readOnlyAutoApprove === undefined ? {} : { readOnlyAutoApprove: options.readOnlyAutoApprove }),
     ...(audit === undefined ? {} : { audit }),
   });
-  const catalog = [
-    '- builtin:file.read —— 读工作区里的一个文本文件，参数 {"path":"相对路径"}',
-    '- builtin:file.write —— 在工作区里写文本文件，参数 {"path":"相对路径","content":"内容"}（L2，需要用户确认）',
-  ].join('\n');
   return {
     registry,
     executor,
-    catalog,
+    get catalog(): string {
+      // 每次现算：MCP 工具可能在对话中途才挂上（server 启动慢）或摘掉（重挂/断线）。
+      // 固定字符串会让模型一直只看到内置的两个文件工具——MCP 连上了也「不知道有它」。
+      return registry.list().map(catalogLineOf).join('\n');
+    },
     register(registration: ToolRegistration, run: ToolHandler): void {
       // 先注册再挂实现：注册失败（重名 / 引用非法）时不会留下一半状态
       registry.register(registration);
@@ -280,13 +320,30 @@ export async function runToolCalls(
       signal: context.signal,
       ...(context.approval === undefined ? {} : { approval: context.approval }),
     });
+    const approval = result.approval === undefined ? {} : { approval: result.approval };
     outcomes.push(
       result.ok
-        ? { ref: call.ref, ok: true, content: result.content }
-        : { ref: call.ref, ok: false, content: '', error: result.errorCode ?? 'TOOL_FAILED' },
+        ? { ref: call.ref, ok: true, content: result.content, ...approval }
+        : { ref: call.ref, ok: false, content: '', error: result.errorCode ?? 'TOOL_FAILED', ...approval },
     );
   }
   return outcomes;
+}
+
+/** 审批裁决翻成一句给模型看的话；没走过确认时返回空串。 */
+function approvalNoteOf(approval: ToolCallOutcome['approval']): string {
+  switch (approval) {
+    case 'denied':
+      return '（人工确认：用户明确拒绝了这次调用，不要自动重试）';
+    case 'timeout':
+      return '（人工确认：等待超时，没有执行，不要自动重试）';
+    case 'cancelled':
+      return '（人工确认：已取消）';
+    case 'approved':
+      return '（人工确认：已批准）';
+    default:
+      return '';
+  }
 }
 
 /**
@@ -302,7 +359,9 @@ export function formatOutcomes(outcomes: readonly ToolCallOutcome[]): string {
       lines.push('[工具结果:' + outcome.ref + '] 成功');
       lines.push(outcome.content === '' ? '（空）' : outcome.content);
     } else {
-      lines.push('[工具结果:' + outcome.ref + '] 失败：' + (outcome.error ?? '未知原因'));
+      lines.push(
+        '[工具结果:' + outcome.ref + '] 失败：' + (outcome.error ?? '未知原因') + approvalNoteOf(outcome.approval),
+      );
     }
   }
   return lines.join('\n');

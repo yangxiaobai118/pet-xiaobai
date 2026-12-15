@@ -72,6 +72,28 @@ describe('createMcpClient —— 握手与列工具', () => {
     assert.equal(tools[0]?.description, '搜群消息');
   });
 
+  test('列工具：带出 readOnlyHint（声明了 destructiveHint=true 的不算）', async () => {
+    const { transport } = fakeTransport({
+      initialize: INIT,
+      'tools/list': {
+        tools: [
+          { name: 'list_nodes', annotations: { readOnlyHint: true, destructiveHint: false } },
+          { name: 'get_settings', annotations: { readOnlyHint: true } },
+          { name: 'save_node', annotations: { readOnlyHint: true, destructiveHint: true } },
+          { name: 'delete_node', annotations: { readOnlyHint: false, destructiveHint: true } },
+          { name: 'no_annotations' },
+        ],
+      },
+    });
+    const tools = await (await createMcpClient(transport)).listTools();
+    const byName = new Map(tools.map((one) => [one.name, one]));
+    assert.equal(byName.get('list_nodes')?.readOnlyHint, true);
+    assert.equal(byName.get('get_settings')?.readOnlyHint, true);
+    assert.equal(byName.get('save_node')?.readOnlyHint, undefined, 'destructiveHint=true 时不信 readOnlyHint');
+    assert.equal(byName.get('delete_node')?.readOnlyHint, undefined);
+    assert.equal(byName.get('no_annotations')?.readOnlyHint, undefined);
+  });
+
   test('tools 不是数组 → 空列表（不抛）', async () => {
     const { transport } = fakeTransport({ initialize: INIT, 'tools/list': {} });
     assert.deepEqual(await (await createMcpClient(transport)).listTools(), []);

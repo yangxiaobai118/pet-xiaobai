@@ -12,10 +12,14 @@ import { createToolExecutor, type ToolHandler } from './tool-executor.ts';
 
 /** 造一份执行器：注册若干工具（ref → handler）并返回 execute。 */
 function harness(
-  tools: Record<string, { handler: ToolHandler; readOnly?: boolean; suggestedRisk?: 0 | 1 | 2 | 3 }>,
+  tools: Record<
+    string,
+    { handler: ToolHandler; readOnly?: boolean; readOnlyHint?: boolean; suggestedRisk?: 0 | 1 | 2 | 3 }
+  >,
   options: {
     budgets?: Parameters<typeof withBudgets>[0];
     permissions?: Parameters<typeof createToolExecutor>[0]['permissions'];
+    readOnlyAutoApprove?: Parameters<typeof createToolExecutor>[0]['readOnlyAutoApprove'];
   } = {},
 ) {
   const registry = new ToolRegistry();
@@ -25,6 +29,7 @@ function harness(
       ref,
       name: ref,
       readOnly: def.readOnly === true,
+      ...(def.readOnlyHint === true ? { readOnlyHint: true } : {}),
       suggestedRisk: def.suggestedRisk ?? 0,
     });
     implementations.set(ref, { run: def.handler });
@@ -34,6 +39,7 @@ function harness(
     implementations,
     ...(options.budgets === undefined ? {} : { budgets: withBudgets(options.budgets) }),
     ...(options.permissions === undefined ? {} : { permissions: options.permissions }),
+    ...(options.readOnlyAutoApprove === undefined ? {} : { readOnlyAutoApprove: options.readOnlyAutoApprove }),
   });
   const call = (ref: string, extra: Record<string, unknown> = {}) =>
     executor.execute({
@@ -388,5 +394,103 @@ describe('ToolExecutor —— 取消与并发', () => {
     await Promise.all(Array.from({ length: 4 }, () => call('builtin:write.a')));
     assert.ok(readPeak <= 4, '只读并发上限 4：实际 ' + readPeak);
     assert.equal(writePeak, 1, '写操作必须串行');
+  });
+});
+
+describe('ToolExecutor —— IM 只读 MCP 工具免审开关', () => {
+  test('开启时：channel 来源 + readOnlyHint 的 MCP 工具直接执行，不弹审批', async () => {
+    let asked = 0;
+    const { call } = harness(
+      {
+        'mcp:demo:list_nodes': {
+          handler: () => 'ok',
+          readOnlyHint: true,
+          suggestedRisk: 2,
+        },
+      },
+      { readOnlyAutoApprove: () => true },
+    );
+    const result = await call('mcp:demo:list_nodes', {
+      inputOrigin: 'channel',
+      approval: {
+        request: async () => {
+          asked += 1;
+          return 'denied';
+        },
+      },
+    });
+    assert.equal(result.ok, true, '开启开关 + channel + readOnlyHint → 直接执行');
+    assert.equal(asked, 0, '不应弹审批');
+  });
+
+  test('开关只放行 channel 与 readOnlyHint；其它来源/写工具/关闭/覆盖成 L3 时照旧审批', async () => {
+    let asked = 0;
+    const gate = {
+      request: async () => {
+        asked += 1;
+        return 'denied';
+      },
+    };
+    const ro = harness(
+      {
+        'mcp:demo:list_nodes': { handler: () => 'ok', readOnlyHint: true, suggestedRisk: 2 },
+        'mcp:demo:save_node': { handler: () => 'ok', suggestedRisk: 2 },
+      },
+      { readOnlyAutoApprove: () => true },
+    );
+    const pasted = await ro.call('mcp:demo:list_nodes', { inputOrigin: 'user-pasted', approval: gate });
+    assert.equal(pasted.errorCode, 'APPROVAL_REJECTED', '本地粘贴来源不享免审');
+    const write = await ro.call('mcp:demo:save_node', { inputOrigin: 'channel', approval: gate });
+    assert.equal(write.errorCode, 'APPROVAL_REJECTED', '没有 readOnlyHint 的写工具仍要确认');
+    assert.equal(asked, 2);
+
+    const off = harness(
+      { 'mcp:demo:list_nodes': { handler: () => 'ok', readOnlyHint: true, suggestedRisk: 2 } },
+      { readOnlyAutoApprove: () => false },
+    );
+    const denied = await off.call('mcp:demo:list_nodes', { inputOrigin: 'channel', approval: gate });
+    assert.equal(denied.errorCode, 'APPROVAL_REJECTED', '开关关闭时仍走审批');
+
+    const risk3 = harness(
+      { 'mcp:demo:list_nodes': { handler: () => 'ok', readOnlyHint: true, suggestedRisk: 2 } },
+      {
+        readOnlyAutoApprove: () => true,
+        permissions: (ref) => (ref === 'mcp:demo:list_nodes' ? { risk: 3 } : undefined),
+      },
+    );
+    const over = await risk3.call('mcp:demo:list_nodes', { inputOrigin: 'channel', approval: gate });
+    assert.equal(over.errorCode, 'APPROVAL_REJECTED', '用户把风险覆盖成 L3 时不免审');
+  });
+});
+
+describe('ToolExecutor —— 审批裁决随结果带回', () => {
+  test('denied / timeout / cancelled / approved 都带在结果上；没有审批通道时把审批裁决留空', async () => {
+    const tools = { 'builtin:file.write': { handler: () => 'written', suggestedRisk: 2 as const } };
+    const gate = (verdict: 'approved' | 'denied' | 'timeout' | 'cancelled') => ({ request: async () => verdict });
+
+    const denied = await harness(tools).call('builtin:file.write', {
+      inputOrigin: 'tool',
+      approval: gate('denied'),
+    });
+    assert.equal(denied.approval, 'denied');
+    const timed = await harness(tools).call('builtin:file.write', {
+      inputOrigin: 'tool',
+      approval: gate('timeout'),
+    });
+    assert.equal(timed.approval, 'timeout');
+    const cancelled = await harness(tools).call('builtin:file.write', {
+      inputOrigin: 'tool',
+      approval: gate('cancelled'),
+    });
+    assert.equal(cancelled.approval, 'cancelled');
+    const approved = await harness(tools).call('builtin:file.write', {
+      inputOrigin: 'tool',
+      approval: gate('approved'),
+    });
+    assert.equal(approved.ok, true);
+    assert.equal(approved.approval, 'approved');
+    const noGate = await harness(tools).call('builtin:file.write', { inputOrigin: 'tool' });
+    assert.equal(noGate.errorCode, 'APPROVAL_REJECTED');
+    assert.equal(noGate.approval, undefined, '没弹过确认的 fail-closed 不带审批裁决');
   });
 });

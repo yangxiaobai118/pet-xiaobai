@@ -9,7 +9,15 @@ import { CHAT_MESSAGE_LIMIT } from '../../shared/chat/length.ts';
 import type { ChatStreamHooks } from '../chat.ts';
 import type { Origin } from '../agent/contracts.ts';
 import type { ApprovalForwarder } from './approvals.ts';
-import type { AssistantChannel, ChannelRegistry, InboundMessage, InboundResult, OutboundKind } from './channel.ts';
+import type {
+  AssistantChannel,
+  ChannelRegistry,
+  InboundImage,
+  InboundMessage,
+  InboundResult,
+  OutboundKind,
+} from './channel.ts';
+import type { PetImageRef } from '../image-attachment.ts';
 import type { AssistantSession, AssistantSessionStore } from './sessions.ts';
 
 /**
@@ -33,14 +41,15 @@ export type AssistantChatOutcome =
 /**
  * 执行核入口：与 `/chat` 同一条 `chatWithPet`。
  *
- * 只声明本层真正用到的前五个参数（图片与多图与远程通道无关），好让实现直接传进来。
+ * `image` 是第一张（旧入口），`images` 是整批附件引用（多图；与 `/chat` 的多图入口同形）。
  */
 export type AssistantChatWithPet = (
   petId: string,
   text: string,
-  image: undefined,
+  image: PetImageRef | undefined,
   origin: Origin,
   hooks?: ChatStreamHooks,
+  images?: readonly PetImageRef[],
 ) => Promise<AssistantChatOutcome>;
 
 /** 桥接层的依赖。 */
@@ -55,6 +64,12 @@ export interface AssistantBridgeDeps {
   readonly chatWithPet: AssistantChatWithPet;
   /** 这一轮由哪只宠物回答（缺省：当前活跃宠物）。 */
   readonly resolvePetId: () => string;
+  /**
+   * 把入站图片（通道取到的原始字节）落盘成附件引用。
+   *
+   * 缺省 = 当前装配不支持图片：带图消息会明确回一句，而不是静默当成纯文字。
+   */
+  readonly saveImage?: (image: InboundImage) => Promise<PetImageRef>;
   /** 日志出口。 */
   readonly log: { info(message: string): void; warn(message: string): void };
   /** 单条消息的字符上限（与 `/chat` 同一个 2000）。 */
@@ -152,7 +167,12 @@ export function createAssistantBridge(deps: AssistantBridgeDeps): AssistantBridg
   };
 
   /** 跑一轮：执行核 → 回帖；审批卡片由转发层在这一轮里自己送出去。 */
-  const runTurn = async (session: AssistantSession, channel: AssistantChannel, text: string): Promise<void> => {
+  const runTurn = async (
+    session: AssistantSession,
+    channel: AssistantChannel,
+    text: string,
+    images: readonly PetImageRef[],
+  ): Promise<void> => {
     const conversationId = session.conversationId;
     let untrack: (() => void) | undefined;
     const hooks: ChatStreamHooks = {
@@ -173,7 +193,14 @@ export function createAssistantBridge(deps: AssistantBridgeDeps): AssistantBridg
       },
     };
     try {
-      const result = await deps.chatWithPet(session.petId, text, undefined, ASSISTANT_ORIGIN, hooks);
+      const result = await deps.chatWithPet(
+        session.petId,
+        text,
+        images[0],
+        ASSISTANT_ORIGIN,
+        hooks,
+        images.length === 0 ? undefined : images,
+      );
       if (result.ok) {
         const reply = result.text.trim();
         if (reply === '') await deliver(channel, conversationId, 'notice', '（这一轮只有动作，没有正文）');
@@ -203,14 +230,19 @@ export function createAssistantBridge(deps: AssistantBridgeDeps): AssistantBridg
   };
 
   /** 排队：同一条会话串行，队列长度有上限。 */
-  const enqueue = (session: AssistantSession, channel: AssistantChannel, text: string): void => {
+  const enqueue = (
+    session: AssistantSession,
+    channel: AssistantChannel,
+    text: string,
+    images: readonly PetImageRef[],
+  ): void => {
     const depth = depths.get(session.sessionId) ?? 0;
     depths.set(session.sessionId, depth + 1);
     const prev = chains.get(session.sessionId) ?? Promise.resolve();
     const next = prev.then(
-      () => runTurn(session, channel, text),
+      () => runTurn(session, channel, text, images),
       // 上一轮无论成败都不能卡住队尾：串行是「不许并行」，不是「一次失败以后就别说话」。
-      () => runTurn(session, channel, text),
+      () => runTurn(session, channel, text, images),
     );
     const settled: Promise<void> = next.then(
       () => undefined,
@@ -245,7 +277,8 @@ export function createAssistantBridge(deps: AssistantBridgeDeps): AssistantBridg
         return { ok: false, reason: 'unknown-channel', message: '没有这个通道：' + message.channelId };
       }
       const text = message.text.trim();
-      if (text === '') return { ok: false, reason: 'empty-text', message: '消息是空的' };
+      const incomingImages = message.images ?? (message.image === undefined ? [] : [message.image]);
+      if (text === '' && incomingImages.length === 0) return { ok: false, reason: 'empty-text', message: '消息是空的' };
       if (text.length > maxTextLength) {
         const notice = '消息过长（限 ' + String(maxTextLength) + ' 字）';
         await deliver(channel, message.conversationId, 'error', notice);
@@ -263,7 +296,24 @@ export function createAssistantBridge(deps: AssistantBridgeDeps): AssistantBridg
         await deliver(channel, message.conversationId, 'notice', notice);
         return { ok: false, reason: 'busy', message: notice };
       }
-      enqueue(session, channel, text);
+      const refs: PetImageRef[] = [];
+      if (incomingImages.length > 0) {
+        if (deps.saveImage === undefined) {
+          return { ok: false, reason: 'image-failed', message: '当前模式不支持图片' };
+        }
+        try {
+          for (const image of incomingImages) refs.push(await deps.saveImage(image));
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          deps.log.warn('[pet-xiaobai] 助理图片落盘失败：' + detail);
+          return {
+            ok: false,
+            reason: 'image-failed',
+            message: '图片没处理成功（可能太大或格式不支持），再发一次试试。',
+          };
+        }
+      }
+      enqueue(session, channel, text, refs);
       return { ok: true, sessionId: session.sessionId, state: queued === 0 ? 'queued' : 'busy' };
     },
     respondApproval(cardId: string, verdict: 'approved' | 'denied'): boolean {

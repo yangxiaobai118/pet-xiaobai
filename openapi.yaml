@@ -385,7 +385,17 @@ paths:
                     type: object
                     additionalProperties:
                       type: object
-                      required: [last, average, min, max, p95, samples, updatedAt, aboveThreshold]
+                      required:
+                        [
+                          last,
+                          average,
+                          min,
+                          max,
+                          p95,
+                          samples,
+                          updatedAt,
+                          aboveThreshold,
+                        ]
                       properties:
                         last:
                           type: integer
@@ -610,7 +620,8 @@ paths:
                   workStatus:
                     type: object
                     description: 六档工作状态各自写入的次数。
-                    required: [thinking, working, result, waiting, success, error]
+                    required:
+                      [thinking, working, result, waiting, success, error]
                     properties:
                       thinking:
                         type: integer
@@ -1068,7 +1079,16 @@ paths:
                     items:
                       type: object
                       required:
-                        [sessionId, channelId, conversationId, senderId, petId, createdAt, lastActiveAt, turns]
+                        [
+                          sessionId,
+                          channelId,
+                          conversationId,
+                          senderId,
+                          petId,
+                          createdAt,
+                          lastActiveAt,
+                          turns,
+                        ]
                       properties:
                         sessionId:
                           type: string
@@ -1172,6 +1192,9 @@ paths:
         - 这一轮的正文、工具名与审批卡片都写进 `/assistant/outbox`，入站响应**不等**生成结果；
         - 执行核失败（没配模型、超时等）不在这里报：失败原因以 `error` 消息进 outbox，
           并带上一句能照做的文案；
+        - **图片**：`images` 与 `/chat` 的 `attachments` 同形（`{ mediaType, data }`，规范 base64，
+          最多 20 张、合计 200 MiB），由宿主附件服务逐张落盘（内容寻址）后整批交给执行核；
+          只有图片没写字也是合法用法；
         - 超过 2000 字 → `bad-request`（与 `/chat` 同一个上限），同时在通道里给一条原因。
       requestBody:
         required: true
@@ -1179,12 +1202,32 @@ paths:
           application/json:
             schema:
               type: object
-              required: [text]
+              anyOf:
+                - required: [text]
+                - required: [images]
               properties:
                 text:
                   type: string
                   maxLength: 2000
-                  description: 消息正文（会 `trim()`；空 → `bad-request`）。
+                  description: 消息正文（会 `trim()`；只有图片时可以省略或空串）。
+                images:
+                  type: array
+                  maxItems: 20
+                  description: |
+                    可选：随消息附带的图片（与 `/chat` 的 `attachments` 同形）。
+                    媒体类型只接受 image/png / image/jpeg / image/webp / image/gif；
+                    `data` 必须是规范 base64；任一张不合格整体 `bad-request`。
+                    `images: []` 按没有图片处理。
+                  items:
+                    type: object
+                    required: [mediaType, data]
+                    properties:
+                      mediaType:
+                        type: string
+                        enum: [image/png, image/jpeg, image/webp, image/gif]
+                      data:
+                        type: string
+                        description: "图片字节的 canonical base64（不带 data: 前缀）。"
                 channelId:
                   type: string
                   description: 哪个通道送来的；只注册了一个通道时可以省略。
@@ -1205,11 +1248,19 @@ paths:
                   text: 帮我把今天的待办念一遍
                   conversationId: c1
                   senderId: u1
+              imageOnly:
+                summary: 只发一张截图（没写文字）
+                value:
+                  conversationId: c1
+                  images:
+                    - mediaType: image/png
+                      data: "<base64 编码的 PNG 字节>"
       responses:
         "200":
           description: |
             入站结论，或失败实体：`unknown-channel`（没有这个通道）、`busy`（队列满）、
-            `bad-request`（缺/空正文、坏 JSON、外部 id 过长）。
+            `unsupported`（图片没落盘成功 / 当前模式没有附件服务）、
+            `bad-request`（缺/空正文且没图、图片形状或 base64 不合法、坏 JSON、外部 id 过长）。
           content:
             application/json:
               schema:
@@ -1554,7 +1605,8 @@ paths:
               schema:
                 oneOf:
                   - type: object
-                    required: [ok, petId, fps, average, min, max, samples, updatedAt]
+                    required:
+                      [ok, petId, fps, average, min, max, samples, updatedAt]
                     properties:
                       ok:
                         const: true
@@ -3091,7 +3143,8 @@ paths:
                   description: 用户消息正文
                 origin:
                   type: string
-                  enum: [user-typed, user-pasted, attachment, tool, memory, plugin]
+                  enum:
+                    [user-typed, user-pasted, attachment, tool, memory, plugin]
                   description: |
                     本轮文本的来源（方案 6.2 的 `Origin`）。**缺省 = `user-typed`**。
 
@@ -3263,7 +3316,8 @@ paths:
                   description: 用户消息正文（会 `trim()`；空或超长 → `bad-request`）
                 origin:
                   type: string
-                  enum: [user-typed, user-pasted, attachment, tool, memory, plugin]
+                  enum:
+                    [user-typed, user-pasted, attachment, tool, memory, plugin]
                   description: |
                     本轮文本的来源（同 `POST /chat`）。**缺省 = `user-typed`**；非信任来源会被包成
                     数据块再进模型上下文（8.5 硬规则 1）。非法值 → `bad-request`。
@@ -5541,7 +5595,17 @@ components:
       description: |
         一张审批卡片。`argsSummary` 已脱敏、已截断（密钥替换成 `***`，长文本截到 200 字）——
         它只够让用户看清自己批准了什么，不足以把用户内容带走。
-      required: [id, riskLevel, riskLabel, tool, argsSummary, reason, expiresAt, verdict]
+      required:
+        [
+          id,
+          riskLevel,
+          riskLabel,
+          tool,
+          argsSummary,
+          reason,
+          expiresAt,
+          verdict,
+        ]
       properties:
         id:
           type: string
@@ -7499,7 +7563,18 @@ components:
 
     Note:
       type: object
-      required: [id, title, body, category, isPinned, isArchived, todoId, createdAt, updatedAt]
+      required:
+        [
+          id,
+          title,
+          body,
+          category,
+          isPinned,
+          isArchived,
+          todoId,
+          createdAt,
+          updatedAt,
+        ]
       properties:
         id:
           type: string

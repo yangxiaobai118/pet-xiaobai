@@ -5,6 +5,12 @@
  * 之后各块只带 `function.arguments` 的**字符串片段**，参数要等拼完才是合法 JSON。
  * 这里只做纯粹的折叠（无 IO、无状态泄漏），传输层只管把块喂进来。
  *
+ * 认识的三种块（对应两条传输链路）：
+ * - OpenAI 形状：`{ choices:[{ delta:{ tool_calls:[…] } }] }` 或直接 `{ tool_calls:[…] }`；
+ * - 独立模式包装：`{ type:'tool-call-delta', toolCalls:[…] }`（camelCase，内容仍是 OpenAI 增量）；
+ * - DSH 适配器协议：`{ type:'tool-call-delta', index, id, name?, argumentsDelta }`，
+ *   以及收尾的 `{ type:'block-end', block:{ type:'tool-call', id, name, arguments } }`。
+ *
  * @module pet-xiaobai/src/host/agent/native-tool-calls
  */
 
@@ -15,6 +21,27 @@ export interface ToolCallDelta {
   readonly id?: string;
   readonly type?: string;
   readonly function?: { readonly name?: string; readonly arguments?: string };
+  /**
+   * 整块收尾（DSH 的 `block-end` 里的 tool-call 块）：同一 index 的参数以它为准，
+   * 覆盖此前拼接的分片，避免「分片 + 整块」拼成两遍。
+   */
+  readonly complete?: boolean;
+}
+
+/** 下标：只认整数，其余交给折叠层按缺省处理。 */
+function indexOf(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) ? value : undefined;
+}
+
+/** 把一组候选增量收成对象数组（形状不对的条目直接跳过）。 */
+function deltasFrom(raw: unknown): ToolCallDelta[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ToolCallDelta[] = [];
+  for (const one of raw) {
+    if (one === null || typeof one !== 'object') continue;
+    out.push(one as ToolCallDelta);
+  }
+  return out;
 }
 
 /** 折叠后的一次调用。 */
@@ -31,7 +58,50 @@ export interface FoldedToolCall {
 /** 从一块 chunk 里取出 tool_call 增量（不是这种块就返回空数组）。 */
 export function toolCallDeltasOf(chunk: unknown): readonly ToolCallDelta[] {
   if (chunk === null || typeof chunk !== 'object') return [];
-  const record = chunk as { type?: unknown; tool?: unknown; tool_calls?: unknown; choices?: unknown };
+  const record = chunk as {
+    type?: unknown;
+    tool?: unknown;
+    tool_calls?: unknown;
+    toolCalls?: unknown;
+    choices?: unknown;
+    block?: unknown;
+    index?: unknown;
+    id?: unknown;
+    name?: unknown;
+    argumentsDelta?: unknown;
+  };
+  // 独立模式的包装：`{ type:'tool-call-delta', toolCalls:[OpenAI 增量…] }`
+  if (Array.isArray(record.toolCalls)) return deltasFrom(record.toolCalls);
+  // DSH 适配器协议：`{ type:'tool-call-delta', index, id, name?, argumentsDelta }`
+  if (record.type === 'tool-call-delta' && typeof record.argumentsDelta === 'string') {
+    const index = indexOf(record.index);
+    const id = typeof record.id === 'string' && record.id !== '' ? record.id : undefined;
+    const name = typeof record.name === 'string' && record.name !== '' ? record.name : undefined;
+    return [
+      {
+        ...(index === undefined ? {} : { index }),
+        ...(id === undefined ? {} : { id }),
+        function: { ...(name === undefined ? {} : { name }), arguments: record.argumentsDelta },
+      },
+    ];
+  }
+  // DSH 的整块收尾：`{ type:'block-end', block:{ type:'tool-call', id, name, arguments } }`
+  if (record.type === 'block-end') {
+    const block = record.block;
+    if (block === null || block === undefined || typeof block !== 'object') return [];
+    const one = block as { type?: unknown; id?: unknown; name?: unknown; arguments?: unknown };
+    if (one.type !== 'tool-call' || typeof one.name !== 'string' || one.name === '') return [];
+    const index = indexOf(record.index);
+    const id = typeof one.id === 'string' && one.id !== '' ? one.id : undefined;
+    return [
+      {
+        ...(index === undefined ? {} : { index }),
+        ...(id === undefined ? {} : { id }),
+        function: { name: one.name, arguments: typeof one.arguments === 'string' ? one.arguments : '' },
+        complete: true,
+      },
+    ];
+  }
   // 独立模式的整块协议：`{ type: 'tool-call', ... }` 直接给完整调用
   if (record.type === 'tool-call' && typeof record.tool === 'string') return [];
   const raw = Array.isArray(record.tool_calls)
@@ -41,12 +111,7 @@ export function toolCallDeltasOf(chunk: unknown): readonly ToolCallDelta[] {
           Array.isArray(choice.delta?.tool_calls) ? (choice.delta?.tool_calls as unknown[]) : [],
         )
       : [];
-  const out: ToolCallDelta[] = [];
-  for (const one of raw) {
-    if (one === null || typeof one !== 'object') continue;
-    out.push(one as ToolCallDelta);
-  }
-  return out;
+  return deltasFrom(raw);
 }
 
 /**
@@ -67,7 +132,10 @@ export function foldToolCalls(deltas: readonly ToolCallDelta[]): readonly Folded
     const group = groups.get(index) ?? { name: '', args: '' };
     if (typeof one.id === 'string' && one.id !== '') group.id = one.id;
     if (typeof one.function?.name === 'string' && one.function.name !== '') group.name = one.function.name;
-    if (typeof one.function?.arguments === 'string') group.args += one.function.arguments;
+    if (typeof one.function?.arguments === 'string') {
+      // 整块（block-end）覆盖分片拼接的结果；普通增量继续往后拼
+      group.args = one.complete === true ? one.function.arguments : group.args + one.function.arguments;
+    }
     groups.set(index, group);
   }
   const out: FoldedToolCall[] = [];

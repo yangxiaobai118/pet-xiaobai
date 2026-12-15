@@ -18,7 +18,15 @@
  */
 import { createDecipheriv, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
-import { approvalCode, approvalPromptText, approvalReceiptText, parseApprovalCommand } from './approval-commands.ts';
+import {
+  approvalCode,
+  approvalPromptText,
+  approvalReceiptText,
+  approvalTtlSecondsOf,
+  approvalWaitingText,
+  parseApprovalCommand,
+  resolveApprovalCommand,
+} from './approval-commands.ts';
 import type {
   ApprovalCardVerdict,
   ApprovalPrompt,
@@ -32,9 +40,6 @@ import type {
 
 /** 通道 id：进会话映射、审计与路由段，字符集与工具引用一样收紧。 */
 export const FEISHU_CHANNEL_ID = 'feishu';
-
-/** 审批短码在会话里保留多久（与网关的 30 秒超时对齐）。 */
-const APPROVAL_TTL_SECONDS = 30;
 
 /** 记多少条最近处理过的 `event_id`（飞书在超时后会重投同一条事件）。 */
 const SEEN_LIMIT = 200;
@@ -206,8 +211,11 @@ export function createFeishuChannel(options: FeishuChannelOptions): FeishuChanne
   const chats = new Set(options.allowedChats);
 
   let seq = 0;
-  /** 还在等短码的审批：短码 → 解阻塞器（卡片 id → 短码一一对应）。 */
-  const waiting = new Map<string, (verdict: ChannelVerdict) => void>();
+  /** 还在等短码的审批：短码 → 所属会话 / 工具 / 解阻塞器。 */
+  const waiting = new Map<
+    string,
+    { readonly conversationId: string; readonly tool: string; readonly settle: (verdict: ChannelVerdict) => void }
+  >();
   /** 最近处理过的 `event_id`（飞书会重投）。 */
   const seen = new Set<string>();
   const status: { lastEventAt: number; lastError: string } = { lastEventAt: 0, lastError: '' };
@@ -292,7 +300,7 @@ export function createFeishuChannel(options: FeishuChannelOptions): FeishuChanne
       if (signal?.aborted === true) return 'aborted';
       const code = approvalCode(card.id);
       try {
-        await postText(approvalPromptText(card, APPROVAL_TTL_SECONDS));
+        await postText(approvalPromptText(card, approvalTtlSecondsOf(card, now())));
       } catch (error) {
         // 卡片没发出去就没人能批准：如实收尾，别让这一轮干等 30 秒。
         status.lastError = error instanceof Error ? error.message : String(error);
@@ -307,16 +315,16 @@ export function createFeishuChannel(options: FeishuChannelOptions): FeishuChanne
           resolve(verdict);
         };
         const onAbort = (): void => settle('aborted');
-        waiting.set(code, settle);
+        waiting.set(code, { conversationId: prompt.conversationId, tool: card.tool, settle });
         signal?.addEventListener('abort', onAbort, { once: true });
       });
     },
     settleApproval(cardId: string, verdict: Exclude<ApprovalCardVerdict, 'pending'>): void {
       const code = approvalCode(cardId);
-      const settle = waiting.get(code);
-      if (settle === undefined) return;
+      const entry = waiting.get(code);
+      if (entry === undefined) return;
       // 网关已有结论：把等待解成 aborted（不要再回写一次），并告诉用户这张卡作废了。
-      settle('aborted');
+      entry.settle('aborted');
       void postText('这张确认卡已由本机界面处理（' + verdict + '），不用回了。').catch(() => undefined);
     },
     async handleWebhook(
@@ -355,11 +363,9 @@ export function createFeishuChannel(options: FeishuChannelOptions): FeishuChanne
         warn('[pet-xiaobai] 飞书消息被白名单拒绝：chat=' + parsed.chatId + ' sender=' + parsed.senderId);
         return { kind: 'rejected', status: 403, message: '这个会话或发送者不在白名单里' };
       }
-      if (parsed.messageType !== 'text') {
-        return { kind: 'ignored', reason: '只处理文本消息（' + parsed.messageType + '）' };
-      }
       // 去重放在鉴权与白名单**之后**：被拒的事件不该占用 event_id，
       // 否则同一 id 的合法事件（或紧随其后的审批命令）会被误判成重复投递而吞掉。
+      // 也放在消息类型判断之前：图片这类会回一句提示的非文本消息同样只提示一次。
       if (parsed.eventId !== '') {
         if (seen.has(parsed.eventId)) return { kind: 'ignored', reason: '重复投递' };
         seen.add(parsed.eventId);
@@ -368,18 +374,45 @@ export function createFeishuChannel(options: FeishuChannelOptions): FeishuChanne
           if (!oldest.done) seen.delete(oldest.value);
         }
       }
-      const command = parseApprovalCommand(parsed.text);
-      if (command !== undefined) {
-        const settle = waiting.get(command.code);
-        if (settle !== undefined) {
-          settle(command.verdict);
-          void postText(approvalReceiptText(command.verdict, command.code)).catch(() => undefined);
-          return { kind: 'ignored', reason: '审批命令已处理' };
+      if (parsed.messageType !== 'text') {
+        // 图片既不能静默丢掉，也不能假装支持：自定义机器人没有上传/下载图片的应用凭证，
+        // 先明确回一句。其他类型（文件、表情、合并转发…）照旧忽略。
+        if (parsed.messageType === 'image') {
+          void postText('暂不支持图片消息（飞书通道暂时收不了图），先用文字描述一下。').catch(() => undefined);
         }
-        // 码对不上：当成普通消息交给执行核（可能只是用户在说「批准」这个词），不吞掉。
+        return { kind: 'ignored', reason: '只处理文本消息（' + parsed.messageType + '）' };
       }
       const text = parsed.text.trim();
       if (text === '') return { kind: 'ignored', reason: '空消息' };
+      const pending = [...waiting.entries()].map(([code, one]) => ({
+        code,
+        conversationId: one.conversationId,
+        tool: one.tool,
+      }));
+      const mine = pending.filter((one) => one.conversationId === parsed.chatId);
+      const command = parseApprovalCommand(text);
+      if (command !== undefined) {
+        const action = resolveApprovalCommand(command, pending, parsed.chatId);
+        if (action.kind === 'hit') {
+          const entry = waiting.get(action.code);
+          if (entry !== undefined) {
+            entry.settle(command.verdict);
+            void postText(approvalReceiptText(command.verdict, command.code)).catch(() => undefined);
+            return { kind: 'ignored', reason: '审批命令已处理' };
+          }
+        }
+        if (action.kind === 'reply') {
+          // 多条待确认 / 短码已失效：回一句可照做的提示，不把它当普通聊天交给模型
+          // （否则「批准」会被模型当成新指令，又发起一次工具调用）。
+          void postText(action.text).catch(() => undefined);
+          return { kind: 'ignored', reason: '审批提示已回复' };
+        }
+      }
+      // 还有待确认时先拦住普通消息：否则它会排在等待审批的那一轮后面，超时后再被当成新指令。
+      if (mine.length > 0) {
+        void postText(approvalWaitingText(mine)).catch(() => undefined);
+        return { kind: 'ignored', reason: '审批等待中' };
+      }
       const messages: InboundMessage[] = [
         { channelId: id, conversationId: parsed.chatId, senderId: parsed.senderId, text },
       ];

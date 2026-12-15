@@ -18,6 +18,11 @@ export interface McpToolInfo {
   readonly description?: string;
   /** server 自己声明的入参 schema；原样透传，不猜。 */
   readonly inputSchema?: unknown;
+  /**
+   * server 在 annotations 里声明只读（readOnlyHint=true）且没声明 destructiveHint=true。
+   * 只是声明：宿主仍然把风险抬到 L2；只有用户显式开启「IM 只读工具免审」才用它放行。
+   */
+  readonly readOnlyHint?: boolean;
 }
 
 /** 传输层：发一条 JSON-RPC 请求，等它的响应。 */
@@ -125,10 +130,16 @@ export async function createMcpClient(
       for (const one of tools) {
         const record = one !== null && typeof one === 'object' ? (one as Record<string, unknown>) : {};
         if (typeof record.name !== 'string' || record.name === '') continue;
+        const annotations =
+          record.annotations !== null && typeof record.annotations === 'object' && !Array.isArray(record.annotations)
+            ? (record.annotations as Record<string, unknown>)
+            : {};
+        const readOnlyHint = annotations.readOnlyHint === true && annotations.destructiveHint !== true;
         out.push({
           name: record.name,
           ...(typeof record.description === 'string' ? { description: record.description } : {}),
           ...(record.inputSchema === undefined ? {} : { inputSchema: record.inputSchema }),
+          ...(readOnlyHint ? { readOnlyHint: true } : {}),
         });
       }
       return out;

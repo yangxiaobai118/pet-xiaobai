@@ -47,6 +47,30 @@ describe('attachMcpServers —— 接线', () => {
     }
   });
 
+  test('服务器的 readOnlyHint 只作为提示注册（不改风险、不改并发保守值）', async () => {
+    const { rt, dir } = runtime();
+    try {
+      const client: McpClient = {
+        server: { name: 'fake', version: '1' },
+        listTools: async () => [
+          { name: 'list_nodes', description: '只读', readOnlyHint: true },
+          { name: 'save_node', description: '写' },
+        ],
+        callTool: async () => 'ok',
+      };
+      await attachMcpServers(rt, [{ name: 'demo', type: 'http', url: 'http://127.0.0.1:1/mcp' }], {
+        clientOf: async () => client,
+      });
+      const readOnly = rt.registry.resolve('mcp:demo:list_nodes');
+      assert.equal(readOnly?.readOnlyHint, true);
+      assert.equal(readOnly?.readOnly, false, '并发仍按写处理（外部声明不升级信任）');
+      assert.equal(readOnly?.riskLevel, 2, '风险下限仍是 L2');
+      assert.equal(rt.registry.resolve('mcp:demo:save_node')?.readOnlyHint, undefined);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('一个 server 连不上不影响另一个（失败隔离）', async () => {
     const { rt, dir } = runtime();
     try {

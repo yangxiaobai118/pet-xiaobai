@@ -19,6 +19,10 @@ export interface MemoryDraft {
 /** MCP 草稿：权限覆盖（工具引用 → 风险/白名单）；`allowedRunners: null` = 不提交这份清单。 */
 export interface McpDraft {
   permissions: Record<string, { risk?: number; allow?: boolean }>;
+  /** IM 里只读 MCP 工具免审（按服务器 readOnlyHint）；缺省 false。 */
+  autoApproveReadOnly: boolean;
+  /** 确认等待秒数（5–300，默认 30）；所有工具审批通用。 */
+  approvalTimeoutSec: number;
   allowedRunners: string[] | null;
 }
 

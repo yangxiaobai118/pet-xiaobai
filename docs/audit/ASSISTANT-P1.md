@@ -6,16 +6,16 @@
 
 ## 一、这次加了什么
 
-| 层 | 新增 | 回答的问题 |
-| --- | --- | --- |
-| 通道实现 | `feishu.ts` | 飞书事件订阅怎么收、自定义机器人怎么发、事件怎么验 |
-| 通道实现 | `webhook.ts` | 「没被点名支持」的 IM / 自建中转怎么接（同一份 JSON 协议） |
-| 审批呈现 | `approval-commands.ts` | 交互卡片拿不到时，审批怎么用文本 + 短码完成 |
-| 装配 | `plan.ts` | 环境变量 + 通道密钥文件（环境变量优先）→ 这次起哪些通道；缺什么 |
-| 契约扩展 | `channel.ts` | `WebhookChannel` + `WebhookOutcome`（IM 推给我们，不是我们去拉） |
-| 装配 | `surface.ts` | 注册额外通道、`webhook()` 入口、`pending()` 清单 |
-| HTTP | `routes/assistant.ts` | `POST /assistant/webhook/{channelId}`；`GET /assistant/channels` 带 `status`/`pending` |
-| 安全边界 | `standalone/request-security.ts` | 只对 webhook 入站放行（见不变量 2） |
+| 层       | 新增                             | 回答的问题                                                                             |
+| -------- | -------------------------------- | -------------------------------------------------------------------------------------- |
+| 通道实现 | `feishu.ts`                      | 飞书事件订阅怎么收、自定义机器人怎么发、事件怎么验                                     |
+| 通道实现 | `webhook.ts`                     | 「没被点名支持」的 IM / 自建中转怎么接（同一份 JSON 协议）                             |
+| 审批呈现 | `approval-commands.ts`           | 交互卡片拿不到时，审批怎么用文本完成（默认回「批准 / 拒绝」，多条才带短码）            |
+| 装配     | `plan.ts`                        | 环境变量 + 通道密钥文件（环境变量优先）→ 这次起哪些通道；缺什么                        |
+| 契约扩展 | `channel.ts`                     | `WebhookChannel` + `WebhookOutcome`（IM 推给我们，不是我们去拉）                       |
+| 装配     | `surface.ts`                     | 注册额外通道、`webhook()` 入口、`pending()` 清单                                       |
+| HTTP     | `routes/assistant.ts`            | `POST /assistant/webhook/{channelId}`；`GET /assistant/channels` 带 `status`/`pending` |
+| 安全边界 | `standalone/request-security.ts` | 只对 webhook 入站放行（见不变量 2）                                                    |
 
 ## 二、不变量（改代码前先读）
 
@@ -35,10 +35,16 @@
 4. **先鉴权再解析。** 飞书：解密（配了 Encrypt Key 才解）→ 验 Verification Token（常量时间）→
    判 `sender_type`（机器人自己发的不收，防止自激）→ 白名单 → 只处理文本 → 去重（`event_id`）。
    去重放在鉴权**之后**：被拒的事件不该占用 `event_id`，否则同一 id 的合法事件会被吞掉。
-5. **审批是文本 + 短码，不是交互卡片。** 自定义机器人只能发文本；交互卡片要 `app_id`/`app_secret`
-   调消息 API 再订卡片回调，属 P2。短码 = 请求 id 的前 8 位十六进制，只在**当前待确认**的卡片里配对；
-   用户回「批准 <码>」/「拒绝 <码>」即完成裁决，通道自己解开等待、转发层照旧回写网关。
+5. **审批是文本，不是交互卡片。** 自定义机器人只能发文本；交互卡片要 `app_id`/`app_secret`
+   调消息 API 再订卡片回调，属 P2。**默认直接回「批准」/「拒绝」**即可（通道在把消息交给模型之前
+   先认命令）；只有**当前会话同时有多条待确认**时才需要短码（渠道回一条列短码的提示，用户再回
+   「批准 <码>」/「拒绝 <码>」）。短码 = 请求 id 的前 8 位十六进制，只在**当前待确认**里配对；
+   卡片默认不展示短码，参数为空时写「参数：无」。通道自己解开等待、转发层照旧回写网关。
    网关先出结果（本机界面抢先答 / 超时 / 取消）时，通道把等待解成 `aborted` 并回一句「已由本机界面处理」。
+   **有待确认时普通消息不再排队**：通道先回一句「先回复批准/拒绝，这条等确认完再发」，
+   避免它排在等待审批的那一轮后面、超时后又被模型当成新指令而重新调用工具。
+   Telegram 通道另外在卡片上带 Bot API inline keyboard 的「批准 / 拒绝」按钮（见 HANDOFF §10.10）；
+   飞书 / 通用 webhook 仍按上面的文本命令协议。
 6. **卡片发不出去就立刻收尾。** 出站失败时 `awaitApproval` 回 `aborted`，不让这一轮干等 30 秒。
 7. **入站与 `/assistant/inbound` 走同一个入口。** `surface.webhook()` 解析出消息后调 `inject`——
    会话映射、排队、串行、审批转发都在上层，不为 IM 另写一套。
@@ -85,6 +91,12 @@ export DSH_PET_WEBHOOK_ALLOWED_SENDERS=alice
 体 `{ "conversationId": "...", "senderId": "alice", "text": "..." }`；出站同一个形状 POST 到
 `OUTBOUND_URL`。
 
+带图（与 Telegram 对齐）：入站 JSON 可加 `images`（与 `/chat` 的 `attachments` 同形）
+`[{ "mediaType": "image/png", "data": "<规范 base64>" }]`，最多 20 张、合计 200 MiB；
+`text` 可省略 / 空串（只有图片也是一条消息）。图片在**白名单校验之后**才做 base64 解码，
+带图消息不解析审批命令（caption 里写「批准」不会解开待确认），有待确认时与其他消息一样先被拦住。
+落盘仍走桥接的 `saveImage` → `chatWithPet(..., images)`，与 Telegram 多图同一条链路。
+
 ## 五、自测
 
 ```bash
@@ -98,10 +110,10 @@ node scripts/dev/assistant-e2e.mjs        # 回环 + 飞书两条链路，含批
 - 通道清单里有 `feishu`（`webhook: true`、`approvals: true`）；
 - 订阅地址校验原样回 `challenge`（**不带**进程令牌）；
 - Verification Token 不对 → 403；不在白名单的发送者 → 403，且没有触发任何出站；
-- 事件进来 → 机器人收到审批文本（含短码）→ 回「批准 <码>」→ 文件真的落盘、最终答复回到会话；
+- 事件进来 → 机器人收到审批文本 → 回「批准」/「批准 <码>」→ 文件真的落盘、最终答复回到会话；
 - 回「拒绝 <码>」→ 文件没落盘、模型看到的是「没写成」；
 - 会话映射里出现 `assistant:feishu:oc_e2e`。
 
 单测（`src/host/assistant/channels/*.test.ts` + `src/host/routes/assistant-webhook.test.ts`）覆盖：
-挑战、加密/解密、token 与白名单、去重、非文本、机器人消息、出站签名与拒收、短码命令、settle/abort、
-缺项装配、路由状态码。
+挑战、加密/解密、token 与白名单、去重、非文本、机器人消息、出站签名与拒收、裸批准与短码命令、settle/abort、
+缺项装配、路由状态码，以及 webhook 的 `images` 多图 / 只有图片 / 坏图 400 / 带图不解析审批命令。

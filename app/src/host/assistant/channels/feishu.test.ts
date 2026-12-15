@@ -206,6 +206,20 @@ describe('飞书入站：解析与白名单', () => {
     );
     assert.equal(other.kind, 'ignored');
   });
+
+  test('图片消息回一条「暂不支持图片」提示，同一 event_id 重投不再重复回', async () => {
+    const { channel, calls } = channelOf();
+    const payload = messageEvent({ eventId: 'ev-img', messageType: 'image' });
+    const outcome = await channel.handleWebhook(payload, {});
+    assert.equal(outcome.kind, 'ignored');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.match(sentText(calls[0]), /暂不支持图片消息/);
+
+    const again = await channel.handleWebhook(payload, {});
+    assert.deepEqual(again, { kind: 'ignored', reason: '重复投递' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(calls.length, 1);
+  });
 });
 
 describe('飞书出站', () => {
@@ -250,7 +264,8 @@ describe('飞书短码审批', () => {
     assert.equal(approvalCode(card.id), '3f2a1b4c');
     assert.deepEqual(parseApprovalCommand('批准 3f2a1b4c'), { verdict: 'approved', code: '3f2a1b4c' });
     assert.deepEqual(parseApprovalCommand('/deny 3F2A1B4C'), { verdict: 'denied', code: '3f2a1b4c' });
-    assert.equal(parseApprovalCommand('批准'), undefined);
+    assert.deepEqual(parseApprovalCommand('批准'), { verdict: 'approved' });
+    assert.equal(parseApprovalCommand('批准一下这个方案'), undefined);
     assert.equal(parseApprovalCommand('今天天气不错'), undefined);
   });
 
@@ -260,7 +275,8 @@ describe('飞书短码审批', () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     const prompt = sentText(calls[0]);
     assert.match(prompt, /需要你确认（L2 写文件）/);
-    assert.match(prompt, new RegExp('批准 ' + approvalCode(card.id)));
+    assert.match(prompt, /回复「批准」继续，或「拒绝」放弃/);
+    assert.equal(prompt.includes(approvalCode(card.id)), false, '单条待确认的卡片不该先摆短码');
     assert.deepEqual(pending(), [approvalCode(card.id)]);
 
     const outcome = await channel.handleWebhook(
@@ -273,15 +289,53 @@ describe('飞书短码审批', () => {
     assert.deepEqual(pending(), []);
   });
 
-  test('拒绝也是裁决；码对不上就按普通消息交给执行核', async () => {
-    const { channel } = channelOf();
+  test('拒绝也是裁决；码对不上回失效提示，不再交给执行核', async () => {
+    const { channel, calls } = channelOf();
     const waiting = channel.awaitApproval({ card, conversationId: 'oc_chat' });
     await new Promise((resolve) => setTimeout(resolve, 5));
     const stranger = await channel.handleWebhook(messageEvent({ eventId: 'ev-2', text: '批准 deadbeef' }), {});
-    assert.equal(stranger.kind, 'accepted');
+    assert.deepEqual(stranger, { kind: 'ignored', reason: '审批提示已回复' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.match(sentText(calls[calls.length - 1]), /没找到待确认的短码 deadbeef/);
 
     await channel.handleWebhook(messageEvent({ eventId: 'ev-3', text: '拒绝 ' + approvalCode(card.id) }), {});
     assert.equal(await waiting, 'denied');
+  });
+
+  test('裸「批准」解开唯一待确认；没有待确认时仍按普通消息处理', async () => {
+    const { channel, calls } = channelOf();
+    const waiting = channel.awaitApproval({ card, conversationId: 'oc_chat' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const outcome = await channel.handleWebhook(messageEvent({ eventId: 'ev-bare', text: '批准' }), {});
+    assert.deepEqual(outcome, { kind: 'ignored', reason: '审批命令已处理' });
+    assert.equal(await waiting, 'approved');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.match(sentText(calls[calls.length - 1]), /已批准，继续执行/);
+    assert.equal(sentText(calls[calls.length - 1]).includes(approvalCode(card.id)), false);
+
+    const normal = await channel.handleWebhook(messageEvent({ eventId: 'ev-normal', text: '批准' }), {});
+    assert.equal(normal.kind, 'accepted', '没有待确认时「批准」是普通聊天，不能吞掉');
+  });
+
+  test('多条待确认：裸「批准」回短码清单，不误批；带短码才生效', async () => {
+    const { channel, calls } = channelOf();
+    const second: ApprovalCard = { ...card, id: '9a8b7c6d-0000-4000-8000-000000000000' };
+    const first = channel.awaitApproval({ card, conversationId: 'oc_chat' });
+    const other = channel.awaitApproval({ card: second, conversationId: 'oc_chat' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    const outcome = await channel.handleWebhook(messageEvent({ eventId: 'ev-multi', text: '批准' }), {});
+    assert.deepEqual(outcome, { kind: 'ignored', reason: '审批提示已回复' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const hint = sentText(calls[calls.length - 1]);
+    assert.match(hint, /同时有 2 条待确认/);
+    assert.match(hint, /批准 3f2a1b4c/);
+    assert.match(hint, /批准 9a8b7c6d/);
+
+    await channel.handleWebhook(messageEvent({ eventId: 'ev-multi-ok', text: '批准 ' + approvalCode(card.id) }), {});
+    assert.equal(await first, 'approved');
+    await channel.handleWebhook(messageEvent({ eventId: 'ev-multi-no', text: '拒绝 ' + approvalCode(second.id) }), {});
+    assert.equal(await other, 'denied');
   });
 
   test('网关先出结果（settle）→ 等待按 aborted 收尾，并回一句「不用回了」', async () => {

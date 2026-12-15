@@ -17,6 +17,7 @@ import { createChannelConfig, type ChannelConfigService } from '../assistant/cha
 import { createFeishuChannel } from '../assistant/channels/feishu.ts';
 import { createWebhookChannel } from '../assistant/channels/webhook.ts';
 import { createAssistantSurface, type AssistantSurface } from '../assistant/surface.ts';
+import type { PetImageRef } from '../image-attachment.ts';
 import { handleAssistantRoutes } from './assistant.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 
@@ -27,9 +28,11 @@ let dir = '';
 let surface: AssistantSurface | undefined;
 let channelConfig: ChannelConfigService;
 let lastText = '';
+let lastImages: readonly PetImageRef[] = [];
 
 beforeEach(() => {
   lastText = '';
+  lastImages = [];
   dir = mkdtempSync(join(tmpdir(), 'assistant-webhook-routes-'));
   channelConfig = createChannelConfig({ file: join(dir, 'assistant-channels.json'), env: {} });
   const gate = createApprovalGate({ timeoutMs: 5_000 });
@@ -38,11 +41,19 @@ beforeEach(() => {
   surface = createAssistantSurface({
     userRoot: dir,
     approvals: gate,
-    chatWithPet: async (_petId, text) => {
+    chatWithPet: async (_petId, text, _image, _origin, _hooks, images) => {
       lastText = text;
+      lastImages = images ?? [];
       return { ok: true, text: '回：' + text };
     },
     resolvePetId: () => 'main',
+    saveImage: async (image) => ({
+      attachmentId: 'sha256:' + 'a'.repeat(64),
+      mediaType: image.mediaType,
+      bytes: image.data.byteLength,
+      width: 1,
+      height: 1,
+    }),
     log: { info: () => undefined, warn: () => undefined },
     extraChannels: [
       createFeishuChannel({
@@ -210,5 +221,30 @@ describe('通用 webhook 入站', () => {
       headers: { authorization: 'Bearer nope' },
     })) as { status: number };
     assert.equal(rejected.status, 401);
+  });
+
+  test('带图消息：图片经桥接落盘后整批进执行核；坏图回 400', async () => {
+    const data = Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64');
+    const accepted = objOf(
+      await call('assistant/webhook/webhook', 'POST', {
+        body: JSON.stringify({
+          conversationId: 'c1',
+          senderId: 'alice',
+          images: [{ mediaType: 'image/png', data }],
+        }),
+        headers: { authorization: 'Bearer ' + SECRET },
+      }),
+    );
+    assert.equal(accepted.accepted, 1);
+    await until(() => lastImages.length > 0, '执行核收到图片');
+    assert.equal(lastText, '');
+    assert.equal(lastImages[0]?.mediaType, 'image/png');
+    assert.equal(lastImages[0]?.bytes, 4);
+
+    const bad = (await call('assistant/webhook/webhook', 'POST', {
+      body: JSON.stringify({ conversationId: 'c1', senderId: 'alice', text: 'x', images: '不是数组' }),
+      headers: { authorization: 'Bearer ' + SECRET },
+    })) as { status: number };
+    assert.equal(bad.status, 400);
   });
 });

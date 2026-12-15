@@ -32,12 +32,19 @@ export interface ToolRegistration {
   readonly suggestedRisk?: RiskLevel;
   /** 是否只读（6.6 的并发规则用）；缺省按「写」处理——保守。 */
   readonly readOnly?: boolean;
+  /**
+   * 服务器声明的只读提示（MCP `readOnlyHint=true` 且未声明 `destructiveHint=true`）。
+   * 只是提示：不改风险等级、不改并发；只有用户显式打开「IM 只读工具免审」才参与审批裁定。
+   */
+  readonly readOnlyHint?: boolean;
 }
 
 /** 注册后的完整信息：风险等级已由宿主裁定。 */
 export interface RegisteredTool extends ToolInfo {
   /** 只读工具可以并发跑（6.6：只读 4 路，写操作串行）。 */
   readonly readOnly: boolean;
+  /** 服务器声明的只读提示（仅作为用户显式开启的免审策略依据）。 */
+  readonly readOnlyHint?: boolean;
 }
 
 /**
@@ -128,6 +135,7 @@ export class ToolRegistry {
       inputSchema: registration.inputSchema,
       riskLevel,
       readOnly: registration.readOnly === true,
+      ...(registration.readOnlyHint === true ? { readOnlyHint: true } : {}),
     });
     this.tools.set(registration.ref, tool);
     return () => {

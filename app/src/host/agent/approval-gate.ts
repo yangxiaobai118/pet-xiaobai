@@ -133,13 +133,17 @@ export function summarizeArgs(args: unknown, mode: SummarizeMode = 'approval'): 
 /**
  * 造一个人工确认网关。
  *
- * @param options - 超时（默认 30s）、id 生成（测试用）与订阅者出错时的日志口。
+ * @param options - 超时（默认 30s；可传数字，或每次请求时现算的函数）、id 生成（测试用）与订阅者出错时的日志口。
  * @returns 网关本体：既是 `ApprovalGate`，也能列待办、回应、订阅、清理。
  */
 export function createApprovalGate(
-  options: { timeoutMs?: number; newId?: () => string; onError?: (message: string) => void } = {},
+  options: { timeoutMs?: number | (() => number); newId?: () => string; onError?: (message: string) => void } = {},
 ) {
-  const timeoutMs = options.timeoutMs ?? APPROVAL_TIMEOUT_MS;
+  /** 每次请求现算超时：配置改了以后下一条确认立即生效，不必重启。 */
+  const timeoutMsOf = (): number => {
+    const raw = typeof options.timeoutMs === 'function' ? options.timeoutMs() : options.timeoutMs;
+    return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : APPROVAL_TIMEOUT_MS;
+  };
   const newId = options.newId ?? (() => crypto.randomUUID());
   const pending = new Map<string, Pending>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -174,6 +178,7 @@ export function createApprovalGate(
   const gate: ApprovalGate = {
     request({ riskLevel, tool, args, reason, signal, runId, sessionId }): Promise<ApprovalVerdict> {
       const id = newId();
+      const timeoutMs = timeoutMsOf();
       const requestedAt = Date.now();
       const request: ApprovalRequest = {
         id,

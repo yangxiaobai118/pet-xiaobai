@@ -139,6 +139,19 @@ test('mcpRowBody：headers 必须是 JSON 对象且值为字符串；args 按空
   });
   assert.match(mcp.mcpRowBody({ ...base, headers: 'not json' }).error ?? '', /必须是 JSON 对象/);
   assert.match(mcp.mcpRowBody({ ...base, headers: '{"a":1}' }).error ?? '', /值必须是字符串：a/);
+  // 只贴一串 API 密钥（用户真实场景）：按 Authorization: Bearer 发送，不再要求手写 JSON
+  assert.deepEqual(mcp.mcpRowBody({ ...base, headers: 'sk-test-not-a-real-key-123456' }).value, {
+    name: 'x',
+    type: 'http',
+    url: 'https://x',
+    headers: { Authorization: 'Bearer sk-test-not-a-real-key-123456' },
+  });
+  assert.deepEqual(mcp.mcpRowBody({ ...base, headers: '{"X-API-Key":"k"}' }).value, {
+    name: 'x',
+    type: 'http',
+    url: 'https://x',
+    headers: { 'X-API-Key': 'k' },
+  });
 
   const stdio = { ...base, type: 'stdio' as const, command: ' npx ', args: ' -y  pkg ' };
   assert.deepEqual(mcp.mcpRowBody(stdio).value, { name: 'x', type: 'stdio', command: 'npx', args: ['-y', 'pkg'] });
@@ -242,7 +255,12 @@ test('removeMcpRow：文件里已有的服务要确认 + 立刻写回；失败�
 
 test('setMcpPermission：空值清理干净，置脏', () => {
   seed();
-  core.state.globals!.mcp = { permissions: {}, allowedRunners: null };
+  core.state.globals!.mcp = {
+    permissions: {},
+    autoApproveReadOnly: false,
+    approvalTimeoutSec: 30,
+    allowedRunners: null,
+  };
   mcp.setMcpPermission('tools:write', { risk: 3 });
   assert.deepEqual(core.state.globals!.mcp.permissions['tools:write'], { risk: 3 });
   mcp.setMcpPermission('tools:write', { allow: true });
@@ -252,9 +270,53 @@ test('setMcpPermission：空值清理干净，置脏', () => {
   assert.equal(core.state.dirty, true);
 });
 
+test('setMcpAutoApproveReadOnly：写开关、置脏、进提交体', () => {
+  seed();
+  core.state.globals!.mcp = {
+    permissions: {},
+    autoApproveReadOnly: false,
+    approvalTimeoutSec: 30,
+    allowedRunners: null,
+  };
+  core.state.dirty = false;
+  assert.equal(mcp.mcpAutoApproveReadOnly(), false);
+  mcp.setMcpAutoApproveReadOnly(true);
+  assert.equal(mcp.mcpAutoApproveReadOnly(), true);
+  assert.equal(core.state.globals!.mcp.autoApproveReadOnly, true);
+  assert.equal(core.state.dirty, true);
+  const body = pets.petsBody() as { mcp?: { autoApproveReadOnly?: boolean } };
+  assert.equal(body.mcp?.autoApproveReadOnly, true);
+});
+
+test('setMcpApprovalTimeoutSec：夹到 5–300、置脏、进提交体', () => {
+  seed();
+  core.state.globals!.mcp = {
+    permissions: {},
+    autoApproveReadOnly: false,
+    approvalTimeoutSec: 30,
+    allowedRunners: null,
+  };
+  core.state.dirty = false;
+  assert.equal(mcp.mcpApprovalTimeoutSec(), 30);
+  mcp.setMcpApprovalTimeoutSec(1);
+  assert.equal(mcp.mcpApprovalTimeoutSec(), 5, '低于下限夹到 5');
+  mcp.setMcpApprovalTimeoutSec(999);
+  assert.equal(mcp.mcpApprovalTimeoutSec(), 300, '高于上限夹到 300');
+  mcp.setMcpApprovalTimeoutSec(120.6);
+  assert.equal(mcp.mcpApprovalTimeoutSec(), 121);
+  const body = pets.petsBody() as { mcp?: { approvalTimeoutSec?: number } };
+  assert.equal(body.mcp?.approvalTimeoutSec, 121);
+  assert.equal(core.state.dirty, true);
+});
+
 test('renderMcp：两张状态卡 + 两张编辑卡，服务与工具各按行画', () => {
   seed();
-  core.state.globals!.mcp = { permissions: {}, allowedRunners: null };
+  core.state.globals!.mcp = {
+    permissions: {},
+    autoApproveReadOnly: false,
+    approvalTimeoutSec: 30,
+    allowedRunners: null,
+  };
   mcp.mcpView.draft = [
     {
       name: 'filesystem',
@@ -272,7 +334,16 @@ test('renderMcp：两张状态卡 + 两张编辑卡，服务与工具各按行�
     mcp: {
       file: 'E:/verify/data/mcp.json',
       servers: [{ name: 'filesystem', type: 'stdio', state: 'failed', error: '起不来' }],
-      tools: [{ ref: 'mcp:fs.read', description: '读文件', server: 'filesystem', riskLevel: 2, readOnly: false }],
+      tools: [
+        {
+          ref: 'mcp:fs.read',
+          description: '读文件',
+          server: 'filesystem',
+          riskLevel: 2,
+          readOnly: false,
+          readOnlyHint: true,
+        },
+      ],
     },
   } as Parameters<typeof overviewModule.setOverviewData>[0]);
   mcp.renderMcp();
@@ -283,4 +354,8 @@ test('renderMcp：两张状态卡 + 两张编辑卡，服务与工具各按行�
   assert.match(host.textContent, /mcp:fs\.read/);
   assert.match(host.textContent, /L2 · 需确认/);
   assert.match(host.textContent, /当前已连接 0 台 \/ 清单 1 台/);
+  assert.match(host.textContent, /IM 里只读 MCP 工具免审/);
+  assert.match(host.textContent, /审批等待超时（秒）/);
+  assert.match(host.textContent, /当前 1 个工具声明只读/);
+  assert.match(host.textContent, /服务器声明只读/);
 });

@@ -189,10 +189,20 @@ export interface ChatGenerateInput {
   /**
    * 可用工具清单（`PetToolRuntime.catalog` 的正文）；缺省 / 空 = 本轮不提供任何工具。
    *
-   * 注入的是**标记协议**的说明（`[工具:引用 {"参数":…}]`），不是原生 `tool_calls`：
-   * 本仓库的传输层还没有解析 tool-call 增量，模型只能靠提示词知道有哪些工具。
+   * 注入的是**标记协议**的说明（`[工具:引用 {"参数":…}]`）。原生结构化调用走
+   * {@link toolsNative}，两者可以同时给：原生调用优先，标记协议作为降级兜底。
    */
   readonly tools?: string;
+  /**
+   * 原生工具定义（DSH `ToolSchema[]`：`{ name, description, parameters }`）；缺省 / 空 =
+   * 本轮不发 `tools`。
+   *
+   * 给了就把定义原样交给 `ctx.llm.stream` 的 `tools` 字段：DSH 一侧直接由适配器映射到服务商
+   * 的 `tools`，独立模式一侧由 ai-transport 转成 OpenAI 的 `{type:'function', function:{…}}`。
+   * 模型回的是流里的 `tool_calls`（DSH 的 `tool-call-delta` / 独立模式的 `tool-call-delta` +
+   * `toolCalls`），由生成的折叠层收成完整调用；执行循环在 chat-memory。
+   */
+  readonly toolsNative?: readonly unknown[];
   /**
    * 用户输入的来源（6.2 的 `Origin`）。
    *
@@ -273,7 +283,7 @@ function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
  * @returns 回复文本（+ 命中池内的配图名），或结构化失败（provider 缺失 / 生成错误）。
  */
 export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateDeps = {}): Promise<ChatGenerateResult> {
-  const { ctx, system, history, userText, preferred, image, images: imageList, origin } = input;
+  const { ctx, system, history, userText, preferred, image, images: imageList, origin, toolsNative } = input;
   // 两个入口合成一个：`image` 是旧的单图写法，`images` 是多图；都空 = 纯文本
   const images: readonly PetImageRef[] = imageList ?? (image === undefined ? [] : [image]);
   // 消息端口：DSH 里是真 dsh-llm（打身份、深冻结、认 delta），独立模式/单测是内核替身。
@@ -316,6 +326,7 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
       images,
       ...(origin === undefined ? {} : { origin }),
       ...(input.tools === undefined ? {} : { tools: input.tools }),
+      ...(toolsNative === undefined || toolsNative.length === 0 ? {} : { toolsNative }),
       llmMessages,
       ...(deps.onFirstToken === undefined ? {} : { onFirstToken: deps.onFirstToken }),
       ...(deps.onDelta === undefined ? {} : { onDelta: deps.onDelta }),
@@ -349,6 +360,7 @@ export async function generateChat(input: ChatGenerateInput, deps: ChatGenerateD
         images,
         ...(origin === undefined ? {} : { origin }),
         ...(input.tools === undefined ? {} : { tools: input.tools }),
+        ...(toolsNative === undefined || toolsNative.length === 0 ? {} : { toolsNative }),
         llmMessages,
         ...(deps.onFirstToken === undefined ? {} : { onFirstToken: deps.onFirstToken }),
         ...(deps.onDelta === undefined ? {} : { onDelta: deps.onDelta }),
@@ -415,7 +427,7 @@ interface GenerateOnce {
   /** 工具清单正文（空 = 本轮不提供工具）。 */
   readonly tools?: string;
   /**
-   * 原生工具定义（OpenAI `tools[]` 形状）；给了就走原生 `tool_calls` 协议，
+   * 原生工具定义（DSH `ToolSchema[]` 形状）；给了就走原生 `tool_calls` 协议，
    * 与上面的提示词清单二选一（原生优先级更高，模型会直接回结构化调用）。
    */
   readonly toolsNative?: readonly unknown[];

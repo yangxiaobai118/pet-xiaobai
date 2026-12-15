@@ -61,7 +61,12 @@ test('pickMemory：缺段给空 provider（= 不提交）', () => {
 });
 
 test('pickMcp：权限只留形状合法的条目，runner 名单区分「显式清空」与「没读到」', () => {
-  assert.deepEqual(pets.pickMcp(null), { permissions: {}, allowedRunners: null });
+  assert.deepEqual(pets.pickMcp(null), {
+    permissions: {},
+    autoApproveReadOnly: false,
+    approvalTimeoutSec: 30,
+    allowedRunners: null,
+  });
   const picked = pets.pickMcp({
     permissions: {
       'builtin:file.write': { risk: 2, allow: true },
@@ -71,12 +76,16 @@ test('pickMcp：权限只留形状合法的条目，runner 名单区分「显式
       'bad:type': { risk: 'high' },
     },
     allowedRunners: ['node', '  ', '', 'python'],
+    autoApproveReadOnly: true,
+    approvalTimeoutSec: 120,
   });
   assert.deepEqual(picked.permissions, {
     'builtin:file.write': { risk: 2, allow: true },
     'builtin:file.read': { allow: true },
   });
   assert.deepEqual(picked.allowedRunners, ['node', 'python']);
+  assert.equal(picked.autoApproveReadOnly, true);
+  assert.equal(picked.approvalTimeoutSec, 120);
   assert.deepEqual(pets.pickMcp({ allowedRunners: [] }).allowedRunners, []);
 });
 
@@ -153,22 +162,40 @@ test('petsBody：空值语义分三类（不提交 / 照常提交 / 整段提交
   globals.speechProvider = '';
   globals.environmentCity = '';
   globals.memory = { provider: '', powercontext: { endpoint: '', token: '', optimizeQuery: false } };
-  globals.mcp = { permissions: {}, allowedRunners: null };
+  globals.mcp = { permissions: {}, autoApproveReadOnly: false, approvalTimeoutSec: 30, allowedRunners: null };
   const body = pets.petsBody();
   assert.equal('speechProvider' in body, false, '识别实现空串 = 没读到，不提交');
   assert.equal(body.balanceProvider, '', '余额服务商空串是有效值');
   assert.equal(body.environmentCity, '', '城市空串是有效值');
   assert.equal('memory' in body, false, '记忆没配齐就不提交');
-  assert.deepEqual(body.mcp, { permissions: {} }, 'runner 为 null 时只提交权限');
+  assert.deepEqual(
+    body.mcp,
+    { permissions: {}, autoApproveReadOnly: false, approvalTimeoutSec: 30 },
+    'runner 为 null 时只提交权限',
+  );
 
   globals.memory = {
     provider: 'powercontext',
     powercontext: { endpoint: 'http://x', token: 't', optimizeQuery: false },
   };
-  globals.mcp = { permissions: { 'a:b': { allow: true } }, allowedRunners: [] };
+  globals.mcp = {
+    permissions: { 'a:b': { allow: true } },
+    autoApproveReadOnly: true,
+    approvalTimeoutSec: 120,
+    allowedRunners: [],
+  };
   const second = pets.petsBody();
   assert.deepEqual(second.memory, globals.memory);
-  assert.deepEqual(second.mcp, { permissions: { 'a:b': { allow: true } }, allowedRunners: [] }, '空数组要照常提交');
+  assert.deepEqual(
+    second.mcp,
+    {
+      permissions: { 'a:b': { allow: true } },
+      autoApproveReadOnly: true,
+      approvalTimeoutSec: 120,
+      allowedRunners: [],
+    },
+    '空数组要照常提交',
+  );
 });
 
 test('savePets：main 条目走 PUT /config，成功后重建草稿、清脏标记、回执按按钮说话', async () => {

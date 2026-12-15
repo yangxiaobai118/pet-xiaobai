@@ -44,7 +44,12 @@ export type ApprovalWatch = (event: ApprovalWaitEvent) => void;
 export function approvalBubbleText(event: Extract<ApprovalWaitEvent, { phase: 'wait' }>): string {
   const summary = event.argsSummary.trim();
   const short = summary.length > APPROVAL_SUMMARY_MAX ? summary.slice(0, APPROVAL_SUMMARY_MAX) + '…' : summary;
-  return '需要你确认：' + event.tool + (short === '' ? '' : ' ' + short) + '（在聊天面板里点批准 / 拒绝）';
+  return (
+    '需要你确认：' +
+    event.tool +
+    (short === '' ? '' : ' ' + short) +
+    '（在聊天面板里点批准 / 拒绝，或直接回 IM 批准 / 拒绝）'
+  );
 }
 
 /**

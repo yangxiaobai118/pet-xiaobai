@@ -220,7 +220,84 @@ describe('结果回填与预算', () => {
     assert.match(text, /APPROVAL_REJECTED/);
   });
 
+  test('审批裁决随结果带回：formatOutcomes 区分用户拒绝 / 等待超时 / 取消', () => {
+    const text = formatOutcomes([
+      { ref: 'mcp:x:y', ok: false, content: '', error: 'APPROVAL_REJECTED', approval: 'denied' },
+      { ref: 'mcp:x:z', ok: false, content: '', error: 'APPROVAL_REJECTED', approval: 'timeout' },
+      { ref: 'mcp:x:w', ok: false, content: '', error: 'ABORTED', approval: 'cancelled' },
+    ]);
+    assert.match(text, /APPROVAL_REJECTED/);
+    assert.match(text, /用户明确拒绝了这次调用/);
+    assert.match(text, /等待超时/);
+    assert.match(text, /人工确认：已取消/);
+  });
+
+  test('runToolCalls 把人工确认的裁决带进 outcome', async () => {
+    const root = workspace();
+    const gate = (verdict: ApprovalVerdict): ApprovalGate => ({ request: async () => verdict });
+    const denied = await call(
+      createPetToolRuntime({ root }),
+      '[工具:builtin:file.write {"path":"approval-a.txt","content":"x"}]',
+      { origin: 'tool', gate: gate('denied') },
+    );
+    assert.equal(denied[0]?.error, 'APPROVAL_REJECTED');
+    assert.equal(denied[0]?.approval, 'denied');
+    const timed = await call(
+      createPetToolRuntime({ root }),
+      '[工具:builtin:file.write {"path":"approval-b.txt","content":"x"}]',
+      { origin: 'tool', gate: gate('timeout') },
+    );
+    assert.equal(timed[0]?.approval, 'timeout');
+  });
+
   test('轮数上限按 6.6 的 6 轮', () => {
     assert.equal(MAX_TOOL_ROUNDS, 6);
+  });
+});
+
+describe('工具清单 —— 动态包含运行期挂上的 MCP 工具', () => {
+  test('register 之后清单里立刻出现它（含参数摘要）；remove 之后消失', () => {
+    const runtime = createPetToolRuntime({ root: workspace() });
+    const before = runtime.catalog;
+    assert.match(before, /builtin:file\.read/);
+    assert.equal(before.includes('mcp:us-xs-ui:list_clients'), false);
+
+    runtime.register(
+      {
+        ref: 'mcp:us-xs-ui:list_clients',
+        name: 'list_clients',
+        description: '列出所有客户端',
+        inputSchema: {
+          type: 'object',
+          properties: { search: { type: 'string' }, limit: { type: 'number' } },
+          required: ['search'],
+        },
+        suggestedRisk: 2,
+        readOnly: false,
+      },
+      () => '[]',
+    );
+    const after = runtime.catalog;
+    assert.match(after, /- mcp:us-xs-ui:list_clients —— 列出所有客户端（参数：search、limit\?）/);
+
+    assert.equal(runtime.remove('mcp:us-xs-ui:list_clients'), true);
+    assert.equal(runtime.catalog.includes('mcp:us-xs-ui:list_clients'), false);
+  });
+
+  test('描述里的换行会被压成一行（清单一条一行）；内置两条保持原样', () => {
+    const runtime = createPetToolRuntime({ root: workspace() });
+    runtime.register(
+      {
+        ref: 'mcp:demo:multi',
+        name: 'multi',
+        description: '第一行\n\n第二行',
+        suggestedRisk: 2,
+        readOnly: false,
+      },
+      () => 'ok',
+    );
+    assert.equal(runtime.catalog.includes('第一行 第二行'), true);
+    assert.match(runtime.catalog, /- builtin:file\.read —— 读工作区里的一个文本文件/);
+    assert.match(runtime.catalog, /builtin:file\.write .*（L2，需要用户确认）/);
   });
 });

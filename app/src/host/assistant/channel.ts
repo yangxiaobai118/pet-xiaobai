@@ -6,9 +6,16 @@
  * @module pet-xiaobai/src/host/assistant/channel
  */
 import type { RiskLevel, ToolRef } from '../agent/contracts.ts';
+import type { PetImageMediaType } from '../image-attachment.ts';
 
 /** 通道 id（`loopback` / `feishu` / …）。进会话映射与审计，字符集与工具引用一样收紧。 */
 export type ChannelId = string;
+
+/** 入站附带的一张图片：通道只负责把字节取到，落盘（附件引用）归桥接层。 */
+export interface InboundImage {
+  readonly mediaType: PetImageMediaType;
+  readonly data: Uint8Array;
+}
 
 /** 一条从通道送进来的消息。 */
 export interface InboundMessage {
@@ -18,8 +25,15 @@ export interface InboundMessage {
   readonly conversationId: string;
   /** 发送者（区分群里的不同人；鉴权/白名单在 P1 落地）。 */
   readonly senderId: string;
-  /** 正文。 */
+  /** 正文；图片消息没有 caption 时可以是空串（有 `image` / `images` 就不算空消息）。 */
   readonly text: string;
+  /** 附带单张图片（当前由 Telegram 单张照片 / 图片文件填）；缺省 = 纯文本。 */
+  readonly image?: InboundImage;
+  /**
+   * 附带多张图片（Telegram 相册按 media_group 合并；通用 webhook 与 `/assistant/inbound` 的
+   * `images` 也填这里）；与 `image` 二选一，同时存在时以 `images` 为准。
+   */
+  readonly images?: readonly InboundImage[];
 }
 
 /**
@@ -32,7 +46,7 @@ export type InboundResult =
   | { readonly ok: true; readonly sessionId: string; readonly state: 'queued' | 'busy' }
   | {
       readonly ok: false;
-      readonly reason: 'unknown-channel' | 'empty-text' | 'text-too-long' | 'busy';
+      readonly reason: 'unknown-channel' | 'empty-text' | 'text-too-long' | 'busy' | 'image-failed';
       readonly message: string;
     };
 

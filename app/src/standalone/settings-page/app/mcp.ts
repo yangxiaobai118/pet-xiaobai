@@ -14,6 +14,7 @@ import { confirmDialog, createSelect } from './overlay.ts';
 import { overview, setOverviewData } from './overview.ts';
 import { savePets } from './pets.ts';
 import { badge, cardWith, mount, rowItem, sinceText } from './rows.ts';
+import { clampNumber, numberField } from './widgets.ts';
 
 /** 草稿里的一台服务。 */
 interface McpRow {
@@ -137,17 +138,34 @@ export function mcpDraftFrom(config: McpServerConfig | null): McpRow[] {
   }));
 }
 
-/** headers 输入框是 JSON；空 = 沿用文件里已存的（值不回显）。 */
+/** 一串「看着就是密钥」的裸 token（只有 token 常见字符，8 位以上；不是 JSON，也不是报错文案）。 */
+function bareToken(text: string): string | undefined {
+  return /^[A-Za-z0-9._~+/=-]{8,4096}$/.test(text) ? text : undefined;
+}
+
+/** headers 输入框的提示：JSON 对象为准，只贴一串密钥也行（按 Authorization: Bearer 发）。 */
+export const HEADERS_EXAMPLE = '{"Authorization":"Bearer <你的密钥>"}';
+
+/** headers 输入框是 JSON 对象；空 = 沿用文件里已存的（值不回显）。
+ *  只贴一串 API 密钥（不是 JSON）时按最常见的 `Authorization: Bearer <key>` 发送——
+ *  很多服务商只发一串 token，逼着用户手写 JSON 才肯收是白添一步（2026-12-14 用户报「填了地址和
+ *  API 密钥为什么不行」）。服务端要别的头（如 `X-API-Key`）就写完整 JSON。 */
 export function mcpRowHeaders(row: McpRow): { value?: Record<string, string>; error?: string } {
   const text = String(row.headers || '').trim();
   if (text === '') return {};
   let parsed: unknown;
+  let parsedOk = true;
   try {
     parsed = JSON.parse(text);
   } catch {
-    return { error: 'headers 必须是 JSON 对象' };
+    parsedOk = false;
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { error: 'headers 必须是 JSON 对象' };
+  const isObject = parsedOk && parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed);
+  if (!isObject) {
+    const token = bareToken(text);
+    if (token !== undefined) return { value: { Authorization: 'Bearer ' + token } };
+    return { error: 'headers 必须是 JSON 对象（例：' + HEADERS_EXAMPLE + '），或者只贴一串密钥' };
+  }
   for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
     if (typeof value !== 'string') return { error: 'headers 的值必须是字符串：' + key };
   }
@@ -549,11 +567,46 @@ export function mcpPermissionOf(ref: string): { risk?: number; allow?: boolean }
   return entry && typeof entry === 'object' ? entry : {};
 }
 
+/** 读「IM 里只读 MCP 工具免审」开关。 */
+export function mcpAutoApproveReadOnly(): boolean {
+  return state.globals?.mcp?.autoApproveReadOnly === true;
+}
+
+/** 写「IM 里只读 MCP 工具免审」开关，并标脏。 */
+export function setMcpAutoApproveReadOnly(value: boolean): void {
+  const globals = state.globals;
+  if (!globals) return;
+  if (!globals.mcp) {
+    globals.mcp = { permissions: {}, autoApproveReadOnly: false, approvalTimeoutSec: 30, allowedRunners: null };
+  }
+  globals.mcp.autoApproveReadOnly = value;
+  markDirty(true);
+}
+
+/** 读审批等待秒数（缺省 30）。 */
+export function mcpApprovalTimeoutSec(): number {
+  const value = state.globals?.mcp?.approvalTimeoutSec;
+  return typeof value === 'number' && Number.isFinite(value) ? value : 30;
+}
+
+/** 写审批等待秒数（夹到 5–300，取整），并标脏。 */
+export function setMcpApprovalTimeoutSec(value: number): void {
+  const globals = state.globals;
+  if (!globals) return;
+  if (!globals.mcp) {
+    globals.mcp = { permissions: {}, autoApproveReadOnly: false, approvalTimeoutSec: 30, allowedRunners: null };
+  }
+  globals.mcp.approvalTimeoutSec = Math.round(clampNumber(value, 5, 300, 30));
+  markDirty(true);
+}
+
 /** 写回一条权限草稿（risk 为空 + allow 关闭时把整条删掉，保持配置干净）。 */
 export function setMcpPermission(ref: string, patch: { risk?: number; allow?: boolean }): void {
   const globals = state.globals;
   if (!globals) return;
-  if (!globals.mcp) globals.mcp = { permissions: {}, allowedRunners: null };
+  if (!globals.mcp) {
+    globals.mcp = { permissions: {}, autoApproveReadOnly: false, approvalTimeoutSec: 30, allowedRunners: null };
+  }
   const block = globals.mcp.permissions ?? {};
   const next: { risk?: number; allow?: boolean } = { ...(block[ref] ?? {}), ...patch };
   if (next.risk === undefined) delete next.risk;
@@ -664,15 +717,24 @@ export function mcpServersCard(): HTMLElement {
             );
             fields.push(
               mcpField(
-                'headers（JSON，留空沿用文件里的）',
+                'headers（JSON，或直接贴 API 密钥；留空沿用文件里的）',
                 make('input', {
                   id: id('headers'),
                   type: 'text',
                   value: row.headers,
-                  placeholder: '{"Authorization":"Bearer ..."}（不回显已存的值）',
+                  placeholder: HEADERS_EXAMPLE + '（不回显已存的值）',
                   oninput: (event: Event) => setMcpRow(index, 'headers', inputValue(event)),
                 }),
               ),
+            );
+            fields.push(
+              make('p', {
+                class: 'fieldHint',
+                text:
+                  '填法：' +
+                  HEADERS_EXAMPLE +
+                  '；只贴一串密钥也行，会按 Authorization: Bearer 发送。远端要别的请求头（如 X-API-Key）时才需要手写 JSON。',
+              }),
             );
           } else {
             fields.push(
@@ -823,7 +885,9 @@ export function mcpPermissionCard(tools: McpToolInfo[]): HTMLElement {
               make('span', {
                 class: 'rowDesc',
                 text:
-                  draft.allow === true && effectiveRisk <= 1 ? '已免审（只对 L0/L1 生效）' : '改完点下面的「保存权限」',
+                  (draft.allow === true && effectiveRisk <= 1
+                    ? '已免审（只对 L0/L1 生效）'
+                    : '改完点下面的「保存权限」') + (tool.readOnlyHint === true ? ' · 服务器声明只读' : ''),
               }),
             ]),
             make('span', { class: 'rowActions' }, [
@@ -836,19 +900,61 @@ export function mcpPermissionCard(tools: McpToolInfo[]): HTMLElement {
           ]);
         });
 
-  return cardWith('权限配置（P3）', '按工具覆盖风险等级、给只读工具开免审；免审只对 L0/L1 生效，写操作仍要人工确认。', [
-    make('div', { class: 'rowList' }, rows),
-    make('div', { class: 'footer' }, [
-      make('p', { class: 'status', id: 'mcp-status', role: 'status', 'aria-live': 'polite' }),
-      make('button', {
-        class: 'btn primary',
-        type: 'button',
-        id: 'mcp-save',
-        text: '保存权限',
-        onclick: () => void savePets('mcp-status'),
+  const readOnlyCount = tools.filter((tool) => tool.readOnlyHint === true).length;
+  const autoId = 'mcp-auto-readonly';
+  const auto = make('input', { type: 'checkbox', id: autoId, checked: mcpAutoApproveReadOnly() });
+  auto.addEventListener('change', () => {
+    setMcpAutoApproveReadOnly(auto.checked);
+    renderMcp();
+  });
+  const autoRow = make('div', { class: 'rowItem' }, [
+    make('span', { class: 'rowIcon', text: '⚙' }),
+    make('div', { class: 'rowMain' }, [
+      make('span', { class: 'rowTitle', text: 'IM 里只读 MCP 工具免审' }),
+      make('span', {
+        class: 'rowDesc',
+        text:
+          '当前 ' +
+          String(readOnlyCount) +
+          ' 个工具声明只读（readOnlyHint）；只对 IM 来源生效，写工具和声明了破坏性的工具仍要确认。',
       }),
     ]),
+    make('span', { class: 'rowActions' }, [
+      make('label', { class: 'rowCheck', for: autoId }, [auto, make('span', { class: 'rowCheckTitle', text: '启用' })]),
+    ]),
   ]);
+
+  const timeoutField = numberField(
+    'mcp-approval-timeout',
+    '审批等待超时（秒）',
+    mcpApprovalTimeoutSec(),
+    (value) => setMcpApprovalTimeoutSec(value),
+    {
+      min: 5,
+      max: 300,
+      step: 1,
+      hint: '本机与 IM 的确认卡片通用；到点未回应按未批准处理。默认 30，范围 5–300。',
+    },
+  );
+
+  return cardWith(
+    '权限配置（P3）',
+    '按工具覆盖风险等级、给只读工具开免审；免审只对 L0/L1 生效，写操作仍要人工确认。IM 里只读 MCP 工具的免审由上面的开关单独控制；确认等待时长也在这里改。',
+    [
+      timeoutField,
+      make('div', { class: 'rowList' }, [autoRow, ...rows]),
+      make('div', { class: 'footer' }, [
+        make('p', { class: 'status', id: 'mcp-status', role: 'status', 'aria-live': 'polite' }),
+        make('button', {
+          class: 'btn primary',
+          type: 'button',
+          id: 'mcp-save',
+          text: '保存权限',
+          onclick: () => void savePets('mcp-status'),
+        }),
+      ]),
+    ],
+  );
 }
 
 /** 工具清单里的一条（`GET /agent/mcp` 的 tools 段）。 */
@@ -858,6 +964,8 @@ export interface McpToolInfo {
   server?: string;
   riskLevel?: number;
   readOnly?: boolean;
+  /** MCP 服务器声明的只读提示（/agent/mcp 快照）。 */
+  readOnlyHint?: boolean;
 }
 
 /** 从事件里取输入框的当前值。 */

@@ -46,6 +46,8 @@ export interface McpToolStatus {
   readonly server: string;
   readonly riskLevel: RiskLevel;
   readonly readOnly: boolean;
+  /** 服务器声明的只读提示（MCP annotations.readOnlyHint）；缺省表示没声明或声明了破坏性。 */
+  readonly readOnlyHint?: boolean;
   /** 上游描述（不可信文本，仅展示）。 */
   readonly description: string;
 }
@@ -183,6 +185,7 @@ export function createMcpManager(options: McpManagerOptions): McpManager {
         server: serverOf(tool.ref),
         riskLevel: tool.riskLevel,
         readOnly: tool.readOnly,
+        ...(tool.readOnlyHint === true ? { readOnlyHint: true } : {}),
         description: tool.description,
       })),
   });

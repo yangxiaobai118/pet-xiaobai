@@ -1128,6 +1128,84 @@ describe('原生 tool_calls 走工具循环（M4 收尾）', () => {
     }
   });
 
+  test('运行期注册的 MCP 工具 → 进原生 tools 与提示词清单，模型调用后真的执行并喂回', async () => {
+    const ws = tempWorkspace({ chatImageEnabled: false, chatAnimationEnabled: false });
+    mkdirSync(ws.userRoot, { recursive: true });
+    let calls = 0;
+    let seenArgs: unknown;
+    const runtime = createPetToolRuntime({ root: ws.userRoot });
+    runtime.register(
+      {
+        ref: 'mcp:us-xs-ui:list_clients',
+        name: 'list_clients',
+        description: '列出所有客户端',
+        inputSchema: {
+          type: 'object',
+          properties: { search: { type: 'string' } },
+          required: ['search'],
+        },
+        suggestedRisk: 2,
+        readOnly: false,
+      },
+      (args) => {
+        seenArgs = args;
+        calls += 1;
+        return '["a@b.c"]';
+      },
+    );
+    const captured: Record<string, unknown>[] = [];
+    let round = 0;
+    const ctx = {
+      agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) },
+      llm: {
+        resolveModelInfo: async () => ({}),
+        stream: (options: unknown) => {
+          captured.push(options as Record<string, unknown>);
+          return (async function* () {
+            round += 1;
+            if (round === 1) {
+              yield {
+                type: 'tool-call-delta',
+                index: 0,
+                id: 'c1',
+                name: 'tool_mcp_us-xs-ui_list_clients',
+                argumentsDelta: '{"search":"a"}',
+              };
+              return;
+            }
+            yield { type: 'text-delta', index: 0, text: '查到了：a@b.c' };
+          })();
+        },
+      },
+    };
+    try {
+      const memory = createMemory('ignored', ws, undefined, undefined, undefined, ctx, {
+        tools: runtime,
+        approvals: createApprovalGate(),
+      });
+      const result = await memory.chatWithPet('main', '查看客户端');
+      assert.equal(result.ok, true);
+      assert.equal(result.ok === true ? result.text : '', '查到了：a@b.c');
+      assert.equal(calls, 1, 'MCP 工具真的被执行了');
+      assert.deepEqual(seenArgs, { search: 'a' });
+      assert.equal(round, 2, '第二轮把工具结果喂回去了');
+      const first = captured[0];
+      const defs = first?.tools as Array<{ name?: string; parameters?: unknown }> | undefined;
+      const def = defs?.find((one) => one.name === 'tool_mcp_us-xs-ui_list_clients');
+      assert.ok(def, 'MCP 工具必须在原生 tools 里（toolsNative 透传）');
+      assert.deepEqual(def?.parameters, {
+        type: 'object',
+        properties: { search: { type: 'string' } },
+        required: ['search'],
+      });
+      const prompt = userTextOf(first);
+      assert.match(prompt, /mcp:us-xs-ui:list_clients/, '提示词清单也要有 MCP 工具（标记协议兜底）');
+      assert.match(prompt, /列出所有客户端/);
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
   test('模型调了不存在的函数名 → 明确回它一句，而不是静默丢弃', async () => {
     const ws = tempWorkspace({ chatImageEnabled: false, chatAnimationEnabled: false });
     let round = 0;

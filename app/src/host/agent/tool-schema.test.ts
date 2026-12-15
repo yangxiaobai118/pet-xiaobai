@@ -1,7 +1,8 @@
 /**
  * 原生工具定义（tool-schema）的契约测试。
  *
- * 钉三件：函数名合法且稳定、内置工具有正经的 JSON Schema、反向映射能对上号且撞名会被报出来。
+ * 钉三件：函数名合法且稳定、内置工具带正经的 JSON Schema（MCP 声明了 inputSchema 就原样用）、
+ * 反向映射能对上号且撞名会被报出来。
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -47,25 +48,42 @@ describe('functionNameOf —— 引用 → 函数名', () => {
 describe('nativeToolDef —— 内置工具带正经 schema', () => {
   test('file.read 的 schema 声明 path 且 required', () => {
     const def = nativeToolDef(info('builtin:file.read', { origin: 'builtin', riskLevel: 0, readOnly: true }));
-    const params = def.function.parameters as { properties?: Record<string, unknown>; required?: string[] };
+    const params = def.parameters as { properties?: Record<string, unknown>; required?: string[] };
     assert.deepEqual(Object.keys(params.properties ?? {}), ['path']);
     assert.deepEqual(params.required, ['path']);
   });
 
   test('file.write 的 schema 声明 path + content 且都 required', () => {
     const def = nativeToolDef(info('builtin:file.write', { origin: 'builtin', riskLevel: 2 }));
-    const params = def.function.parameters as { required?: string[] };
+    const params = def.parameters as { required?: string[] };
     assert.deepEqual(params.required, ['path', 'content']);
   });
 
   test('未知工具退化成「任意对象」，不臆造字段', () => {
     const def = nativeToolDef(info('mcp:telegram:search'));
-    assert.deepEqual(def.function.parameters, { type: 'object', additionalProperties: true });
+    assert.deepEqual(def.parameters, { type: 'object', additionalProperties: true });
   });
 
   test('描述缺失时用名字兜底（不能让模型看到空描述）', () => {
     const def = nativeToolDef(info('mcp:x:y', { description: undefined }));
-    assert.equal(def.function.description.length > 0, true);
+    assert.equal(def.description.length > 0, true);
+  });
+
+  test('MCP 注册时带了 inputSchema → 原样作为参数 schema（模型才知道字段名）', () => {
+    const schema = {
+      type: 'object',
+      properties: { email: { type: 'string', description: '客户端邮箱' } },
+      required: ['email'],
+    };
+    const def = nativeToolDef(info('mcp:us-xs-ui:get_client', { inputSchema: schema }));
+    assert.deepEqual(def.parameters, schema);
+  });
+
+  test('inputSchema 不是对象（null / 数组）→ 退回任意对象，不把非法值发给服务商', () => {
+    for (const bad of [null, [], 'oops']) {
+      const def = nativeToolDef(info('mcp:x:y', { inputSchema: bad }));
+      assert.deepEqual(def.parameters, { type: 'object', additionalProperties: true });
+    }
   });
 });
 

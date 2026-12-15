@@ -28,7 +28,11 @@ export interface AiTextMessage {
 export interface AiRequest {
   system: string;
   messages: AiTextMessage[];
-  /** 原生工具定义（OpenAI tools[] 形状）；缺省 = 走提示词标记协议。 */
+  /**
+   * 原生工具定义。宿主侧（chat）给的是 DSH 的 `ToolSchema` 形状（`{name,description,parameters}`），
+   * 也兼容已经转好的 OpenAI `tools[]` 形状；发请求前由 {@link openAiToolDefs} 统一成后者。
+   * 缺省 = 走提示词标记协议。
+   */
   tools?: readonly unknown[];
 }
 /** 传输事件：正文增量、拒绝标记，以及原生 tool_calls 的增量块。 */
@@ -108,6 +112,32 @@ export function isolatedFetch(settings: Readonly<StandaloneAiSettings>, fetcher:
 }
 
 /**
+ * 把工具定义统一成 OpenAI chat.completions 的 `tools[]` 形状。
+ *
+ * DSH `ToolSchema` 是 `{name, description, parameters}`；OpenAI 是
+ * `{type:'function', function:{name, description, parameters}}`。两者都收，已经是 OpenAI 形状的原样放行
+ * （回归：以前的调用方直接传 OpenAI 形状）。形状不认识的条目也原样放行，让服务商去报错，不在本地吞。
+ *
+ * @param tools - 宿主传来的工具定义。
+ * @returns 可直接放进 chat.completions 请求的 tools 数组。
+ */
+export function openAiToolDefs(tools: readonly unknown[]): unknown[] {
+  return tools.map((tool) => {
+    if (tool === null || typeof tool !== 'object' || Array.isArray(tool)) return tool;
+    const record = tool as Record<string, unknown>;
+    if (record.type === 'function') return tool;
+    if (typeof record.name !== 'string' || record.name === '') return tool;
+    const description = typeof record.description === 'string' ? record.description : '';
+    const declared = record.parameters;
+    const parameters =
+      declared !== null && typeof declared === 'object' && !Array.isArray(declared)
+        ? declared
+        : { type: 'object', additionalProperties: true };
+    return { type: 'function', function: { name: record.name, description, parameters } };
+  });
+}
+
+/**
  * 按协议调用官方 SDK，产出文本增量与拒绝事件。
  * @param settings - 成品配置。
  * @param request - 规范化后的请求。
@@ -152,7 +182,7 @@ export async function* sdkTextStream(
         // 有原生工具定义就按 tool_calls 协议跑；没有就仍是提示词标记那条路
         ...(request.tools === undefined || request.tools.length === 0
           ? {}
-          : { tools: request.tools as never, tool_choice: 'auto' as const }),
+          : { tools: openAiToolDefs(request.tools) as never, tool_choice: 'auto' as const }),
       },
       { signal },
     );

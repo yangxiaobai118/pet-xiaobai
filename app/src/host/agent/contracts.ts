@@ -270,6 +270,8 @@ export interface ToolResult {
   readonly durationMs: number;
   /** 失败时的错误码。 */
   readonly errorCode?: AgentErrorCode;
+  /** 走过人工确认时的最终裁决（没弹过确认则缺省）。 */
+  readonly approval?: 'approved' | 'denied' | 'timeout' | 'cancelled';
 }
 
 /**

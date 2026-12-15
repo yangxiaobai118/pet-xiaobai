@@ -73,8 +73,12 @@ export function pickMcp(raw: unknown): McpDraft {
   const runners = Array.isArray(block.allowedRunners)
     ? block.allowedRunners.filter((one): one is string => typeof one === 'string' && one.trim() !== '')
     : null;
+  const timeoutRaw = Number(block.approvalTimeoutSec);
+  const approvalTimeoutSec = Number.isInteger(timeoutRaw) && timeoutRaw >= 5 && timeoutRaw <= 300 ? timeoutRaw : 30;
   return {
     permissions,
+    autoApproveReadOnly: block.autoApproveReadOnly === true,
+    approvalTimeoutSec,
     // 空数组 = 用户显式清空（什么都不许拉起）；缺省 = 不提交这份清单，沿用宿主默认
     allowedRunners: runners,
   };
@@ -311,8 +315,21 @@ export function petsBody(): Record<string, unknown> {
     balanceProvider: globals.balanceProvider || '',
     // MCP 段：runner 为 null（没读到成品值）时不提交，免得用本地猜的名单覆盖配置
     ...(globals.mcp && Array.isArray(globals.mcp.allowedRunners)
-      ? { mcp: { permissions: globals.mcp.permissions || {}, allowedRunners: globals.mcp.allowedRunners } }
-      : { mcp: { permissions: globals.mcp?.permissions || {} } }),
+      ? {
+          mcp: {
+            permissions: globals.mcp.permissions || {},
+            autoApproveReadOnly: globals.mcp.autoApproveReadOnly === true,
+            approvalTimeoutSec: globals.mcp.approvalTimeoutSec,
+            allowedRunners: globals.mcp.allowedRunners,
+          },
+        }
+      : {
+          mcp: {
+            permissions: globals.mcp?.permissions || {},
+            autoApproveReadOnly: globals.mcp?.autoApproveReadOnly === true,
+            approvalTimeoutSec: globals.mcp?.approvalTimeoutSec ?? 30,
+          },
+        }),
     // 记忆段整段提交；provider 或地址为空 = 还没读到成品值，不提交
     ...(globals.memory.provider && globals.memory.powercontext.endpoint ? { memory: globals.memory } : {}),
     // 城市覆盖与上面不同：空串是有效值（= 恢复自动定位），必须照常提交

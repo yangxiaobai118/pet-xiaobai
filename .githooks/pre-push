@@ -1,0 +1,23 @@
+#!/bin/sh
+# pre-push：push 之前跑一遍**完整门禁**（docs/audit/gate.sh，11 项，约 110 秒）。
+#
+# 为什么放这里：门禁一次 110 秒（单测 69 秒是大头），迭代时每改一处都跑一遍纯属浪费；
+# 约定是「平时只跑 quick（约 50 秒，跳过单测），push 前跑一次完整的」——放到 pre-push 钩子里，
+# 这条约定就不靠人记：门禁红了直接拦住 push。CI 上还会再跑一遍（quality.yml），两处同一套命令。
+#
+# 启用（每个 clone 一次）：git config core.hooksPath .githooks
+if [ "${SKIP_GATE:-0}" = "1" ]; then
+  echo "[pre-push] SKIP_GATE=1：跳过本地门禁（CI 仍会跑）" >&2
+  exit 0
+fi
+
+ROOT="$(git rev-parse --show-toplevel)"
+echo "[pre-push] 跑完整门禁（bash docs/audit/gate.sh）…" >&2
+bash "$ROOT/docs/audit/gate.sh"
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "[pre-push] 门禁失败（exit=$rc）：这次 push 被拦下。修好再推，或 SKIP_GATE=1 应急（CI 仍会跑）。" >&2
+  exit "$rc"
+fi
+echo "[pre-push] 门禁通过，继续 push" >&2
+exit 0

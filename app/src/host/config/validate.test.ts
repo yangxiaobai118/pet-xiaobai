@@ -16,6 +16,11 @@ describe('mcpValid —— MCP 段', () => {
     assert.equal(mcpValid({}), true);
     assert.equal(mcpValid({ permissions: {} }), true);
     assert.equal(mcpValid({ allowedRunners: ['node', 'npx'] }), true);
+    assert.equal(mcpValid({ autoApproveReadOnly: true }), true);
+    assert.equal(mcpValid({ autoApproveReadOnly: false }), true);
+    assert.equal(mcpValid({ approvalTimeoutSec: 30 }), true);
+    assert.equal(mcpValid({ approvalTimeoutSec: 5 }), true);
+    assert.equal(mcpValid({ approvalTimeoutSec: 300 }), true);
   });
 
   test('权限条目：只认合法工具引用与 { risk?: 0-3, allow?: boolean }', () => {
@@ -38,6 +43,11 @@ describe('mcpValid —— MCP 段', () => {
 
   test('不认识的子键、非对象整段都判非法（早暴露手误）', () => {
     assert.equal(mcpValid({ permisions: {} }), false);
+    assert.equal(mcpValid({ autoApproveReadOnly: 'yes' }), false);
+    assert.equal(mcpValid({ approvalTimeoutSec: 4 }), false);
+    assert.equal(mcpValid({ approvalTimeoutSec: 301 }), false);
+    assert.equal(mcpValid({ approvalTimeoutSec: 30.5 }), false);
+    assert.equal(mcpValid({ approvalTimeoutSec: '30' }), false);
     assert.equal(mcpValid({ permissions: {}, extra: 1 }), false);
     assert.equal(mcpValid(null), false);
     assert.equal(mcpValid([]), false);

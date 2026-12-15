@@ -67,8 +67,15 @@
   //   "mcp:filesystem:read_file": { "risk": 0, "allow": true }  ← 声明它是只读、且不必每次确认
   //   **免审只对 L0/L1 生效**：L2/L3（会写东西）配了 allow 也照旧人工确认。
   // allowedRunners：允许 mcp.json 拉起的命令名。缺省这份就够日常用；写绝对路径 exe 只在插件包目录内允许。
+  // autoApproveReadOnly：IM（assistant channel）来源的消息里，MCP 服务器声明 annotations.readOnlyHint=true
+  //   且没有声明 destructiveHint=true 的工具免人工确认。默认 false；只影响 channel 来源的 MCP 工具，
+  //   写工具、本地粘贴内容仍照常确认。这是用户显式选择信任服务器声明，不是宿主放弃风险下限。
+  // approvalTimeoutSec：确认卡片的等待秒数（5–300，默认 30）；本机与 IM 的所有工具审批通用。
+  //   到点未回应按未批准处理，卡片的「N 秒内有效」会跟着这个值走。
   "mcp": {
     "permissions": {},
+    "autoApproveReadOnly": false,
+    "approvalTimeoutSec": 30,
     "allowedRunners": ["node", "npx", "python", "py", "uvx", "dotnet", "java"]
   },
   // ===================== 碎碎念模型（全局默认：用户层写了对所有宠物生效；种类文件 pet/<名>-config.json 顶层可覆盖） =====================

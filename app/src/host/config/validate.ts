@@ -179,10 +179,10 @@ const MCP_PERMISSION_MAX_ENTRIES = 200;
 /** MCP 允许拉起的命令名上限（字面命令名或包内相对路径；绝对路径由运行时再判）。 */
 const MCP_RUNNER_MAX_ENTRIES = 50;
 
-/** MCP 段校验：permissions 是「工具引用 → { risk?, allow? }」的字典，allowedRunners 是命令名数组。
+/** MCP 段校验：permissions 是「工具引用 → { risk?, allow? }」的字典，allowedRunners 是命令名数组，
+ *  autoApproveReadOnly 是 IM 只读工具免审的布尔开关，approvalTimeoutSec 是确认等待秒数（5–300）。
  *
- *  两个子键都可缺省（缺省 = 不覆盖 / 用内置名单）；给了就必须整形合法——
- *  与 memory 同口径：整段校验，坏一处整段回默认并告警，不逐子键补默认。 */
+ *  子键都可缺省；给了就必须整形合法——与 memory 同口径：整段校验，坏一处整段回默认并告警，不逐子键补默认。 */
 export function mcpValid(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const block = value as Record<string, unknown>;
@@ -203,9 +203,21 @@ export function mcpValid(value: unknown): boolean {
       if (record.risk === undefined && record.allow === undefined) return false;
     }
   }
+  if (block.autoApproveReadOnly !== undefined && typeof block.autoApproveReadOnly !== 'boolean') return false;
+  if (block.approvalTimeoutSec !== undefined) {
+    const seconds = block.approvalTimeoutSec;
+    if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 5 || seconds > 300) return false;
+  }
   // 不认识的子键直接判非法：整段回默认 + 告警，比「悄悄忽略」更早暴露手误。
   for (const key of Object.keys(block)) {
-    if (key !== 'permissions' && key !== 'allowedRunners') return false;
+    if (
+      key !== 'permissions' &&
+      key !== 'allowedRunners' &&
+      key !== 'autoApproveReadOnly' &&
+      key !== 'approvalTimeoutSec'
+    ) {
+      return false;
+    }
   }
   const runners = block.allowedRunners;
   if (runners !== undefined) {

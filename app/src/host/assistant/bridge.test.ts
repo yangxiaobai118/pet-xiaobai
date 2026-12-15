@@ -20,11 +20,15 @@ import { createApprovalGate } from '../agent/approval-gate.ts';
 import type { ChatStreamHooks } from '../chat.ts';
 import type { AssistantChatOutcome } from './bridge.ts';
 import { createAssistantSurface, type AssistantSurface } from './surface.ts';
+import type { InboundImage } from './channel.ts';
+import type { PetImageRef } from '../image-attachment.ts';
 
 /** 一次执行核调用的记录。 */
 interface Call {
   readonly petId: string;
   readonly text: string;
+  readonly image: PetImageRef | undefined;
+  readonly images: readonly PetImageRef[] | undefined;
   readonly origin: string | undefined;
   readonly hooks: ChatStreamHooks | undefined;
 }
@@ -79,13 +83,14 @@ function build(
   },
   limits: { maxQueue?: number; maxTextLength?: number } = {},
   petId = (): string => 'main',
+  saveImage?: (image: InboundImage) => Promise<PetImageRef>,
 ): AssistantSurface {
   let seq = 0;
   surface = createAssistantSurface({
     userRoot: dir,
     approvals: gate,
-    chatWithPet: async (petIdArg, text, _image, origin, hooks) => {
-      const call: Call = { petId: petIdArg, text, origin, hooks };
+    chatWithPet: async (petIdArg, text, image, origin, hooks, images) => {
+      const call: Call = { petId: petIdArg, text, image, images, origin, hooks };
       calls.push(call);
       const runId = 'run-' + String(++seq);
       return core(call, { gate, runId });
@@ -93,6 +98,7 @@ function build(
     resolvePetId: petId,
     log: { info: () => undefined, warn: (message: string) => warnings.push(message) },
     limits,
+    ...(saveImage === undefined ? {} : { saveImage }),
   });
   return surface;
 }
@@ -370,5 +376,89 @@ describe('桥接 —— 审批真的往返', () => {
       (surface as AssistantSurface).loopback.outbox().messages.slice(-1)[0]?.text ?? '',
       /本机答的：approved/,
     );
+  });
+});
+
+describe('桥接 —— 图片消息', () => {
+  test('先把图片落盘成附件引用，再把 image 交给执行核（无文字也能发）', async () => {
+    const ref: PetImageRef = {
+      attachmentId: 'sha256:' + 'a'.repeat(64),
+      mediaType: 'image/jpeg',
+      bytes: 4,
+      width: 800,
+      height: 800,
+    };
+    let saved: InboundImage | undefined;
+    build(
+      undefined,
+      {},
+      () => 'main',
+      async (image) => {
+        saved = image;
+        return ref;
+      },
+    );
+    const current = surface as AssistantSurface;
+    const accepted = await current.inject({
+      channelId: 'loopback',
+      conversationId: 'c1',
+      senderId: 'u1',
+      text: '',
+      image: { mediaType: 'image/jpeg', data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]) },
+    });
+    assert.equal(accepted.ok, true, '带图消息不应被当成空消息拒绝');
+    await until(() => calls.length === 1, '执行核收到图片消息');
+    assert.deepEqual(saved?.data, new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
+    assert.equal(saved?.mediaType, 'image/jpeg');
+    assert.deepEqual(calls[0]?.image, ref);
+    assert.equal(calls[0]?.text, '');
+  });
+
+  test('相册多图：逐张落盘后把 images 整批交给执行核', async () => {
+    const refs: PetImageRef[] = [
+      { attachmentId: 'sha256:' + 'a'.repeat(64), mediaType: 'image/png', bytes: 1, width: 10, height: 10 },
+      { attachmentId: 'sha256:' + 'b'.repeat(64), mediaType: 'image/jpeg', bytes: 2, width: 20, height: 20 },
+    ];
+    const saved: InboundImage[] = [];
+    build(
+      undefined,
+      {},
+      () => 'main',
+      async (image) => {
+        saved.push(image);
+        return refs[saved.length - 1]!;
+      },
+    );
+    const current = surface as AssistantSurface;
+    const accepted = await current.inject({
+      channelId: 'loopback',
+      conversationId: 'c1',
+      senderId: 'u1',
+      text: '两张图',
+      images: [
+        { mediaType: 'image/png', data: new Uint8Array([1]) },
+        { mediaType: 'image/jpeg', data: new Uint8Array([2]) },
+      ],
+    });
+    assert.equal(accepted.ok, true);
+    await until(() => calls.length === 1, '执行核收到相册');
+    assert.equal(saved.length, 2, '每张图都过一遍 saveImage');
+    assert.deepEqual(calls[0]?.image, refs[0]);
+    assert.deepEqual(calls[0]?.images, refs);
+  });
+
+  test('没有图片落盘口 → 明确失败（不是静默当文字处理）', async () => {
+    build();
+    const current = surface as AssistantSurface;
+    const rejected = await current.inject({
+      channelId: 'loopback',
+      conversationId: 'c1',
+      senderId: 'u1',
+      text: '',
+      image: { mediaType: 'image/png', data: new Uint8Array([1, 2, 3]) },
+    });
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.ok === false && rejected.reason, 'image-failed');
+    assert.equal(calls.length, 0);
   });
 });

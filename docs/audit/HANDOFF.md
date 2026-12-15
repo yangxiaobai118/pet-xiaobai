@@ -608,7 +608,7 @@ node scripts/dev/settings-shot.mjs --tab dash         # 设置页离屏截图（
 | A：MCP 服务清单（`60b2898`）                    | `GET\|PUT /agent/mcp/servers`：GET 回脱敏视图（`env`/`headers` 只给键名），PUT 整份替换 + 校验（复用 `parseMcpConfig` + `main.mcp.allowedRunners`，失败逐条 `issues`、文件坏了要 `overwrite:true`）后**自动重连**；MCP 分区「服务清单」卡（增删改、失败逐行标红、需要覆盖时二次确认）；`--seed-mcp` 截图；单测 9 条                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | B：助理通道配置                                 | `<数据根>/assistant-channels.json` 走受控私密文件（`host/private-file`：0600 / 仅当前 SID + 原子替换；顺手把这段从 `standalone/ai-storage` 抽出来共用）；`GET\|PUT /assistant/channels` + `POST /assistant/channels/reload`；`planChannels(env, file)` 环境变量优先、`enabled:false` 不注册也不 pending；`surface.applyChannels` 热替换（注销旧的再注册新的，回环通道不动）；助理分区「通道配置」卡（密钥留空 = 保持、被 env 覆盖的字段只读、保存失败逐行标红、文件坏了二次确认、密钥只回 `has*`）；`--seed-assistant` 截图；单测 16 条                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | 面板细节（密钥眼睛 + 删除即生效）               | 密钥框右侧加眼睛（`keyEye`，SVG 由 `createElementNS` 画，**不用 innerHTML**）：只切换「正在输入的那串」的掩码/明文，**保存后自动收回掩码**，已保存的密钥仍然不回显；MCP 服务与助理通道里**删掉已保存的条目**改成「确认 → 立刻写回整份并重连/重装配」（新加的那条仍只改草稿并提示点保存）；长表单行改 `rowItem tall` 贴顶，删除按钮落在配置末尾而不是半中间；截图工具加 `--click2` 验两步确认流                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Telegram 原生通道                               | `channels/telegram.ts`：Bot API **长轮询**（`getUpdates`）收消息 + `sendMessage` 出站，**只填 bot token**——不需要公网地址，也不用在 TG 后台配 webhook（通用 webhook + `tg-bridge.mjs` 仍保留作替代）。默认拒绝（白名单为空且没 `ALLOW_ALL` 不收）、审批仍是文本 + 短码、`start()` 返回停止函数（热重载先停旧轮询）；面板类型下拉加「Telegram 机器人」，`DSH_PET_TELEGRAM_*` 可覆盖、`DSH_PET_TELEGRAM_API_BASE` 只给自测指假 API。验证：单测 5（轮询 / 白名单 / 审批短码 / 出站分条 / describe 不含 token）+ 配置 / 探测 / 面板断言；e2e 7 项（真宿主 + 假 Bot API：注册、长轮询、审批能力、入站→执行核→sendMessage 回原会话）                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Telegram 原生通道                               | `channels/telegram.ts`：Bot API **长轮询**（`getUpdates`）收消息 + `sendMessage` 出站，**只填 bot token**——不需要公网地址，也不用在 TG 后台配 webhook（通用 webhook + `tg-bridge.mjs` 仍保留作替代）。默认拒绝（白名单为空且没 `ALLOW_ALL` 不收）、审批默认文本裸「批准/拒绝」，Telegram 卡片另带 inline keyboard 按钮（文本命令兜底，见 §10.8–§10.10）、支持照片/图片文件（见 §10.9）、`start()` 返回停止函数（热重载先停旧轮询）；面板类型下拉加「Telegram 机器人」，`DSH_PET_TELEGRAM_*` 可覆盖、`DSH_PET_TELEGRAM_API_BASE` 只给自测指假 API。验证：单测 5（轮询 / 白名单 / 审批短码 / 出站分条 / describe 不含 token）+ 配置 / 探测 / 面板断言；e2e 7 项（真宿主 + 假 Bot API：注册、长轮询、审批能力、入站→执行核→sendMessage 回原会话）                                                                                                                                                                                                                                                                                                           |
 | 「测试连接」（MCP / 助理通道）                  | 面板每行一个「测试连接」：MCP 走 `POST /agent/mcp/test`（按草稿握手 + 列工具，10s 超时、结束一定收掉传输；**不写文件、不注册**；同名条目没带的 env/headers 沿用文件里的）、助理通道走 `POST /assistant/channels/test`（**只验出站**：飞书机器人 webhook / 通用出站地址各发一条测试消息；入站 Token 没法用一次请求验，缺了如实说）。连不上回 `200 + ok:false`（不是 bad-request），面板把 ✓/✗ 落在那一行下面。单测 11 + 路由 8；真机 e2e 14 项（本地假 MCP + 假出站：握手/列工具/身份回显/连不上/配置不合规/出站带 Bearer/测试正文/无令牌 401）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | TG 桥（开发工具，`scripts/dev/tg-bridge.mjs`）  | 宿主只认通用 webhook 协议、Telegram 的 Update / `sendMessage` 形状不同，所以加一层薄桥：`getUpdates` 长轮询 → 宿主 `POST /assistant/webhook/webhook`（Bearer 共享密钥）；本地 `POST /tg-out` 收宿主出站 → `sendMessage`（超 4000 字自动分条）。token / 共享密钥只走环境变量；不填 `PET_WEBHOOK_URL` 时从 `<PET_DATA_DIR>/standalone-runtime.json` 读**实际端口**（宿主 3080 被占会顺延，写死端口会连错）。**实测**：假 Telegram + 假宿主的 10 项桥自测（Bearer 401 / 无会话提示忽略 / 正文原样），以及**真独立模式宿主**整链路（通道注册 → TG 消息入站 200 → 宿主失败提示经桥回到原 chat → 桥日志无 token/密钥）                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | 修：「添加通道」点了没反应                      | `settings-page/script/*.ts` 拼出来的是**页面里的字符串**——`tsc`、`eslint`、门禁都看不见里面的错。上一版 Telegram 行把「提交体」那段误拼进了卡片渲染：只要画到 telegram 行就 `base is not defined`，异常发生在点击回调里，页面看起来就是「点了没反应」（同一个 bug 还让 `assistantChannelDraft` 把 telegram 读成 feishu）。修：分支还原成 telegram → Bot Token / webhook → 入站密钥 + 出站地址 / feishu → 四个字段（`allowedChats` 飞书与 Telegram 各一份，占位与说明按类型给）、`type` 三值直通；「添加通道」挪到保存那一排下面（列表再长也不用滚到底找）、改实心按钮、加完给回执「已加一条「X」」并把光标放进该行第一个密钥框；MCP 的「增加一台服务」按同一套改了（按钮置顶 + 回执 + 光标落在新行的「名字」上）。**这一类错的护栏**：`settings.test.ts` 加渲染冒烟用例——假 DOM 里挂「助理」导航格，点它触发 `loadOverview` → 卡片真画一遍，再找到「添加通道」真点一下，断言多出 webhook 行且给了回执（MCP 的「增加一台服务」同一用例里一起点）；把上面任一 bug 还原回去，这条用例立刻红（`base is not defined` / 「错画成飞书」）                       |
@@ -809,7 +809,7 @@ signSecret?, allowedSenders: string[], allowedChats: string[], inboundSecret?, o
 `standalone-ai.json` 解不开 → 被 `quarantineBrokenAiSettings` 改名隔离 →
 没有模型 → 碎碎念/配图全部 `provider-missing`。
 
-日志证据链（都在 `E:erify\data\logs.txt`）：
+日志证据链（都在 `E:\verify\data\logs.txt`）：
 `Electron profile …\dsh-pet`（01:01:02 之前）→ `Electron profile …\pet-xiaobai`
 → `独立 AI 服务装配失败：… (decrypt-failed)` → `读不出的密钥文件已改名为 …broken-2026-12-13T17-01-02-846Z`。
 
@@ -854,7 +854,7 @@ signSecret?, allowedSenders: string[], allowedChats: string[], inboundSecret?, o
    （顶层目录同名，解压即得完整目录）+ 生成 `SHA256SUMS.txt`；
 5. 用 REST 建 Release（`publish-release.py`，`tag_name=v0.4.14`、`target_commitish=<提交 SHA>`，
    正文取自 `release/RELEASE-NOTES-0.4.14.md`），再上传 zip 与校验和；
-6. 覆盖 `E:erify`（**不加 `/MIR`，`data/` 是用户数据**）→ 重启 → 复验：`app.asar` md5
+6. 覆盖 `E:\verify`（**不加 `/MIR`，`data/` 是用户数据**）→ 重启 → 复验：`app.asar` md5
    `903280ebb4d3771253dff2ce080f3415`、asar 内 `package.json` 版本 `0.4.14`、
    `whisper?pet=main&surface=desktop` 回 `ok:true`。
 
@@ -869,7 +869,7 @@ sha256 `0e547f2513b5181110537052cb58dd1b9a6db1eae9673715b5b4359c4be139b8`）+ `S
 在 GitHub Actions 上重新构建并把**固定名** `pet-xiaobai-win-x64.zip`（222,277,980 字节，
 sha256 `7801c399…`）挂到同名 tag 的 Release 上。本次因为先推了 tag、7 秒后才建 Release，
 那个 job 竟然成功了（它要求 Release 已存在，正好赶上），于是 Release 上出现了**两个同内容、
-不同名的 zip**。已把 CI 那个删掉，只留本地打包（经过冒烟与 `E:erify` 实跑验证的那个）。
+不同名的 zip**。已把 CI 那个删掉，只留本地打包（经过冒烟与 `E:\verify` 实跑验证的那个）。
 
 下次两种做法二选一：
 
@@ -911,7 +911,7 @@ sha256 `7801c399…`）挂到同名 tag 的 Release 上。本次因为先推了 
 Release：<https://github.com/yangxiaobai118/pet-xiaobai/releases/tag/v0.4.15>
 资产：`pet-xiaobai-0.4.15-win-x64.zip`（226,495,312 字节，
 sha256 `071617080ef8c74dacd03c60cd91ece70dd69c2e0ab0440d41b86b2da47f093c`）+ `SHA256SUMS.txt`。
-`E:erify` 已覆盖（asar md5 `5e92dd6c5a5f399870dce2678d47bc25`，asar 内 `package.json` 版本 `0.4.15`），
+`E:\verify` 已覆盖（asar md5 `5e92dd6c5a5f399870dce2678d47bc25`，asar 内 `package.json` 版本 `0.4.15`），
 重启后 `/standalone-ai/settings` 仍是 `hasKey=true`、`whisper` 仍 `ok:true`。
 
 **这次踩到的两个流程坑**（下次别再犯）：
@@ -923,4 +923,439 @@ sha256 `071617080ef8c74dacd03c60cd91ece70dd69c2e0ab0440d41b86b2da47f093c`）+ `S
    v0.4.13-ui-theme 那次只是"没等它跑完就删了 Release"（那次 job 失败），并不是没触发。
    于是 v0.4.14 / v0.4.15 每次都多出一个 GitHub Actions 造的 `pet-xiaobai-win-x64.zip`。
    已把 `release-app.yml` 的触发改成**只剩 `workflow_dispatch`**（要 CI 出包就手动 dispatch），
-   并把 v0.4.15 Release 上那个重复资产删掉，只留本地打包（经过门禁 + 14 步冒烟 + `E:erify` 实跑验证）。
+   并把 v0.4.15 Release 上那个重复资产删掉，只留本地打包（经过门禁 + 14 步冒烟 + `E:\verify` 实跑验证）。
+
+## 10.5 提交与门禁的节奏（2026-12-14 用户约定）
+
+- **平时迭代只跑 `bash docs/audit/gate.sh quick`**（实测 41 秒：密钥扫描 / typecheck / lint / format /
+  cycles / runtime / openapi / i18n / bundle，跳过单测与脚本测试）。
+- **完整门禁（11 项，≈110 秒，其中单测 69 秒）只在 push 前跑一次**。已挂成
+  `.githooks/pre-push`：`git config core.hooksPath .githooks`（本机已设），门禁红了直接拦 push；
+  `SKIP_GATE=1 git push` 可应急跳过（CI 上仍会跑）。每个新 clone 要设一次 hooksPath。
+- **默认不 commit 也不 push**：改动留在工作区，**用户说「提交」时才走完整流程**——
+  完整门禁 → commit → push → 等 CI 结果。不这么做的话，改一处推一次就是一轮 6–7 分钟的
+  `quality.yml`（2026-12-14 那天 5 个小提交跑了 5 轮 CI，光等待 ≈ 30 分钟）。
+- 发版另算：`pnpm run dist` + 打 zip + 上传 216 MiB 在当前网络下要 6 分钟（0.6 MiB/s），
+  只用一个版本号一次，别为了小改动重发版。
+
+> 纯文档提交已经不会触发 CI（`quality.yml` 的 `paths-ignore: ['**.md', 'app/shots/**']`，见 `9b9a95f`）。
+
+## 10.6 设置客户端方案（调研 + 设计提案，2026-12-15）—— **只有提案，尚未实施**
+
+完整方案：**`docs/audit/SETTINGS-CLIENT-PROPOSAL.md`**（229 行）。这里只留摘要与指针。
+
+**参考（可查证，链接在方案 §1）**：
+
+- Apple：[HIG · Settings](https://developer.apple.com/design/human-interface-guidelines/settings)（少设置；窗口标题跟着当前 pane；
+  恢复上次 pane；禁最小化/最大化）、[HIG Extras](https://github.com/sindresorhus/human-interface-guidelines-extras)
+  （grouped `Form` + `Section`；设置窗不要 About tab；Esc 不关窗；数字框步进）、
+  [sindresorhus/Settings](https://github.com/sindresorhus/Settings)（多 pane 的设置窗）、
+  [SohrabZ/swiftui-macos-app](https://github.com/SohrabZ/swiftui-macos-app)（液态玻璃 + 主题模板）。
+- Microsoft：[应用设置指南](https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings)
+  （单列可滚动、max 1000–1100、`SettingsCard`/`SettingsExpander`、分组标题 `BodyStrong`、**改完立即生效**、About 放底部 expander）；
+  [WinUI Gallery 的 SettingsPage.xaml](https://github.com/microsoft/WinUI-Gallery/blob/main/WinUIGallery/Pages/SettingsPage.xaml)
+  （`MaxWidth=1064`、卡片间距 4、分组标题 `Margin="1,30,0,6"`）；Fluent 2 token 与图标库。
+- Google Material 3 list-detail（280 导航 + 760 居中 + 24 边距）；IBM Carbon；Primer / Polaris / Spectrum / AntD / shadcn 的 token 结构；
+  electron-admin-template（只借状态持久化，**它是管理台不是设置页**）。
+
+**提炼的 12 条硬规则**（方案 §2）：少设置；左侧导航 + 单列滚动；内容限宽；分组靠标题与间距；一行 = 图标 + 标题 + 说明 + 右控件；
+控件选型固定（开关 / ≤5 单选 / 下拉 / 步进 / 只写密钥）；立即生效；禁用与错误就地说明；About 放最底部可折叠；主题跟系统；
+记住上次 pane、Esc 不关窗；无障碍（tablist/tab、方向键、aria-live、focus-visible、44px）。
+
+**现状差距（方案 §3 实测）**：三个保存按钮分散在三个分区（顶栏只有一行灰字）；高级项全展开（MCP 一行五六个输入框）；
+输入框占满 880；九分区平铺、无分组无搜索；没有「关于」；空状态没 CTA；数值框无步进；无暗色；响应式只有 `<768` 一档。
+
+**分期（方案 §8）**：
+
+- **P0（1–2 天，低风险）**：吸底保存条（**第二入口**，分区内按钮保留、文案与 id 一个字不改，与冒烟/静态契约兼容）+
+  侧栏四组（概览 / 配置 / 桌宠 / 应用，只做视觉分组，不动 `data-tab`）+ 输入列收窄 560–640 +
+  「关于」折叠卡（版本 / 数据目录 / 日志 / 仓库）+ 空状态 CTA + 顶栏 dirty 胶囊。
+- **P1（2–3 天）**：设置搜索（Ctrl/⌘+K）、记住上次分区（存服务端配置，**不用 localStorage**）、数字步进、
+  MCP / 助理的「高级」折叠（一层）。
+- **P2（2–3 天）**：暗色/跟随系统（`data-scheme` 与 `data-appearance` **两个正交维度**，`main.scheme` 首屏注入）、
+  响应式三档（≥1200 / 900–1199 / 700–899 侧栏收 56px 图标列）、toast、glass 灰字对比度。
+- **P3**：设置页 i18n（目前只 zh）、导入导出、检查更新链接。
+
+**硬约束（别碰）**：九分区 `data-tab` / `panel-<tab>` / 三个保存按钮的文案与 id（静态契约与 14 步冒烟都断言它们）；
+classic 零覆盖（`[data-appearance=classic]` 必须是 0 条）。
+
+**不做**：React/Vue 重写设置页；admin dashboard 版式；About 做成独立 tab；把暗色并进 appearance 枚举。
+
+> 工作区还有一批**未提交**的改动（等用户说「提交」）：`app/src/standalone/settings-page/app/mcp.ts` 与
+> `mcp.test.ts`（MCP headers 可贴裸密钥、报错带例子）、`docs/audit/HANDOFF.md`（本节与 §10.5）、
+> `docs/audit/SETTINGS-CLIENT-PROPOSAL.md`（新）、`.githooks/pre-push`（新，完整门禁挂 push 前）。
+
+## 10.7 MCP 工具在桌宠对话里真正可用（2026-12-15）
+
+**现象**：`/agent/mcp` 明明显示 `us-xs-ui` 已连接、44 个工具，但对话里说「查一下 us-xs-ui 配置」时，
+桌宠只会说「图看不清」「没法联网搜」，从不调用 MCP；`/agent/runs` 里也只有纯文本轮次。
+
+**五个根因（都在同一条链路上，缺一个都断）**：
+
+1. `src/host/chat.ts` 的 `generateChat()` 没把 `toolsNative` 传进 `generateWith()`（`ChatGenerateInput`
+   里甚至没有这个字段）——真实 `llm.stream` 请求里 `tools` 恒为 `undefined`，模型根本看不到 MCP 工具；
+2. `src/host/agent/tool-schema.ts` 的 `nativeToolDef()` 无视注册时带的 `inputSchema`，MCP 工具的参数
+   总是退化成 `{type:'object', additionalProperties:true}`；且定义是 OpenAI 形状，而 DSH 宿主
+   `GenerateOptions.tools` 收的是 `ToolSchema[]`（`{name, description, parameters}`）；
+3. `src/host/agent/native-tool-calls.ts` 的 `toolCallDeltasOf()` 只认 OpenAI 的 `choices[].delta.tool_calls`
+   与裸 `tool_calls`，不认独立模式包装的 `{type:'tool-call-delta', toolCalls:[…]}`，也不认 DSH 的
+   `{type:'tool-call-delta', index, id, name?, argumentsDelta}` 与收尾的 `block-end` tool-call 块；
+4. `src/standalone/ai-provider/stream.ts` 在「只有 tool_calls、没有正文」的一轮里仍抛
+   `Standalone AI returned no text.`，把刚拿到的调用丢掉；
+5. `src/host/agent/tool-calls.ts` 的 `catalog` 是创建运行时就算好的固定字符串（只有内置两个文件工具），
+   运行期注册的 MCP 工具永远不进提示词清单，标记协议兜底也看不到它们。
+
+**修复**：
+
+- `ChatGenerateInput` 新增 `toolsNative?: readonly unknown[]`，`generateChat()` 两次 `generateWith()`
+  都原样透传；`generateWith()` 已在无正文但 `foldToolCalls` 非空时返回 `{ok:true,text:'',toolCalls}`。
+- 原生定义统一成 DSH `ToolSchema` 形状：`nativeToolDef()` 优先用 `info.inputSchema`（对象才用，
+  null/数组退回开放对象）；独立模式在 `src/standalone/ai-transport.ts` 的 `openAiToolDefs()` 里
+  转成 OpenAI `{type:'function',function:{…}}`，已转好的 OpenAI 形状原样放行。
+- `toolCallDeltasOf()` 增认独立模式 camelCase `toolCalls`、DSH `tool-call-delta`（`argumentsDelta`）
+  与 DSH `block-end` tool-call（`complete:true`，在折叠时覆盖分片拼接，避免参数拼两遍）。
+- `standalone/ai-provider/stream.ts` 记录 `toolCallParts`，只有既无正文又无 tool_calls 时才抛「无文本」。
+- `PetToolRuntime.catalog` 改成 getter：每次从 `registry.list()` 现算，内置两条保持原文，
+  外部工具附上描述（压成单行、240 字截断）与顶层参数名摘要（必填不带 `?`）。
+
+**对齐 DSH（参考实现）**：`@deepseek-ai/dsh-llm` 的 `GenerateOptions.tools?: ToolSchema[]` 与
+`StreamChunk`（`tool-call-delta` / `block-end`、`ToolCallBlock`）是这套协议的准绳；公开仓库
+[deepseek-ai/deepseek-harness · packages/llm/llm/src/types.ts](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/llm/llm/src/types.ts)
+同形。没有整段拷贝代码：本仓库的 `toolCallDeltasOf` 只是按同一协议补了 DSH 与独立模式两种块形。
+
+**验证**（2026-12-15 00:40 左右，`E:\verify` 打包版，版本仍是 0.4.15）：
+
+- 定向单测 5 个文件 96 项全过（含新增「toolsNative 真进请求」「DSH/独立模式块折叠」
+  「MCP 工具进原生 tools 与提示词清单并执行」「只有 tool_calls 不算无文本」等用例）；
+  `bash docs/audit/gate.sh quick` 通过。
+- 重建并覆盖 `E:\verify`：asar md5 `eae504978c12cdf28c719b6fce2d41dd`，启动后 MCP 仍连上 44 个工具。
+- 真实对话（`POST /pet-xiaobai/chat?pet=main&surface=any`）：模型调用
+  `mcp:us-xs-ui:list_clients`，返回真实客户端/入口/流量数据；`/agent/history` 留下
+  `tool:"mcp:us-xs-ui:list_clients", argsSummary:"{\"page_size\":3}", ok:true, durationMs:972`。
+- 流式对话（`POST /pet-xiaobai/chat/stream`）：SSE 依次出现 `tool-call`（`mcp:us-xs-ui:list_clients`）、
+  `tool-result`（`ok:true`）、`text-delta` 与 `done`，最终回答「现在只有 1 个客户端，邮箱是「美国」」。
+- 这两条验证消息已从 `memory.json` 用 `DELETE /chat?ts=` 清掉（`removed:4`）；`/agent/history`
+  的审计条目保留，作为工具确实执行过的证据。
+
+**已知边界**：独立模式的 Anthropic 协议分支目前**不发原生 tools**，只走提示词标记协议（现在清单里
+已含 MCP 工具，所以能兜底，但不如原生稳定）；DSH 宿主侧走原生 `ToolSchema[]`，未在真实 DSH 里回归。
+**未做**：没有新增 MCP 工具的可视化配置（设置页的 MCP 面板是之前就有的）。
+
+## 10.8 IM 审批：默认回「批准 / 拒绝」就生效（2026-12-15 用户实测反馈）
+
+**现象**：Telegram 里工具调用弹出
+「需要你确认（L2 需确认）… 回复「批准 c017eae9」…」，用户回「批准」后不生效，
+30 秒后模型说「刚才查节点没被批准」，随后又弹一张新卡（短码变了），连续三次。
+
+**根因**（不是审批网关坏了）：
+
+- `parseApprovalCommand()` 原来要求「动词 + 至少 4 位短码」，裸「批准」不算命令，被通道当成
+  普通消息交给桥接层；同一条会话是串行的（`chains`），这条消息排在正在等审批的那一轮后面，
+  要等 30 秒超时后才轮到它执行；模型收到「批准」又发起一次 `list_nodes`，于是新短码 + 新卡。
+- 卡片默认把短码写成必须带，把「配对码」变成了主流程的负担。
+
+**改法**：
+
+- 审批命令默认按裸「批准 / 拒绝」匹配**当前会话唯一**的待确认（`resolveApprovalCommand`）；
+  保留 `批准 <短码>` 作为多条时的精确选择。`parseApprovalCommand` 容忍句末标点、口语后缀
+  （批准了/拒绝了）、斜杠与大小写。
+- 多条待确认时裸命令不再猜：回一条列出短码的提示；短码对不上也不交给模型（避免模型再发起调用），
+  而是回「已失效」并列出仍可确认的。
+- 卡片 `approvalPromptText` 不再默认展示短码；空参数写「参数：无」，有参数仍显示脱敏摘要；
+  保留工具、参数、理由、回复方式与 30 秒有效期。回执只在用户带了短码时重复数字。
+- 理由文案改为「本次输入不是本机键盘输入（可能来自 IM、粘贴等入口）」——风险等级已经在标题里，
+  不再用「不是用户直接输入」这种容易被误解成「系统没认出我」的说法。
+  `approvalBubbleText` 改成「在聊天面板里点批准 / 拒绝，或直接回 IM 批准 / 拒绝」。
+- 三条文本通道（Telegram / 飞书 / 通用 webhook）一起改；飞书 e2e 脚本改为回裸「批准 / 拒绝」。
+
+**卡片字段取舍（以后照这个原则改）**：
+
+| 字段              | 必要性     | 说明                                                                     |
+| ----------------- | ---------- | ------------------------------------------------------------------------ |
+| 工具名            | 必要       | 说明要执行什么                                                           |
+| 参数摘要          | 必要       | 说明对什么执行；空参数写「无」，不展示 `{}`；密钥与正文仍由网关脱敏/截断 |
+| 风险等级 / 原因   | 必要       | 说明为什么需要确认（来源不是本机键盘输入）；不重复写两遍                 |
+| 回复方式 + 有效期 | 必要       | 默认回「批准 / 拒绝」，30 秒有效                                         |
+| 短码              | 条件必要   | 只用于同一会话同时多条待确认时的消歧；正常单条不显示、不用带             |
+| 「正在用工具：…」 | 有用，保留 | 过程进度提示，不是审批内容                                               |
+
+**为什么 `list_nodes` 也要确认**：Telegram 消息的来源档是 `channel`（非本机键盘输入），
+而 MCP 工具的风险下限被宿主抬到 L2（外部工具不能自称 L0/L1）；只读只影响并发，不降低审批等级。
+如果某条只读工具愿意长期免审：设置页「权限配置」把该工具改成 L0/L1 并勾「免审」即可
+（`main.mcp.permissions`，改完下一条调用就生效；写操作仍然不能免审）。
+
+**验证**：
+
+- 定向单测 7 个文件 83 项全过（新增 `approval-commands.test.ts` 的裸命令/多条/短码/参数「无」用例，
+  以及 Telegram / 飞书 / webhook 的裸「批准」与多条提示集成用例）。
+- `node scripts/dev/assistant-e2e.mjs` 全过：假飞书机器人收到卡片后直接回「批准」→ 文件落盘、最终答复
+  回到会话；回「拒绝」→ 文件不落盘；审计里仍有 `approval: approved`。
+- 重建并覆盖 `E:\verify`（asar md5 `0d75decd138bcd4bfc12a2227377365d`），重启后 MCP 44 个工具、
+  Telegram 通道已启用。没有往真实 Telegram 发测试消息（避免打扰用户），真实链路由单测 + e2e 覆盖。
+
+## 10.9 IM 审批第二轮（否定词 + 待确认拦截）与 Telegram 图片（2026-12-15）
+
+**用户实测（截图）**：回「不行」没生效、回「no」生效；随后连续出现多张 `list_clients` 审批卡，
+模型说「刚才没批准」；另外在 Telegram 发图片没有任何回复。
+
+**根因**：
+
+1. `DENY_WORDS` 原来只有拒绝/驳回/deny/reject/no 等词，没有「不行」这类口语否定；裸「不行」不是审批命令，
+   被通道当成普通消息交给桥接层排队。
+2. 同会话是串行的：普通消息排在「正在等审批」的那一轮之后，等审批超时（或另一条 `no` 解开）后才轮到它执行；
+   模型看到「不行」又发起一次 `list_clients` → 新短码、新卡片。与 10.8 同源，只是触发词不同。
+3. 拒绝回执固定写「这一轮不会动你的文件」，对 `list_clients` 这类只读工具不准确。
+4. Telegram 的 `handleMessage` 只读 `message.text`；照片消息只有 `photo` / `caption`、没有 `text`，
+   开头 `text === ''` 直接 return，所以图片被静默丢弃。
+
+**改法**：
+
+- `DENY_WORDS` 增补常见中文否定（不行、不可以、不要、不用、不用了、不同意、不批准、不准、不好、算了、别、不、否）
+  与 `nope`；`APPROVE_WORDS` 增补 可以、好的、好、行、y、sure；句末标点与「了」仍容忍。
+- **待确认期间拦截非命令消息**：不再把它交给桥接层排队，改为先回一句「现在有 N 条待确认……这条消息等确认完再发一次」，
+  不触发模型/工具；Telegram、飞书、通用 webhook 都加了。带图消息也算非命令。
+- 拒绝回执改成「本轮不会执行这个工具」。卡片字段与 10.8 一致。
+- **Telegram 图片支持**：`TelegramMessage` 加 `photo` / `document` / `caption`；照片取最大一张（image/jpeg），
+  图片文件按 `mime_type` 白名单（png/jpeg/webp/gif）；`getFile` 拿 `file_path` 再下载
+  `/file/bot<token>/<path>`（20 MiB 上限、路径校验、错误文案不含 token）；无 caption 时正文为空。
+  `InboundMessage` 加 `image?: { mediaType, data }`；桥接层经 `saveImage` 落盘成附件引用，再走与 `/chat`
+  相同的 `chatWithPet(petId, text, image, origin, hooks)`；索引层把 `setup.optionalService('attachments')`
+  接成 `saveImage`。图片下载或落盘失败会回一句提示，不再沉默。
+- 桌面 `/chat` 的附图链路未改：用 `assets/logo.png` 实测模型能识别图片。Telegram 之前是在通道层丢图；
+  飞书 / 通用 webhook 仍是纯文字（飞书要图片需要应用凭证，暂不在范围）。
+
+**验证**：
+
+- 助手全量/路由单测 170 项全过（新增「不行」、待确认拦截、Telegram 图片、桥接图片落盘、等待文案等用例）；
+  `node scripts/dev/assistant-e2e.mjs` 全过；`gate.sh quick` 全绿。
+- 重建部署 `E:\verify`（asar md5 `e03af3a15204f172c8a8e08dbab7b561`），重启后 Telegram 通道启用、MCP 44 个工具。
+- 桌面图片链路实测（带文字与不带文字两种）：用 `assets/logo.png` 发 `/chat` 得到
+  「是张蓝发女仆打招呼的表情包，写着 Ciallo～」；只发图不写字也回了「Ciallo～主人这是来卖萌呀？」。
+  测试消息均已清理。
+- 没有往真实 Telegram 发测试消息（避免打扰）；Telegram 图片下载与桥接传递由单测覆盖，用户可在 Telegram 发图验证。
+
+## 10.10 Telegram 审批按钮（inline keyboard，2026-12-15）
+
+**做了什么**：
+
+- 审批卡片用 `sendMessage + reply_markup.inline_keyboard`：一行两个按钮「批准」「拒绝」，
+  `callback_data` 为 `approve:<短码>` / `deny:<短码>`；卡片文字改为「点卡片上的「批准」或「拒绝」即可
+  （也可以直接回复「批准」/「拒绝」）」。
+- `getUpdates` 的 `allowed_updates` 加 `callback_query`；`pollLoop` 处理按钮回调：先过发送者/会话白名单
+  （与消息共用 `allowedPeer`），再要求**同一会话**里存在对应待确认；命中后触发原来的 `settle`，
+  回 `answerCallbackQuery`（已批准 / 已拒绝）并发回执。按钮点击的回执**不带短码**（用户没打过码）。
+- 任何结算（点按钮、文本回复、本机界面先答、超时/取消）都会调 `editMessageReplyMarkup` 把按钮拿掉；
+  卡片已删除或编辑失败静默。过期按钮再点会回「这个确认已失效」并清按钮。
+- 文本命令体系（§10.8 / §10.9）完全保留：按钮不可用或用户直接打字时照旧；飞书 / 通用 webhook 仍是文本
+  （飞书自定义机器人没有可用的回调按钮通道）。
+- `approvalPromptText` 增加可选 `{ buttons: true }`；Telegram 传它，其它通道保持原文案。
+
+**验证**：
+
+- 助手/路由单测 172 项全过，新增「审批按钮：点 approve 按钮解开等待，清掉按钮并回执」用例
+  （断言 `reply_markup` 含 `approve:<码>` / `deny:<码>`、模拟 `callback_query` → `approved`、
+  `answerCallbackQuery` 被调用、`editMessageReplyMarkup` 清空按钮、回执不含短码）。
+- `node scripts/dev/assistant-e2e.mjs` 全过；`gate.sh quick` 全绿。
+- 重建并覆盖 `E:\verify`（asar md5 `18d1ec57f5c9668d813eff6a93ccf9b4`），重启后 Telegram 通道启用、
+  MCP 44 个工具。
+- 没有往真实 Telegram 发测试消息或模拟点击（避免打扰）；按钮回调链路由上述单测覆盖，你可以在 Telegram
+  触发一张新卡后直接点「批准 / 拒绝」验证。
+
+## 10.11 IM 里只读 MCP 工具免审开关（2026-12-15）
+
+**需求**：Telegram / IM 里每个 MCP 工具（包括 `list_clients`、`list_nodes` 这种查询）都要确认太烦，
+给一个**用户显式打开**的开关，只放行「只读」的 MCP 工具。
+
+**安全边界（刻意收窄，别放宽）**：
+
+- 只认 MCP 服务器在 `annotations` 里声明的 `readOnlyHint=true`，且**没有** `destructiveHint=true`
+  （`mcp-client` 解析；声明了破坏性的即使 `readOnlyHint=true` 也不算）；
+- 只对 `inputOrigin === 'channel'`（IM 助理来源）生效；本地粘贴、工具返回、记忆等不可信来源仍照常审批；
+- 工具注册表的 MCP 风险下限仍是 L2、并发仍按「写」处理（`readOnly` 保持 false）；
+- 用户用 `main.mcp.permissions` 把该工具风险覆盖成 L3 时也不免审；
+- 设置默认 **false**，必须用户在设置页显式勾选并保存；不是「MCP 自称安全就放行」。
+
+**实现**：
+
+- `mcp-client` 的 `McpToolInfo.readOnlyHint`：解析 `tools/list` 的 `annotations.readOnlyHint` / `destructiveHint`；
+- `mcp-runtime` 把它带进注册，`tool-registry` 新增 `RegisteredTool.readOnlyHint`（只作提示，不改风险/并发）；
+- `mcp-manager.snapshot()` 与 `/agent/mcp` 的 tools 段带上 `readOnlyHint`（仅 true 时出现），设置页可显示「服务器声明只读」；
+- `tool-executor` 新增 `readOnlyAutoApprove?: () => boolean`：开关 true + MCP + readOnlyHint + 风险≤L2 + channel 来源时跳过审批；
+- `setup` 从 `main.mcp.autoApproveReadOnly` 每次现读（保存后下一条工具调用生效）；
+- 配置默认与校验：`assets/config.jsonc` 加 `autoApproveReadOnly: false`，`mcpValid` 允许该布尔键；
+- 设置页 MCP「权限配置（P3）」卡片加开关「IM 里只读 MCP 工具免审」，并显示当前有多少个工具声明只读；
+  `McpDraft` / `pickMcp` / `petsBody` 都带上该字段。
+
+**验证**：
+
+- 单测：`mcp-client`（readOnlyHint 解析，destructiveHint=true 不算）、`mcp-runtime`（只作提示注册，readOnly/风险不变）、
+  `tool-executor`（开关 + channel + readOnlyHint 才免审；user-pasted / 无 readOnlyHint / 关闭 / 覆盖 L3 都仍审批）、
+  `config/validate`、设置页 `pickMcp` / `petsBody` / MCP 卡片断言；定向 86 项全过。
+- `node scripts/dev/assistant-e2e.mjs` 全过；`gate.sh quick` 全绿；设置页离屏截图确认开关位置（临时数据根）。
+- 重建并覆盖 `E:\verify`（asar md5 `7b3e39cb5d7679443860b4864aace5d3`），重启后 `/agent/mcp` 实测 44 个工具中
+  **19 个带 `readOnlyHint`**（`list_clients`/`list_nodes` 等；`save_client` 等没有），开关在设置页可见。
+- 没有改用户当前的 `main-config.jsonc`（`autoApproveReadOnly` 仍是默认 false）；要生效请在
+  设置页 → MCP → 权限配置 → 勾「IM 里只读 MCP 工具免审」→「保存权限」。
+
+## 10.12 审批裁决回传给模型，区分拒绝 / 超时 / 取消（2026-12-15）
+
+**问题**：`tool-executor` 对 `denied` / `timeout` / 缺审批通道都返回 `APPROVAL_REJECTED`，
+`formatOutcomes` 只把错误码喂给模型；用户明明点了「拒绝」，模型仍说「主人没批准」，
+甚至把「等待超时」也当成用户没批准。
+
+**改法**：
+
+- `ToolResult`（contracts）与 `ToolCallOutcome`（tool-calls）增加可选 `approval`：只有**真的弹过确认**
+  才带最终裁决（`approved` / `denied` / `timeout` / `cancelled`）；没有审批通道的 fail-closed 不带。
+- `tool-executor` 在 `gate.request()` 返回后记下 `approvalOutcome`，随结果一起返回；审计不变。
+- `runToolCalls` 把 `result.approval` 带进 outcome；`formatOutcomes` 在失败行追加人话：
+  - denied：「（人工确认：用户明确拒绝了这次调用，不要自动重试）」
+  - timeout：「（人工确认：等待超时，没有执行，不要自动重试）」
+  - cancelled：「（人工确认：已取消）」
+  - approved：「（人工确认：已批准）」
+  - 错误码仍保留（`APPROVAL_REJECTED` / `ABORTED`），不破坏既有契约。
+
+**验证**：
+
+- 单测 117 项全过（新增：denied/timeout/cancelled/approved 在 ToolResult 上带回、
+  runToolCalls 透传、formatOutcomes 的拒绝/超时/取消文案、无通道时不带裁决）。
+- `node scripts/dev/assistant-e2e.mjs` 全过；`gate.sh quick` 全绿。
+- 重建部署 `E:\verify`（asar md5 `86eda4659723a7e58a549396921b7fb3`），重启后 Telegram 通道启用、
+  MCP 44 个工具。
+
+## 10.13 Telegram「正在用工具」过程状态合并（2026-12-15）
+
+**问题**：一次工具循环每调一个工具就发一条「正在用工具：…」新消息，连续调用会刷屏；
+审批卡片与这些状态条混在一起时更难看清。
+
+**改法**（只在 `channels/telegram.ts` 内，不动 bridge / 通用通道契约）：
+
+- `send()` 遇到 `kind === 'notice'` 且正文以「正在用工具：」开头时，记下该会话最近一条状态消息
+  （message_id + 文本）；下一条工具进度用 `editMessageText` 编辑同一条。
+- 连续两次文本相同的进度不重复调 API（Telegram 对相同文本的 edit 会报错「message is not modified」，
+  这里直接复用上一条）。
+- 编辑失败（消息被删 / 太旧 / 被限流）就退回发新的一条，不阻断工具链；发送失败仍按原样抛错并记 lastError。
+- 正文回复、错误、普通通知到达时清掉这个引用，下一条工具进度重新开一条；审批卡片发送前也清掉，
+  避免卡片之后的新进度改到审批前的旧状态条上。
+- 审批卡片、文本命令、按钮、图片逻辑都不变。
+
+**验证**：
+
+- Telegram 单测 17 项全过（新增「同会话连续进度编辑同一条、同文本不重复调、回复后重新发」用例）。
+- `node scripts/dev/assistant-e2e.mjs` 全过；`gate.sh quick` 全绿。
+- 重建部署 `E:\verify`（asar md5 `fe6d0cfc37f28a07c00c0da5a57acddc`），重启后 Telegram 通道启用、MCP 44 个工具。
+
+## 10.14 审批等待超时可配置（2026-12-15）
+
+**需求**：30 秒有效期对 IM 偏短，且以前写死在 `APPROVAL_TIMEOUT_MS` 与各通道的
+`APPROVAL_TTL_SECONDS` 里，卡片文案与网关实际超时容易脱节。
+
+**改法**：
+
+- 配置 `main.mcp.approvalTimeoutSec`（整数 5–300 秒，默认 30），`mcpValid` 校验；设置页
+  MCP「权限配置（P3）」卡片新增「审批等待超时（秒）」数字框（本机与 IM 的所有确认卡片通用）。
+- `createApprovalGate` 的 `timeoutMs` 支持传入 `() => number`，每次 `request()` 现算超时：
+  改完设置后下一条确认立即生效，无需重启；`expiresAt`/定时器都用当次值。
+- 各通道不再写死 30 秒：`approvalTtlSecondsOf(card, now())` 用卡片 `expiresAt` 与通道自己的
+  可注入时钟算剩余秒数（向上取整、至少 1 秒），卡片文案的「N 秒内有效」跟着配置走。
+- 多条待确认 / 短码失效提示不再传死 30 秒（`resolveApprovalCommand` 不传 ttl）；
+  卡片的原文仍展示各自的有效期。
+- 设置草稿 `McpDraft.approvalTimeoutSec`、`pickMcp`（非法值回 30、越界回 30）、`petsBody`
+  与 `assets/config.jsonc` 默认值同步；`setMcpApprovalTimeoutSec` 夹到 5–300 并标脏。
+
+**验证**：
+
+- 定向单测 111 项全过（`approval-gate` 动态超时、`approvalTtlSecondsOf`、配置校验、
+  设置页 helper、原有 Telegram/飞书/webhook 审批测试）。
+- `node scripts/dev/assistant-e2e.mjs` 全过；`gate.sh quick` 全绿。
+- 设置页离屏截图确认「审批等待超时（秒）」输入框在权限配置卡片里（临时数据根，默认 30）。
+- 重建并覆盖 `E:\verify`（asar md5 `585eab200379aca75cabdc850c41b2aa`），重启后 Telegram 通道启用、
+  MCP 44 个工具；没有改用户配置，默认仍是 30 秒。
+
+## 10.15 Telegram 相册 / 多图（2026-12-15）
+
+**问题**：Telegram 把一条相册拆成多条带同一 `media_group_id` 的 message；之前每张图各走一轮，
+模型收到多条独立消息，回复与审批也各来一遍。
+
+**改法**：
+
+- `InboundMessage` 增加可选 `images?: readonly InboundImage[]`（原有 `image` 保留给单张）。
+- `TelegramMessage` 读 `media_group_id`；`handleMessage` 下载每张照片后按
+  `conversationId + ':' + media_group_id` 暂存，**600ms 防抖**后合并成一条入站消息：
+  - `images` 为这一组全部图片；`text` 为组内非空 caption 去重后按行拼接（没有 caption 则为空）；
+  - 合并后若当前会话有待确认，先回「先确认再发」提示并丢弃这组图（和单图守卫一致）；
+  - 单张照片（没有 `media_group_id`）仍走原来的即时路径。
+- 桥接层 `AssistantChatWithPet` 增加第 6 个可选参数 `images`；`handleInbound` 逐张调
+  `saveImage` 落盘，把整批 `PetImageRef[]` 交给 `chatWithPet(..., images)`（与 `/chat` 多图入口同形）。
+  单图仍传第一张作 `image`，兼容旧路径。
+- 通道 `start()` 的停止函数会清掉所有未到点的相册定时器；服务退出不会留挂起的合并任务。
+- 只合并图片：相册里的视频等非图片消息仍按未支持类型忽略；评论/系统消息不受影响。
+
+**验证**：
+
+- Telegram + bridge 单测 35 项全过（新增「同 `media_group_id` 两图合并成一条入站消息」、
+  「桥接逐张落盘并把 images 整批交给执行核」）。
+- 助手全量单测 147 项全过；`node scripts/dev/assistant-e2e.mjs` 全过；`gate.sh quick` 全绿。
+- 重建部署 `E:\verify`（asar md5 `da934482fbea68c4fe8d1affd9f634bd`），22:14 重启后 Telegram 通道启用、
+  MCP 44 个工具；没有往真实 Telegram 发相册（避免打扰），相册合并由单测覆盖。
+
+## 10.16 本轮 IM / MCP 汇总交接入口（2026-12-15）
+
+本轮 §10.7–§10.15 的九组改动**尚未提交**（工作树 48 个已改文件 + 4 个未跟踪条目，HEAD 仍是
+`9b9a95f`）。给新会话的一页式交接收在 **`docs/audit/ASSISTANT-HANDOFF.md`**：
+现状 / 九组特性速览 / 文件地图 / 验收命令 / 部署链 / 坑与注意点 / 下一步（webhook 图片 → 飞书图片提示 →
+设置页 P0 → 等用户说「提交」）/ 用户约定。逐条根因与验证仍看上面各节。
+
+## 10.17 通用 webhook 图片与本地入站图片（2026-12-15）
+
+**需求**：通用 webhook 入站只收文字；给自建中转（企业微信 / 钉钉 / 另一层 Telegram 转发）
+补上与 Telegram 对齐的图片能力：入站 JSON 可带 base64 `images`，只有图片不写字也收；
+本机 `POST /pet-xiaobai/assistant/inbound` 一起补（此前也只收文字）。
+
+**改法**：
+
+- 新增 `app/src/host/assistant/image-input.ts`：`parseInboundImages(raw)` 把 `images`
+  （`{ mediaType, data }` 数组，与 `/chat` 的 `attachments` 同形）解成通道层 `InboundImage[]`；
+  媒体类型白名单 / 规范 base64 / 最多 20 张 / 合计 200 MiB 全部复用 `image-attachment` 的
+  `parseImageAttachments`；缺省与空数组按没带图处理。
+- `channels/webhook.ts`：白名单校验**之后**才解析 `images`（base64 解码有成本，被拒的请求不占它）；
+  `text` 与 `images` 不能都为空；带图消息跳过审批命令解析（caption 里写「批准」也不解开待确认）；
+  有待确认时与其他非命令消息一样先被拦住并提示；入站消息带 `images` 交给桥接层。
+- 桥接层无改动：已有 `handleInbound` 对 `images` 逐张 `saveImage`、整批交给
+  `chatWithPet(..., images)`（Telegram 相册同一条链路）。
+- `routes/assistant.ts`：本机 `/assistant/inbound` 也接受 `images`（同一个 `parseInboundImages`），
+  只有图片也能投；`image-failed` 映射为 `unsupported` 保持不变。
+- 同步文档：`openapi.yaml` 的 `postAssistantInbound` 请求体（`text` / `images` 二选一）、
+  `API.md` 摘要、`docs/audit/ASSISTANT-P1.md` 的通用 webhook 字段说明与自测清单；
+  `channel.ts` 的 `images` 注释补上「通用 webhook 与 `/assistant/inbound` 也填这里」。
+
+**验证**：
+
+- 单测：`webhook.test.ts` 新增「images 解析 + 只有图片也收」「多图按序 + caption」
+  「形状 / base64 / 类型 / 张数 / 白名单先判 400/403」「空数组按没带图」「带图不解析审批命令」5 项；
+  `assistant.test.ts` 新增 `/assistant/inbound` 带图落盘 → 执行核 images 与坏图 400；
+  `assistant-webhook.test.ts` 新增 webhook 图片经桥接落盘 → 执行核 images、坏图回 400。
+- 助理相关定向单测 130 项全过；`node scripts/dev/assistant-e2e.mjs` 全过（新增通用 webhook
+  图片场景：只有图片入站 → 模型请求里出现 `data:image/png;base64,...` → 回复回到 webhook 会话，
+  会话映射 4 条）；`gate.sh quick` 全绿（typecheck / lint / format / cycles / runtime / openapi / i18n / bundle）。
+- 重建并部署 `E:\verify`（asar md5 `be7408747273c37edb034194f94e130b`，`data/` 保留）；
+  重启后 `/health` 200、`GET /pet-xiaobai/assistant/channels` 200（Telegram 启用，pending 2 条）。
+  没有改用户配置，没有往真实 IM 发测试消息（带图链路只用单测与本地假模型 e2e 覆盖）。
+
+## 10.18 飞书图片消息不再静默（2026-12-15）
+
+**问题**：飞书事件里的非文本消息（图片等）直接 `ignored`，用户发图后什么回复也没有。
+
+**改法**（只动 `channels/feishu.ts`）：
+
+- `message_type === 'image'` 时回一条文本提示「暂不支持图片消息（飞书通道暂时收不了图），先用文字
+  描述一下。」（走已有的自定义机器人 `postText`；仍返回 `ignored`，不进执行核）；其他非文本类型照旧忽略。
+- 事件去重（`event_id`）挪到消息类型判断之前：图片这类会回提示的非文本消息同一 `event_id` 重投时
+  回「重复投递」，不会每次重投都再提示一次；token / 白名单校验仍在去重之前（被拒事件不占 id）。
+- 真支持飞书图片要接应用凭证的上传 / 下载与消息 API，属于新范围，本轮不做。
+
+**验证**：
+
+- `feishu.test.ts` 新增「图片回提示 + 同一 event_id 不重复回」；飞书 / webhook 单测 34 项全过；
+  助理定向 130 项全过；e2e 全过；`gate.sh quick` 全绿（改完 feishu 后重跑）。
+- 与 §10.17 同一次部署：asar md5 `be7408747273c37edb034194f94e130b`。

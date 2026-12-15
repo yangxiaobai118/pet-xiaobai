@@ -9,6 +9,8 @@
  *
  * 它验的是 P0 的四层串起来是通的：回环通道（入站/出站）、会话映射（sessionId）、执行核复用
  * （run 账本 / 工具循环 / 审计）、审批转发（卡片发到会话、通道裁决回写网关）。
+ * 另外覆盖 P1：假飞书机器人的事件 → 审批 → 回复；通用 webhook 的图片入站
+ * （只有图片不写字也收，图片真的以 data URL 进了模型请求）。
  *
  * 用法（先构建：`pnpm run bundle`，然后）：
  *   node scripts/dev/assistant-e2e.mjs
@@ -50,6 +52,7 @@ async function until(label, ok, timeoutMs = 20_000) {
 /** 假模型：按「第几轮」决定回工具标记还是最终答复。 */
 function startFakeModel() {
   const seen = [];
+  const images = [];
   const server = createServer((req, res) => {
     const chunks = [];
     req.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
@@ -62,6 +65,18 @@ function startFakeModel() {
         body = {};
       }
       const messages = Array.isArray(body.messages) ? body.messages : [];
+      // 图片在多模态请求里是 `content: [{type:'image_url', image_url:{url:'data:...'}}]`：
+      // 记下来供「图片真的进了模型请求」断言。
+      const imageUrls = [];
+      for (const message of messages) {
+        if (!Array.isArray(message.content)) continue;
+        for (const part of message.content) {
+          if (part && part.type === 'image_url' && part.image_url && typeof part.image_url.url === 'string') {
+            imageUrls.push(part.image_url.url);
+            images.push(part.image_url.url);
+          }
+        }
+      }
       // 真模型看的是整段历史，假模型也得看整段：工具结果不在「最后一条 user」里
       // （第二轮的最后一条是「继续」+ 工具清单），只盯最后一条会一直重复请求工具。
       const transcript = messages.map((one) => (typeof one.content === 'string' ? one.content : '')).join(' ');
@@ -78,13 +93,16 @@ function startFakeModel() {
       // 取**最后**一次提到的文件名：历史是按宠物存的（助理会话共用同一只宠物的记忆），
       // 只取第一处会命中上一条会话里的 note.txt。
       const target = [...transcript.matchAll(/note[0-9]*[.]txt/g)].pop()?.[0] ?? 'note.txt';
-      const reply = toolResult
-        ? written
-          ? '写好了，' + target + ' 已经落盘。'
-          : '没写成（确认被拒或工具失败）。'
-        : wantWrite
-          ? '[工具:builtin:file.write ' + JSON.stringify({ path: target, content: '来自 e2e 的一行字' }) + ']'
-          : '我在听，你说。';
+      const reply =
+        imageUrls.length > 0
+          ? '看到图了。'
+          : toolResult
+            ? written
+              ? '写好了，' + target + ' 已经落盘。'
+              : '没写成（确认被拒或工具失败）。'
+            : wantWrite
+              ? '[工具:builtin:file.write ' + JSON.stringify({ path: target, content: '来自 e2e 的一行字' }) + ']'
+              : '我在听，你说。';
       if (process.env.E2E_DEBUG_MODEL === '1') {
         console.error(
           '[model] target=' +
@@ -118,7 +136,7 @@ function startFakeModel() {
   });
   return new Promise((ready) => {
     server.listen(0, '127.0.0.1', () => {
-      ready({ server, port: server.address().port, seen });
+      ready({ server, port: server.address().port, seen, images });
     });
   });
 }
@@ -196,6 +214,29 @@ function startFakeFeishuBot() {
   });
 }
 
+/** 假通用 webhook 对端：把收到的出站 JSON 记下来（`/hook`）。 */
+function startFakeWebhookReceiver() {
+  const received = [];
+  const server = createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+    req.on('end', () => {
+      let body = {};
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      } catch {
+        body = {};
+      }
+      if (req.url === '/hook') received.push(body);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"ok":true}');
+    });
+  });
+  return new Promise((ready) => {
+    server.listen(0, '127.0.0.1', () => ready({ server, port: server.address().port, received }));
+  });
+}
+
 /** 直接 POST 一个飞书事件到我们的 webhook（不带进程令牌：模拟 IM 打过来）。 */
 async function postFeishuEvent(baseUrl, payload) {
   const response = await fetch(baseUrl + '/pet-xiaobai/assistant/webhook/feishu', {
@@ -261,13 +302,19 @@ async function main() {
   const model = await startFakeModel();
   // 假飞书机器人：出站文本全记下来（P1 的飞书通道不需要任何真实凭证）。
   const feishu = await startFakeFeishuBot();
+  // 假 webhook 对端：通用 webhook 的出站 JSON 记下来（图片链路要断言回复出站）。
+  const webhookOut = await startFakeWebhookReceiver();
   const feishuToken = 'e2e-verification-token';
+  const webhookSecret = 'e2e-webhook-secret';
   // 随机端口：避免与本机已在跑的桌宠撞车（它会在占用时顺延，但我们等的是自己那份 runtime 文件）。
   const port = 3200 + Math.floor(Math.random() * 400);
   const { child, log } = startStandalone(appData, home, port, {
     DSH_PET_FEISHU_VERIFICATION_TOKEN: feishuToken,
     DSH_PET_FEISHU_BOT_WEBHOOK: 'http://127.0.0.1:' + String(feishu.port) + '/hook',
     DSH_PET_FEISHU_ALLOWED_SENDERS: 'ou_e2e',
+    DSH_PET_WEBHOOK_INBOUND_SECRET: webhookSecret,
+    DSH_PET_WEBHOOK_OUTBOUND_URL: 'http://127.0.0.1:' + String(webhookOut.port) + '/hook',
+    DSH_PET_WEBHOOK_ALLOWED_SENDERS: 'alice',
   });
   const base = `http://127.0.0.1:${String(port)}`;
   const runtimeFile = join(dataDir, 'standalone-runtime.json');
@@ -412,6 +459,8 @@ async function main() {
     const feishuRow = channelList.find((one) => one.id === 'feishu');
     check(feishuRow !== undefined && feishuRow.webhook === true, '飞书通道已注册且声明 webhook 入站');
     check(feishuRow?.approvals === true, '飞书通道声明能回传审批');
+    const webhookRow = channelList.find((one) => one.id === 'webhook');
+    check(webhookRow !== undefined && webhookRow.webhook === true, '通用 webhook 通道已注册');
 
     // 挑战请求**不带**进程令牌：这条路径的凭证在通道手里（飞书不可能带我们的令牌）。
     const challenge = await postFeishuEvent(baseUrl, {
@@ -466,8 +515,7 @@ async function main() {
       JSON.stringify(inboundFeishu.body),
     );
     const approval1 = await untilFeishu(feishu, '飞书收到审批卡片', (one) => one.text.includes('需要你确认'));
-    const code1 = /批准 ([0-9a-f]{8})/.exec(approval1.text)?.[1];
-    check(code1 !== undefined, '卡片文本里有可回的短码', approval1.text.split(String.fromCharCode(10)).pop());
+    check(approval1.text.includes('回复「批准」继续'), '卡片文本说清可以直接回「批准」', approval1.text);
 
     await postFeishuEvent(
       baseUrl,
@@ -476,7 +524,7 @@ async function main() {
         eventId: 'ev-2',
         senderId: 'ou_e2e',
         chatId: 'oc_e2e',
-        text: '批准 ' + String(code1),
+        text: '批准',
       }),
     );
     const reply1 = await untilFeishu(feishu, '飞书收到最终答复', (one) => one.text.includes('写好了'));
@@ -504,7 +552,7 @@ async function main() {
       () => feishu.received.filter((one) => one.text.includes('需要你确认')).length > beforeDeny,
     );
     const approval2 = feishu.received.filter((one) => one.text.includes('需要你确认'))[beforeDeny];
-    const code2 = /批准 ([0-9a-f]{8})/.exec(approval2.text)?.[1];
+    check(approval2 !== undefined, '第二张审批卡片收到了');
     await postFeishuEvent(
       baseUrl,
       feishuEvent({
@@ -512,20 +560,57 @@ async function main() {
         eventId: 'ev-4',
         senderId: 'ou_e2e',
         chatId: 'oc_e2e',
-        text: '拒绝 ' + String(code2),
+        text: '拒绝',
       }),
     );
     const reply2 = await untilFeishu(feishu, '飞书收到拒绝后的答复', (one) => one.text.includes('没写成'));
     check(String(reply2.text).includes('没写成'), '拒绝之后模型看到的是「没写成」', reply2.text);
     check(!existsSync(join(dataDir, 'note4.txt')), '在 IM 里拒绝之后文件没有落盘');
 
+    // —— 通用 webhook 图片：只有图片不写字也收，图片真的进了模型请求（§10.17）——
+    const pngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64');
+    const imageResponse = await fetch(baseUrl + '/pet-xiaobai/assistant/webhook/webhook', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + webhookSecret },
+      body: JSON.stringify({
+        conversationId: 'cw1',
+        senderId: 'alice',
+        images: [{ mediaType: 'image/png', data: pngBase64 }],
+      }),
+    });
+    const imageBody = await imageResponse.json().catch(() => null);
+    check(
+      imageResponse.status === 200 && imageBody?.accepted === 1,
+      '通用 webhook 只有图片的入站被接受',
+      JSON.stringify(imageBody),
+    );
+    const expectedImageUrl = 'data:image/png;base64,' + pngBase64;
+    await until('模型收到图片', () => model.images.includes(expectedImageUrl), 30_000);
+    check(model.images.includes(expectedImageUrl), '图片经桥接落盘后进了模型请求（data URL）');
+    await until(
+      'webhook 收到图片那一轮的回复',
+      () => webhookOut.received.some((one) => one.conversationId === 'cw1' && one.kind === 'reply'),
+      30_000,
+    );
+    const imageReply = webhookOut.received.find((one) => one.conversationId === 'cw1' && one.kind === 'reply');
+    check(imageReply?.text === '看到图了。', '图片那一轮的回复回到 webhook 会话', imageReply?.text);
+
     // —— 映射与审计 ——
     const sessions = await call(baseUrl, token, '/pet-xiaobai/assistant/sessions');
     const listed = Array.isArray(sessions.body?.sessions) ? sessions.body.sessions : [];
-    check(listed.length === 3, '两条回环会话 + 一条飞书会话各映射一个内部会话', `count=${String(listed.length)}`);
+    check(
+      listed.length === 4,
+      '两条回环会话 + 一条飞书会话 + 一条 webhook 会话各映射一个内部会话',
+      `count=${String(listed.length)}`,
+    );
     check(
       listed.some((one) => String(one.sessionId).startsWith('assistant:feishu:')),
       '飞书会话的 sessionId 带通道前缀',
+      listed.map((one) => one.sessionId).join(' / '),
+    );
+    check(
+      listed.some((one) => String(one.sessionId) === 'assistant:webhook:cw1'),
+      'webhook 会话映射到 assistant:webhook:cw1',
       listed.map((one) => one.sessionId).join(' / '),
     );
     const runs = await call(baseUrl, token, '/pet-xiaobai/agent/runs');
@@ -558,6 +643,7 @@ async function main() {
     child.kill();
     model.server.close();
     feishu.server.close();
+    webhookOut.server.close();
     const tail = log.join('').split('\n').slice(-25).join('\n');
     const broken = thrown !== null || failures.length > 0;
     if (broken) {

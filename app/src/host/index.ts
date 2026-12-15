@@ -39,6 +39,7 @@ import { ensureDshSpeechProvider } from './voice/builtin-dsh.ts';
 import { ensureAzureProvider } from './voice/builtin-azure.ts';
 import { createAzureConfigResolver } from './voice/azure.ts';
 import { createDshHostPorts } from '../adapters/dsh/ports.ts';
+import type { PetImageSink } from './image-attachment.ts';
 import { createVoiceService } from './voice/speak.ts';
 import { createHearService } from './voice/hear.ts';
 import { listChatMemoryProviders } from './chat-memory-provider.ts';
@@ -253,6 +254,16 @@ export function apply(raw: HostContext | Record<string, unknown>): void {
     chatWithPet,
     resolvePetId: resolveActivePetId,
     log,
+    // IM 图片（Telegram 照片等）走与 /chat 同一个附件服务：独立模式是用户数据根下的本地存储，
+    // DSH 宿主是宿主 attachments 服务。落盘后拿到的 PetImageRef 直接交给 chatWithPet。
+    saveImage: async (image) => {
+      const sink = setup.optionalService('attachments') as PetImageSink | undefined;
+      if (typeof sink?.saveImages !== 'function') throw new Error('当前模式不支持图片');
+      const refs = await sink.saveImages([{ data: image.data, mediaType: image.mediaType }]);
+      const ref = refs[0];
+      if (ref === undefined) throw new Error('附件服务未返回图片引用');
+      return ref;
+    },
     extraChannels: channelPlan.channels,
     pendingChannels: channelPlan.pending,
   });

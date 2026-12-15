@@ -1,15 +1,23 @@
 /**
  * 通用 webhook 通道：给「没被点名支持」的 IM / 自建中转留的一条路。
  *
- * 协议只有三段：入站 `POST` 一个 JSON（`conversationId` / `senderId` / `text`，带共享密钥），
- * 出站 `POST` 同一个形状到配置的地址，审批同样是文本 + 短码命令。谁都能拿一个二十行的脚本
- * 对接企业微信、钉钉、Telegram，不必等宿主一家家写适配器。
+ * 协议只有三段：入站 `POST` 一个 JSON（`conversationId` / `senderId` / `text`，可带 `images` 多图，
+ * 带共享密钥），出站 `POST` 同一个形状到配置的地址，审批同样是文本 + 短码命令。谁都能拿一个
+ * 二十行的脚本对接企业微信、钉钉、Telegram，不必等宿主一家家写适配器。
  *
  * 与飞书通道同一套硬约定：**默认拒绝**（没白名单又没显式放开就一条都不收）、
  * 先鉴权再解析、出站只送正文与工具名。决策见 `docs/audit/ASSISTANT-P1.md`。
  * @module pet-xiaobai/src/host/assistant/channels/webhook
  */
-import { approvalCode, approvalPromptText, approvalReceiptText, parseApprovalCommand } from './approval-commands.ts';
+import {
+  approvalCode,
+  approvalPromptText,
+  approvalReceiptText,
+  approvalTtlSecondsOf,
+  approvalWaitingText,
+  parseApprovalCommand,
+  resolveApprovalCommand,
+} from './approval-commands.ts';
 import type {
   ApprovalCardVerdict,
   ApprovalPrompt,
@@ -20,12 +28,10 @@ import type {
   WebhookChannel,
   WebhookOutcome,
 } from '../channel.ts';
+import { parseInboundImages } from '../image-input.ts';
 
 /** 通道 id。 */
 export const WEBHOOK_CHANNEL_ID = 'webhook';
-
-/** 审批短码在会话里保留多久（与网关的 30 秒超时对齐）。 */
-const APPROVAL_TTL_SECONDS = 30;
 
 /** 配置（来自环境变量，见 `./plan.ts`）。 */
 export interface WebhookConfig {
@@ -95,7 +101,11 @@ export function createWebhookChannel(options: WebhookChannelOptions): WebhookBri
   const senders = new Set(options.allowedSenders);
 
   let seq = 0;
-  const waiting = new Map<string, (verdict: ChannelVerdict) => void>();
+  /** 还在等短码的审批：短码 → 所属会话 / 工具 / 解阻塞器。 */
+  const waiting = new Map<
+    string,
+    { readonly conversationId: string; readonly tool: string; readonly settle: (verdict: ChannelVerdict) => void }
+  >();
   const status: { lastEventAt: number; lastError: string } = { lastEventAt: 0, lastError: '' };
 
   /** 往对接方 POST 一条消息。 */
@@ -130,7 +140,7 @@ export function createWebhookChannel(options: WebhookChannelOptions): WebhookBri
         await post({
           conversationId: prompt.conversationId,
           kind: 'approval',
-          text: approvalPromptText(card, APPROVAL_TTL_SECONDS),
+          text: approvalPromptText(card, approvalTtlSecondsOf(card, now())),
         });
       } catch (error) {
         status.lastError = error instanceof Error ? error.message : String(error);
@@ -145,15 +155,15 @@ export function createWebhookChannel(options: WebhookChannelOptions): WebhookBri
           resolve(verdict);
         };
         const onAbort = (): void => settle('aborted');
-        waiting.set(code, settle);
+        waiting.set(code, { conversationId: prompt.conversationId, tool: card.tool, settle });
         signal?.addEventListener('abort', onAbort, { once: true });
       });
     },
     settleApproval(cardId: string, verdict: Exclude<ApprovalCardVerdict, 'pending'>): void {
       const code = approvalCode(cardId);
-      const settle = waiting.get(code);
-      if (settle === undefined) return;
-      settle('aborted');
+      const entry = waiting.get(code);
+      if (entry === undefined) return;
+      entry.settle('aborted');
       void post({ kind: 'notice', text: '这张确认卡已由本机界面处理（' + verdict + '），不用回了。' }).catch(
         () => undefined,
       );
@@ -174,8 +184,8 @@ export function createWebhookChannel(options: WebhookChannelOptions): WebhookBri
       const text = asString(body.text).trim();
       const senderId = asString(body.senderId).trim();
       const conversationId = asString(body.conversationId).trim();
-      if (conversationId === '' || senderId === '' || text === '') {
-        return { kind: 'rejected', status: 400, message: 'conversationId / senderId / text 都是必填' };
+      if (conversationId === '' || senderId === '') {
+        return { kind: 'rejected', status: 400, message: 'conversationId / senderId 必填' };
       }
       status.lastEventAt = now();
       if (!options.allowAll && !senders.has(senderId)) {
@@ -183,18 +193,56 @@ export function createWebhookChannel(options: WebhookChannelOptions): WebhookBri
         warn('[pet-xiaobai] webhook 消息被白名单拒绝：sender=' + senderId);
         return { kind: 'rejected', status: 403, message: '这个发送者不在白名单里' };
       }
-      const command = parseApprovalCommand(text);
-      if (command !== undefined) {
-        const settle = waiting.get(command.code);
-        if (settle !== undefined) {
-          settle(command.verdict);
-          void post({ conversationId, kind: 'notice', text: approvalReceiptText(command.verdict, command.code) }).catch(
-            () => undefined,
-          );
-          return { kind: 'ignored', reason: '审批命令已处理' };
+      // 图片解析放在白名单之后：base64 解码有成本，没通过鉴权的请求不该占用它。
+      const parsedImages = parseInboundImages(body.images);
+      if (!parsedImages.ok) return { kind: 'rejected', status: 400, message: parsedImages.message };
+      const images = parsedImages.images;
+      if (text === '' && images.length === 0) {
+        return { kind: 'rejected', status: 400, message: 'text 与 images 不能都为空' };
+      }
+      const pending = [...waiting.entries()].map(([code, one]) => ({
+        code,
+        conversationId: one.conversationId,
+        tool: one.tool,
+      }));
+      const mine = pending.filter((one) => one.conversationId === conversationId);
+      // 带图的消息不起审批命令（caption 里恰好写「批准」也不当成审批），与 Telegram 一致。
+      if (images.length === 0) {
+        const command = parseApprovalCommand(text);
+        if (command !== undefined) {
+          const action = resolveApprovalCommand(command, pending, conversationId);
+          if (action.kind === 'hit') {
+            const entry = waiting.get(action.code);
+            if (entry !== undefined) {
+              entry.settle(command.verdict);
+              void post({
+                conversationId,
+                kind: 'notice',
+                text: approvalReceiptText(command.verdict, command.code),
+              }).catch(() => undefined);
+              return { kind: 'ignored', reason: '审批命令已处理' };
+            }
+          }
+          if (action.kind === 'reply') {
+            void post({ conversationId, kind: 'notice', text: action.text }).catch(() => undefined);
+            return { kind: 'ignored', reason: '审批提示已回复' };
+          }
         }
       }
-      const messages: InboundMessage[] = [{ channelId: id, conversationId, senderId, text }];
+      // 还有待确认时先拦住普通消息：否则它会排在等待审批的那一轮后面，超时后再被当成新指令。
+      if (mine.length > 0) {
+        void post({ conversationId, kind: 'notice', text: approvalWaitingText(mine) }).catch(() => undefined);
+        return { kind: 'ignored', reason: '审批等待中' };
+      }
+      const messages: InboundMessage[] = [
+        {
+          channelId: id,
+          conversationId,
+          senderId,
+          text,
+          ...(images.length === 0 ? {} : { images }),
+        },
+      ];
       return { kind: 'accepted', messages };
     },
     describe(): Record<string, string | number | boolean> {

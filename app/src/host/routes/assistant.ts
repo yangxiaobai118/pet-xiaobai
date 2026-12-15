@@ -7,6 +7,7 @@
  */
 import { LOOPBACK_CHANNEL_ID } from '../assistant/loopback.ts';
 import { probeChannel } from '../assistant/channel-probe.ts';
+import { parseInboundImages } from '../assistant/image-input.ts';
 import { type RouteResult } from '../http.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 import { failResult, invalidJson, methodNotAllowed, okResult, statusResult } from './result.ts';
@@ -203,13 +204,16 @@ export async function handleAssistantRoutes(deps: PetRouteDeps, input: RouteInpu
     return okResult({ ok: true, accepted: outcome.messages.length });
   }
 
-  // 入站：把「用户在 IM 里说的一句话」投给助理。
+  // 入站：把「用户在 IM 里说的话（可带图片）」投给助理。
   if (rest === 'assistant/inbound') {
     if (method !== 'POST') return methodNotAllowed();
     const parsed = objectBody(body);
     if (!parsed.ok) return failResult('bad-request', '请求体必须是 JSON 对象');
     const text = typeof parsed.value.text === 'string' ? parsed.value.text.trim() : '';
-    if (text === '') return failResult('bad-request', 'text 必填且不能为空');
+    const parsedImages = parseInboundImages(parsed.value.images);
+    if (!parsedImages.ok) return failResult('bad-request', parsedImages.message);
+    const images = parsedImages.images;
+    if (text === '' && images.length === 0) return failResult('bad-request', 'text 与 images 至少要有一样');
     const known = assistant.channels.list();
     const fallback = known.length === 1 ? (known[0] as { id: string }).id : '';
     const channelId = optionalId(parsed.value.channelId, 'channelId', fallback);
@@ -224,10 +228,12 @@ export async function handleAssistantRoutes(deps: PetRouteDeps, input: RouteInpu
       conversationId: conversationId.text,
       senderId: senderId.text,
       text,
+      ...(images.length === 0 ? {} : { images }),
     });
     if (!result.ok) {
       if (result.reason === 'unknown-channel') return failResult('unknown-channel', result.message);
       if (result.reason === 'busy') return failResult('busy', result.message);
+      if (result.reason === 'image-failed') return failResult('unsupported', result.message);
       return failResult('bad-request', result.message);
     }
     return okResult({ ok: true, sessionId: result.sessionId, state: result.state });

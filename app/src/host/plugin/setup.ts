@@ -21,7 +21,7 @@ import { migrateUserConfig, readAllConfig, type ConfigPaths } from '../config.ts
 import { createFileLogger, isFileLogger, setDefaultLogger, type FileLogger, type LoggerLike } from '../log-file.ts';
 import { FpsStore } from '../fps.ts';
 import { LlmLatencyStore } from '../llm-latency.ts';
-import { createApprovalGate } from '../agent/approval-gate.ts';
+import { APPROVAL_TIMEOUT_MS, createApprovalGate } from '../agent/approval-gate.ts';
 import { createToolPermissions } from '../agent/tool-permissions.ts';
 import { createAutostart, type AutostartService } from '../autostart.ts';
 import { createPetPackStore, type PetPackStore } from '../pet-pack.ts';
@@ -332,10 +332,23 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
   // 同样只留内存与最近窗口——门禁看的是最近表现，不是历史归档。
   const llmLatency = new LlmLatencyStore();
 
+  /** 读配置里的 `main.mcp` 段（每次现读；缺段或形状不对回空对象）。 */
+  const mcpBlock = (): Record<string, unknown> => {
+    const block = readAllConfig(configPaths).main?.mcp;
+    return block !== null && typeof block === 'object' && !Array.isArray(block)
+      ? (block as Record<string, unknown>)
+      : {};
+  };
+
   // Agent 内核的两份进程内现场：run 账本（6.5）与人工确认网关（6.4）。
   // 都只活在本进程里：取消是「停掉这一轮」，重启后本来就没有在跑的 run。
   const runs = new RunStore();
   const approvals = createApprovalGate({
+    // 每次请求现读设置：main.mcp.approvalTimeoutSec（秒）；缺省 / 非法值回 30 秒。
+    timeoutMs: () => {
+      const raw = mcpBlock().approvalTimeoutSec;
+      return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw * 1000 : APPROVAL_TIMEOUT_MS;
+    },
     // 订阅者（M5 的审批转发）抛错只记日志：审批本身不能被转发层带崩。
     onError: (message) => log.warn('[pet-xiaobai] ' + message),
   });
@@ -366,18 +379,18 @@ export function createHostSetup(ctx: HostSetupContext, ports: HostPorts): HostSe
   };
   // 工具权限覆盖（P3）：每次执行现读配置里的 main.mcp.permissions——改完下一条工具调用就生效。
   // 免审只对 L0/L1 生效（见 tool-permissions 的 resolvePermission），写操作照旧人工确认。
-  /** 读配置里的 `main.mcp` 段（每次现读；缺段或形状不对回空对象）。 */
-  const mcpBlock = (): Record<string, unknown> => {
-    const block = readAllConfig(configPaths).main?.mcp;
-    return block !== null && typeof block === 'object' && !Array.isArray(block)
-      ? (block as Record<string, unknown>)
-      : {};
-  };
   const permissions = createToolPermissions({
     read: () => mcpBlock().permissions,
     warn: (message) => log.warn(message),
   });
-  const tools = createPetToolRuntime({ root: userRoot, approval: approvals.gate, audit: agentAudit, permissions });
+  const tools = createPetToolRuntime({
+    root: userRoot,
+    approval: approvals.gate,
+    audit: agentAudit,
+    permissions,
+    // IM 里只读 MCP 工具免审：用户显式开启才生效；每次调用现读，保存设置后下一条就生效。
+    readOnlyAutoApprove: () => mcpBlock().autoApproveReadOnly === true,
+  });
   // MCP：管理器接管挂载（P2）。**不阻塞启动**——server 起得慢、连不上，都不该让桌宠起不来；
   // 面板的「重连」走同一个 reload 入口：先收旧传输（结束子进程）与旧工具，再按当前 mcp.json 连。
   // 插件包（P4）：配置式工具包——启用后它声明的 MCP server 参与挂载（代码在外部进程里跑）。

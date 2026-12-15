@@ -47,6 +47,8 @@ export interface AssistantSurfaceDeps {
   readonly log: { info(message: string): void; warn(message: string): void };
   /** 覆盖桥接层的排队与长度上限（测试用）。 */
   readonly limits?: Pick<AssistantBridgeDeps, 'maxQueue' | 'maxTextLength'>;
+  /** 入站图片落盘（Telegram 照片等）；缺省 = 当前装配不支持图片。 */
+  readonly saveImage?: AssistantBridgeDeps['saveImage'];
   /**
    * P1 的真 IM 通道（飞书 / 通用 webhook）：装配层按环境变量造好再交进来。
    *
@@ -137,6 +139,7 @@ export function createAssistantSurface(deps: AssistantSurfaceDeps): AssistantSur
     resolvePetId: deps.resolvePetId,
     log: deps.log,
     ...(deps.limits ?? {}),
+    ...(deps.saveImage === undefined ? {} : { saveImage: deps.saveImage }),
   });
   // 真 IM 通道先注册再 start：`start` 只给「主动拉」的通道挂钩子（webhook 由路由推进来）。
   // 热重载（面板保存通道配置）时整批换掉：先注销旧的，再注册新的。

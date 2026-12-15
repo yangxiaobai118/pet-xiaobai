@@ -118,6 +118,8 @@ export function registerMcpTools(
           name: tool.name,
           ...(tool.description === undefined ? {} : { description: tool.description }),
           ...(tool.inputSchema === undefined ? {} : { inputSchema: tool.inputSchema }),
+          // 服务器声明的只读提示：只给用户显式打开的 IM 只读免审用，不改风险 / 并发
+          ...(tool.readOnlyHint === true ? { readOnlyHint: true } : {}),
           // 建议风险给 L2；注册表对 mcp 来源还有下限，宿主说了算
           suggestedRisk: 2,
           // 外部工具可能写东西：一律按「写」处理（执行器据此串行化）

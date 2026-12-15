@@ -286,3 +286,24 @@ describe('订阅（M5 审批转发接在这里）', () => {
     assert.equal(request?.sessionId, 'assistant:loopback:c1');
   });
 });
+
+describe('createApprovalGate —— 超时可按请求现算', () => {
+  test('timeoutMs 传函数：每次请求都取当时的配置值', async () => {
+    let current = 1234;
+    let n = 0;
+    const gate = createApprovalGate({ timeoutMs: () => current, newId: () => 'req-' + ++n });
+    const first = gate.gate.request({ riskLevel: 2, tool: 'builtin:a.a', args: {}, reason: 'r' });
+    const firstRequest = gate.list()[0];
+    assert.equal((firstRequest?.expiresAt ?? 0) - (firstRequest?.requestedAt ?? 0), 1234);
+
+    current = 5678;
+    const second = gate.gate.request({ riskLevel: 2, tool: 'builtin:b.b', args: {}, reason: 'r' });
+    const secondRequest = gate.list()[1];
+    assert.equal((secondRequest?.expiresAt ?? 0) - (secondRequest?.requestedAt ?? 0), 5678);
+
+    gate.respond('req-1', 'approved');
+    gate.respond('req-2', 'denied');
+    assert.equal(await first, 'approved');
+    assert.equal(await second, 'denied');
+  });
+});
