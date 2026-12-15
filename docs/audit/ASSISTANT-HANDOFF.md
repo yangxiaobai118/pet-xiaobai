@@ -1,9 +1,9 @@
 # 助理 / IM / MCP 交接（ASSISTANT-HANDOFF）
 
-> 交接时刻：2026-12-15 23:10。分支 `independent-main`，源码 HEAD `9b9a95f`。
-> **工作树有一批未提交改动**：52 个已改文件 + 5 个未跟踪条目（含本文件，`git status --porcelain` 共 57 行），
-> 全部属于本轮 IM / MCP / 审批功能与交接文档。用户说过「我说提交时才走 push 的流程」，
-> 所以**还没有 commit / push**（详见第八节）。
+> 交接时刻：2026-12-15 23:10；**当天按用户「提交」已提交并推送**：分支 `independent-main`，
+> 提交 `7826342`（父 `9b9a95f`），工作树干净。提交内容是 §10.7–§10.18 的十一组改动 + 5 个新增文件
+> （`ASSISTANT-HANDOFF.md`、`app/src/host/assistant/image-input.ts`、`approval-commands.test.ts`、
+> `SETTINGS-CLIENT-PROPOSAL.md`、`.githooks/pre-push`），推送前跑了 `gate.sh` full（11 项）。
 > 读法：先读本页（现状 / 文件地图 / 验收 / 坑 / 下一步）；逐条实现细节在
 > `HANDOFF.md` §10.7–§10.18，频道与审批协议在 `ASSISTANT-P1.md`。
 
@@ -66,46 +66,46 @@
 
 ## 四、文件地图
 
-| 文件                                                         | 作用                                                                                                        |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `app/src/host/chat.ts`                                       | `ChatGenerateInput.toolsNative` 透传；无正文但有 tool_calls 时返回空文本 + 调用                             |
-| `app/src/host/agent/tool-schema.ts`                          | DSH 形状的工具定义；优先用 `info.inputSchema`                                                               |
-| `app/src/host/agent/native-tool-calls.ts`                    | 三种工具调用块解析（OpenAI / 独立模式 / DSH），`block-end` 覆盖分片                                         |
-| `app/src/host/agent/tool-calls.ts`                           | 动态 `catalog`、`runToolCalls`、`formatOutcomes` 的裁决文案                                                 |
-| `app/src/host/agent/tool-executor.ts`                        | 只读免审判定、审批结果记录（`ToolResult.approval`）                                                         |
-| `app/src/host/agent/approval-gate.ts`                        | `timeoutMs` 支持函数，每次请求现算，`expiresAt` / 定时器                                                    |
-| `app/src/host/agent/tool-registry.ts`                        | `RegisteredTool.readOnlyHint`（只作提示，不改风险 / 并发）                                                  |
-| `app/src/host/agent/mcp-client.ts`                           | 解析 `annotations.readOnlyHint` / `destructiveHint`                                                         |
-| `app/src/host/agent/mcp-runtime.ts`                          | 把 `readOnlyHint` 带进注册                                                                                  |
-| `app/src/host/agent/mcp-manager.ts`                          | `/agent/mcp` 快照里只有 true 时带 `readOnlyHint`                                                            |
-| `app/src/standalone/ai-provider/stream.ts`                   | 只有 tool_calls 的轮不再抛「无文本」                                                                        |
-| `app/src/standalone/ai-transport.ts`                         | `openAiToolDefs()`：DSH `ToolSchema` → OpenAI tools                                                         |
-| `app/src/host/assistant/channel.ts`                          | `InboundImage`；`image?` / `images?`；`image-failed`                                                        |
-| `app/src/host/assistant/bridge.ts`                           | 多图逐张落盘、`chatWithPet(..., images)`、image-only 消息、待确认保护                                       |
-| `app/src/host/assistant/surface.ts`                          | 把 `saveImage` 传给桥接                                                                                     |
-| `app/src/host/index.ts`                                      | 用 `attachments` 服务实现 `saveImage`                                                                       |
-| `app/src/host/assistant/channels/telegram.ts`                | 图片 / 相册合并 / inline 按钮 / 进度合并 / 待确认拦截 / TTL 取卡片                                          |
-| `app/src/host/assistant/channels/feishu.ts`                  | 裸审批命令、多条提示、待确认拦截、卡片 TTL；`image` 消息回「暂不支持图片」提示                              |
-| `app/src/host/assistant/channels/webhook.ts`                 | 同上 + 入站 `images`（base64 多图）/ 只有图片也收 / 带图不走审批命令                                        |
-| `app/src/host/assistant/image-input.ts`                      | 入站 JSON `images` → `InboundImage[]`（复用 `image-attachment` 的白名单 / base64 / 上限；**新增，未跟踪**） |
-| `app/src/host/assistant/channels/approval-commands.ts`       | 审批命令解析、提示 / 等待 / 回执文案共用                                                                    |
-| `app/src/host/plugin/setup.ts`                               | 审批网关动态超时、把 `autoApproveReadOnly` 接到工具运行时                                                   |
-| `app/src/host/plugin/approval-watch.ts`                      | 本机审批气泡文案                                                                                            |
-| `app/src/host/routes/assistant.ts`                           | `image-failed` 映射为 unsupported；`/assistant/inbound` 接受 `images`（只有图片也收）                       |
-| `app/assets/config.jsonc`                                    | `main.mcp.autoApproveReadOnly: false`、`approvalTimeoutSec: 30`（带注释）                                   |
-| `app/src/host/config/validate.ts`                            | 上述两个字段的校验（5–300 整数）                                                                            |
-| `app/src/standalone/settings-page/app/mcp.ts`                | MCP 卡片：免审开关、超时数字框、只读标注                                                                    |
-| `app/src/standalone/settings-page/app/drafts.ts` / `pets.ts` | 草稿字段与提交体                                                                                            |
-| `app/scripts/dev/assistant-e2e.mjs`                          | 飞书假机器人 e2e，已改为回裸「批准 / 拒绝」                                                                 |
-| `docs/audit/HANDOFF.md`                                      | 本轮逐条记录 §10.7–§10.18（含每次 asar md5）                                                                |
-| `docs/audit/ASSISTANT-P1.md`                                 | 频道与审批协议说明                                                                                          |
-| `docs/audit/SETTINGS-CLIENT-PROPOSAL.md`                     | 设置客户端 P0–P3 提案（**未跟踪**）                                                                         |
-| `.githooks/pre-push`                                         | 推送前跑全量门禁的 hook（**未跟踪**，本地已设 `core.hooksPath`）                                            |
-| `app/src/host/assistant/channels/approval-commands.test.ts`  | 审批命令单测（**未跟踪**，提交时别漏）                                                                      |
+| 文件                                                         | 作用                                                                                      |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `app/src/host/chat.ts`                                       | `ChatGenerateInput.toolsNative` 透传；无正文但有 tool_calls 时返回空文本 + 调用           |
+| `app/src/host/agent/tool-schema.ts`                          | DSH 形状的工具定义；优先用 `info.inputSchema`                                             |
+| `app/src/host/agent/native-tool-calls.ts`                    | 三种工具调用块解析（OpenAI / 独立模式 / DSH），`block-end` 覆盖分片                       |
+| `app/src/host/agent/tool-calls.ts`                           | 动态 `catalog`、`runToolCalls`、`formatOutcomes` 的裁决文案                               |
+| `app/src/host/agent/tool-executor.ts`                        | 只读免审判定、审批结果记录（`ToolResult.approval`）                                       |
+| `app/src/host/agent/approval-gate.ts`                        | `timeoutMs` 支持函数，每次请求现算，`expiresAt` / 定时器                                  |
+| `app/src/host/agent/tool-registry.ts`                        | `RegisteredTool.readOnlyHint`（只作提示，不改风险 / 并发）                                |
+| `app/src/host/agent/mcp-client.ts`                           | 解析 `annotations.readOnlyHint` / `destructiveHint`                                       |
+| `app/src/host/agent/mcp-runtime.ts`                          | 把 `readOnlyHint` 带进注册                                                                |
+| `app/src/host/agent/mcp-manager.ts`                          | `/agent/mcp` 快照里只有 true 时带 `readOnlyHint`                                          |
+| `app/src/standalone/ai-provider/stream.ts`                   | 只有 tool_calls 的轮不再抛「无文本」                                                      |
+| `app/src/standalone/ai-transport.ts`                         | `openAiToolDefs()`：DSH `ToolSchema` → OpenAI tools                                       |
+| `app/src/host/assistant/channel.ts`                          | `InboundImage`；`image?` / `images?`；`image-failed`                                      |
+| `app/src/host/assistant/bridge.ts`                           | 多图逐张落盘、`chatWithPet(..., images)`、image-only 消息、待确认保护                     |
+| `app/src/host/assistant/surface.ts`                          | 把 `saveImage` 传给桥接                                                                   |
+| `app/src/host/index.ts`                                      | 用 `attachments` 服务实现 `saveImage`                                                     |
+| `app/src/host/assistant/channels/telegram.ts`                | 图片 / 相册合并 / inline 按钮 / 进度合并 / 待确认拦截 / TTL 取卡片                        |
+| `app/src/host/assistant/channels/feishu.ts`                  | 裸审批命令、多条提示、待确认拦截、卡片 TTL；`image` 消息回「暂不支持图片」提示            |
+| `app/src/host/assistant/channels/webhook.ts`                 | 同上 + 入站 `images`（base64 多图）/ 只有图片也收 / 带图不走审批命令                      |
+| `app/src/host/assistant/image-input.ts`                      | 入站 JSON `images` → `InboundImage[]`（复用 `image-attachment` 的白名单 / base64 / 上限） |
+| `app/src/host/assistant/channels/approval-commands.ts`       | 审批命令解析、提示 / 等待 / 回执文案共用                                                  |
+| `app/src/host/plugin/setup.ts`                               | 审批网关动态超时、把 `autoApproveReadOnly` 接到工具运行时                                 |
+| `app/src/host/plugin/approval-watch.ts`                      | 本机审批气泡文案                                                                          |
+| `app/src/host/routes/assistant.ts`                           | `image-failed` 映射为 unsupported；`/assistant/inbound` 接受 `images`（只有图片也收）     |
+| `app/assets/config.jsonc`                                    | `main.mcp.autoApproveReadOnly: false`、`approvalTimeoutSec: 30`（带注释）                 |
+| `app/src/host/config/validate.ts`                            | 上述两个字段的校验（5–300 整数）                                                          |
+| `app/src/standalone/settings-page/app/mcp.ts`                | MCP 卡片：免审开关、超时数字框、只读标注                                                  |
+| `app/src/standalone/settings-page/app/drafts.ts` / `pets.ts` | 草稿字段与提交体                                                                          |
+| `app/scripts/dev/assistant-e2e.mjs`                          | 假飞书机器人 + 通用 webhook 图片 e2e（飞书回裸「批准 / 拒绝」）                           |
+| `docs/audit/HANDOFF.md`                                      | 本轮逐条记录 §10.7–§10.18（含每次 asar md5）                                              |
+| `docs/audit/ASSISTANT-P1.md`                                 | 频道与审批协议说明                                                                        |
+| `docs/audit/SETTINGS-CLIENT-PROPOSAL.md`                     | 设置客户端 P0–P3 提案                                                                     |
+| `.githooks/pre-push`                                         | 推送前跑全量门禁的 hook（本地已设 `core.hooksPath`）                                      |
+| `app/src/host/assistant/channels/approval-commands.test.ts`  | 审批命令单测                                                                              |
 
 > 其它改动文件（配置校验测试、tool-calls / tool-executor / tool-schema 测试、bridge /
 > Telegram / 飞书 / webhook 测试、设置页 mcp / pets 测试、chat-native / chat-memory /
-> ai-provider 测试等）见 `git diff --stat`，不在此逐个列。
+> ai-provider 测试等）见提交 `7826342` 的 `git show --stat`，不在此逐个列。
 
 ## 五、验收命令（从仓库根 `D:/deepseek/pet-xiaobai`，cygwin bash 里是 `/cygdrive/d/deepseek/pet-xiaobai`）
 
@@ -183,20 +183,20 @@ env -u ELECTRON_RUN_AS_NODE E:/verify/pet-xiaobai.exe
 
 ## 七、下一步（按建议顺序）
 
+> §10.7–§10.18 已于 2026-12-15 按用户「提交」提交并推送（`7826342`）；此后工作树干净。
+> 后续提交继续等用户明确说「提交」，走 `.githooks/pre-push` 的全量门禁。
+
 1. **设置客户端 P0**（`SETTINGS-CLIENT-PROPOSAL.md` §8）：吸底保存条（第二入口，保留原保存按钮与 id）、
    侧栏四组 + 组标题、输入列 ≤640、About 折叠卡、空状态 CTA、顶栏 dirty 胶囊；
    验收：quick 门禁 + 14 步冒烟 14/14 + 四套外观 × 3 分区截图 + classic 零覆盖仍成立。
-2. **收口提交**：等用户说「提交」后，走 `.githooks/pre-push` 的全量门禁（11 项），再 commit / push。
-   提交时别漏掉 5 个未跟踪条目（`ASSISTANT-HANDOFF.md`、`app/src/host/assistant/image-input.ts`、
-   `approval-commands.test.ts`、`SETTINGS-CLIENT-PROPOSAL.md`、`.githooks/pre-push`）；
-   `SETTINGS-CLIENT-PROPOSAL.md` 是否入库可按用户意见。
-3. **可选后续**：独立模式 Anthropic 原生 tools；真实 DSH 宿主回归；Telegram 按钮 / 相册 / 图片
+2. **可选后续**：独立模式 Anthropic 原生 tools；真实 DSH 宿主回归；Telegram 按钮 / 相册 / 图片
    真机点一次；飞书图片真支持（应用凭证上传 / 下载）。
-4. **发版**：不要主动做；只有用户明确要求发版时才走 `publish` / Release 流程（见 `HANDOFF.md` §十）。
+3. **发版**：不要主动做；只有用户明确要求发版时才走 `publish` / Release 流程（见 `HANDOFF.md` §十）。
 
 ## 八、用户约定 / 硬约束（接手必须遵守）
 
-- **只有用户明确说「提交」才 commit / push**；现在没有提交，不要自作主张收口。
+- **只有用户明确说「提交」才 commit / push**；上次于 2026-12-15 按用户「提交」推了 `7826342`，
+  此后工作树干净，不要再自作主张收口。
 - 迭代用 `bash docs/audit/gate.sh quick`；full 门禁由推送前 hook 跑；**不主动发版 / 建 tag / 建 Release**。
 - 不改用户 `E:\verify\data`（`main-config.jsonc`、`assistant-channels.json`、`memory.json` 等）；
   测试消息用 `DELETE /pet-xiaobai/chat?pet=main&ts=...` 清掉。
@@ -210,6 +210,6 @@ env -u ELECTRON_RUN_AS_NODE E:/verify/pet-xiaobai.exe
 - `docs/audit/HANDOFF.md` §10.7–§10.18 —— 本轮逐条记录（根因 / 改法 / 验证 / 每次部署的 asar md5）
 - `docs/audit/ASSISTANT-P1.md` —— 助理频道与审批协议
 - `docs/audit/ASSISTANT-P0.md` —— 助理 P0
-- `docs/audit/SETTINGS-CLIENT-PROPOSAL.md` —— 设置客户端提案（P0–P3，未跟踪）
+- `docs/audit/SETTINGS-CLIENT-PROPOSAL.md` —— 设置客户端提案（P0–P3）
 - `docs/audit/UI-THEME-HANDOFF.md` —— 外观主题交接（已完成，含打包与 CDP 坑）
 - `docs/audit/gate.sh` —— 门禁脚本

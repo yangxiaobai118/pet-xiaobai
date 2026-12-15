@@ -981,9 +981,10 @@ classic 零覆盖（`[data-appearance=classic]` 必须是 0 条）。
 
 **不做**：React/Vue 重写设置页；admin dashboard 版式；About 做成独立 tab；把暗色并进 appearance 枚举。
 
-> 工作区还有一批**未提交**的改动（等用户说「提交」）：`app/src/standalone/settings-page/app/mcp.ts` 与
-> `mcp.test.ts`（MCP headers 可贴裸密钥、报错带例子）、`docs/audit/HANDOFF.md`（本节与 §10.5）、
-> `docs/audit/SETTINGS-CLIENT-PROPOSAL.md`（新）、`.githooks/pre-push`（新，完整门禁挂 push 前）。
+> 写这段时工作区还有一批**未提交**的改动；已在 2026-12-15 连同后续改动一起提交并推送（`7826342`）：
+> `app/src/standalone/settings-page/app/mcp.ts` 与 `mcp.test.ts`（MCP headers 可贴裸密钥、报错带例子）、
+> `docs/audit/HANDOFF.md`（本节与 §10.5）、`docs/audit/SETTINGS-CLIENT-PROPOSAL.md`（新）、
+> `.githooks/pre-push`（新，完整门禁挂 push 前）。
 
 ## 10.7 MCP 工具在桌宠对话里真正可用（2026-12-15）
 
@@ -1301,10 +1302,11 @@ classic 零覆盖（`[data-appearance=classic]` 必须是 0 条）。
 
 ## 10.16 本轮 IM / MCP 汇总交接入口（2026-12-15）
 
-本轮 §10.7–§10.15 的九组改动**尚未提交**（工作树 48 个已改文件 + 4 个未跟踪条目，HEAD 仍是
-`9b9a95f`）。给新会话的一页式交接收在 **`docs/audit/ASSISTANT-HANDOFF.md`**：
-现状 / 九组特性速览 / 文件地图 / 验收命令 / 部署链 / 坑与注意点 / 下一步（webhook 图片 → 飞书图片提示 →
-设置页 P0 → 等用户说「提交」）/ 用户约定。逐条根因与验证仍看上面各节。
+写这段时本轮 §10.7–§10.15 的九组改动**尚未提交**（工作树 48 个已改文件 + 4 个未跟踪条目，HEAD 仍是
+`9b9a95f`）；后来连同 §10.17 / §10.18 于 2026-12-15 提交并推送为 `7826342`。给新会话的一页式交接收在
+**`docs/audit/ASSISTANT-HANDOFF.md`**：
+现状 / 特性速览 / 文件地图 / 验收命令 / 部署链 / 坑与注意点 / 下一步（设置页 P0 → 可选后续 → 发版）/
+用户约定。逐条根因与验证仍看上面各节。
 
 ## 10.17 通用 webhook 图片与本地入站图片（2026-12-15）
 
@@ -1359,3 +1361,6 @@ classic 零覆盖（`[data-appearance=classic]` 必须是 0 条）。
 - `feishu.test.ts` 新增「图片回提示 + 同一 event_id 不重复回」；飞书 / webhook 单测 34 项全过；
   助理定向 130 项全过；e2e 全过；`gate.sh quick` 全绿（改完 feishu 后重跑）。
 - 与 §10.17 同一次部署：asar md5 `be7408747273c37edb034194f94e130b`。
+
+**提交**：§10.7–§10.18 全部改动已于 2026-12-15 提交并推送为 `7826342`（分支 `independent-main`），
+推送前 `gate.sh` full 11 项全绿，推送后工作树干净。
