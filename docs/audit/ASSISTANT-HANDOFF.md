@@ -4,19 +4,18 @@
 > 提交 `7826342`（父 `9b9a95f`），工作树干净。提交内容是 §10.7–§10.18 的十一组改动 + 5 个新增文件
 > （`ASSISTANT-HANDOFF.md`、`app/src/host/assistant/image-input.ts`、`approval-commands.test.ts`、
 > `SETTINGS-CLIENT-PROPOSAL.md`、`.githooks/pre-push`），推送前跑了 `gate.sh` full（11 项）。
-> **随后同一天继续做了 §10.19 设置客户端 P0 与 §10.20 MCP 分区改版**：已实现 + quick 门禁 +
-> 14 步冒烟 14/14 + 四套外观 × 3 分区截图 + 部署（§10.19 时 asar md5
-> `85eb42722b189dca56af0798837829b5`，§10.20 最新 `2b748a418f93d6acf9c7e5fbeb978553`）；
-> **34 个已改 + 4 个新增未提交**（等用户说「提交」）；详情见 `HANDOFF.md` §10.19–§10.24
-> （§10.21 把同一套折叠 / 摘要铺到全部设置分区；§10.22 修关于卡仓库链接为本项目 fork；
-> §10.23 补全剩余卡片折叠、常驻保存条与 SVG 箭头；§10.24 全页响应式（电脑 / 平板 / 手机）；最新 asar md5 `25220d0c25db2ade3c22a48ed7c998d6`）。
+> **§10.19–§10.24 已按用户「提交」提交并推送**：`517cbea`（设置页改版：折叠 / 保存条 / 响应式）；
+> 版本号提交 `ba1f92b`（`0.4.16`），并于 2026-12-16 发布 GitHub Release `v0.4.16`
+> （<https://github.com/yangxiaobai118/pet-xiaobai/releases/tag/v0.4.16>）。
+> 详情见 `HANDOFF.md` §10.19–§10.25；§10.22 修关于卡仓库链接，§10.23 补全折叠 / 保存条 / SVG 箭头，
+> §10.24 全页响应式（电脑 / 平板 / 手机），§10.25 记录 0.4.16 发版与资产校验和。
 > 读法：先读本页（现状 / 文件地图 / 验收 / 坑 / 下一步）；逐条实现细节在
-> `HANDOFF.md` §10.7–§10.24，频道与审批协议在 `ASSISTANT-P1.md`。
+> `HANDOFF.md` §10.7–§10.25，频道与审批协议在 `ASSISTANT-P1.md`。
 
 ## 一、一句话现状
 
-- `E:\verify` 现在跑的是 §10.24 的打包版：`resources/app.asar` md5
-  `25220d0c25db2ade3c22a48ed7c998d6`（§10.23 时是 `58224e1c48cca81c129ddd85e9f3cf94`）；
+- `E:\verify` 现在跑的是 **v0.4.16 发布版**（§10.25）：`resources/app.asar` md5
+  `fcca52f58ae206c6095b6143c4bd2b42`（§10.24 时是 `25220d0c25db2ade3c22a48ed7c998d6`）；
   MCP = 摘要 + 服务 / 工具 / 高级 页签，其余设置分区 = foldCard 折叠 + 摘要（`HANDOFF.md` §10.20–§10.24）；
   Telegram 通道启用，MCP `us-xs-ui` 连接、44 个工具（其中 19 个带 `readOnlyHint`）。`data/` 是用户数据，全程保留。
 - 本轮 11 组改动全部**已实现、单测覆盖、快速门禁 + e2e 通过、已部署打包版**
@@ -190,24 +189,19 @@ env -u ELECTRON_RUN_AS_NODE E:/verify/pet-xiaobai.exe
 
 ## 七、下一步（按建议顺序）
 
-> §10.7–§10.18 已于 2026-12-15 按用户「提交」提交并推送（`7826342`）；此后工作树干净。
+> §10.7–§10.18 已于 2026-12-15 按用户「提交」提交并推送（`7826342`）；§10.19–§10.24 的
+> 设置页改版已于 2026-12-16 提交（`517cbea`），版本号提交 `ba1f92b`，并发布 Release `v0.4.16`。
 > 后续提交继续等用户明确说「提交」，走 `.githooks/pre-push` 的全量门禁。
 
-> **§10.19 设置客户端 P0 / §10.20 MCP 分区改版 / §10.21 全设置分区折叠都已完成**
-> （见 `HANDOFF.md` §10.19–§10.21），下一步只剩收口提交与可选后续。
-
-1. **收口提交**：等用户说「提交」后，走 `.githooks/pre-push` 的全量门禁（11 项），再 commit / push。
-   提交时别漏掉 4 个新增文件（`app/src/standalone/settings-page/app/about.ts`、
-   `about.test.ts`、`savebar.test.ts`、`docs/audit/MCP-SETTINGS-UX-PROPOSAL.md`）；
-   `SETTINGS-CLIENT-PROPOSAL.md` 已在 `7826342` 入库。
+1. **已收口**：§10.19–§10.24 的 34 个已改 + 4 个新增文件已随 `517cbea` 入库；v0.4.16 已发版。
 2. **可选后续**：独立模式 Anthropic 原生 tools；真实 DSH 宿主回归；Telegram 按钮 / 相册 / 图片
    真机点一次；飞书图片真支持（应用凭证上传 / 下载）；设置提案的 P1（搜索 / 记住分区 / 数字步进）。
 3. **发版**：不要主动做；只有用户明确要求发版时才走 `publish` / Release 流程（见 `HANDOFF.md` §十）。
 
 ## 八、用户约定 / 硬约束（接手必须遵守）
 
-- **只有用户明确说「提交」才 commit / push**；上次于 2026-12-15 按用户「提交」推了 `7826342` 与
-  `78f4dfb`；§10.19–§10.24 的 34 个已改 + 4 个新增目前未提交，等用户说「提交」后再收口。
+- **只有用户明确说「提交」/「发 release」才 commit / push / 发版**；2026-12-16 已按用户要求提交
+  `7826342`、`78f4dfb`、`517cbea`（§10.19–§10.24）、`ba1f92b`（版本号 0.4.16），并发布 Release `v0.4.16`。
 - 迭代用 `bash docs/audit/gate.sh quick`；full 门禁由推送前 hook 跑；**不主动发版 / 建 tag / 建 Release**。
 - 不改用户 `E:\verify\data`（`main-config.jsonc`、`assistant-channels.json`、`memory.json` 等）；
   测试消息用 `DELETE /pet-xiaobai/chat?pet=main&ts=...` 清掉。

@@ -1632,3 +1632,30 @@ classic 零覆盖（`[data-appearance=classic]` 必须是 0 条）。
   `GET /pet-xiaobai/agent/mcp` 仍是 1 台服务 / 44 个工具。
 
 **未提交**：与 §10.19–§10.23 一起，仍是 34 个已改 + 4 个新增（等用户说「提交」）。
+
+## 10.25 v0.4.16 发布（2026-12-16）
+
+**发布范围**：`v0.4.15` → `v0.4.16`。包含 §10.7–§10.18 的 IM 助理闭环（MCP 工具进入对话 / 审批命令与
+Telegram 按钮 / 只读免审 / 动态超时 / 图片与相册 / webhook 图片 / 飞书图片提示）和 §10.19–§10.24 的设置页
+大改（P0、MCP 页签、全页折叠、常驻保存条、响应式全端适配、关于卡仓库链接、`saveUserConfig` 丢 `mcp` 修复）。
+
+**版本提交**：`ba1f92b583b580fb58acea88df177a852284d7fd`（父 `517cbea`）：
+`app/package.json` 的 `version` 从 `0.4.15` 升到 `0.4.16`，`openapi.yaml` 的 `info.version` 从 `0.4.13` 同步到 `0.4.16`。
+推送该提交前 `.githooks/pre-push` 的 `gate.sh full` 通过。
+
+**GitHub Release**：<https://github.com/yangxiaobai118/pet-xiaobai/releases/tag/v0.4.16>（tag `v0.4.16` → `ba1f92b`）
+
+- 资产 `pet-xiaobai-0.4.16-win-x64.zip`（216.0 MiB / 226,529,789 字节，
+  sha256 `8bc7b3fdf67ac4bfcaf9d0887853e3d269b1e201f679436e40ead14800d89cff`）；
+- 资产 `SHA256SUMS.txt`（97 字节，sha256 `b94f4e9bf520bdabd4abb7071bdabc821b77038556ad8f89b889dc4bd9601fdc`）；
+- 用 REST 建 Release（标签由 API 建出）；`release-app.yml` 已是 `workflow_dispatch`，不会再多出 CI 的重复 zip；
+- 发布说明写在 Release 正文，不入库（草稿与打包脚本在仓库外 `.ui-theme-verify/release-0.4.16/`）。
+
+**验证**：
+
+- `pnpm run bundle` → `node scripts/build-desktop-core.mjs` → `pnpm run dist` 重建；
+  zip 自检 74 个条目、`testzip=None`、顶层 `pet-xiaobai-0.4.16-win-x64/pet-xiaobai.exe` 存在。
+- asar md5 `fcca52f58ae206c6095b6143c4bd2b42`（`E:\verify` 与 `dist-app/win-unpacked` 一致），
+  asar 内 `package.json` 的 `version` 为 `0.4.16`。
+- 覆盖 `E:\verify`（保留 `data/`）并重启：`/health` 200；设置页启动数据 `version = 0.4.16`、
+  `repoUrl = https://github.com/yangxiaobai118/pet-xiaobai`；`GET /pet-xiaobai/agent/mcp` 仍是 1 台服务 / 44 个工具。
