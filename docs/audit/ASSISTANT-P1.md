@@ -73,7 +73,16 @@ export DSH_PET_FEISHU_ALLOWED_SENDERS=ou_xxxxxxxx
 export DSH_PET_FEISHU_ENCRYPT_KEY=xxxx
 export DSH_PET_FEISHU_SIGN_SECRET=xxxx
 export DSH_PET_FEISHU_ALLOWED_CHATS=oc_xxxxxxxx
+# 可选：收用户发来的图片（两项都填才生效；设置页「助理 → 飞书」可填）
+export DSH_PET_FEISHU_APP_ID=cli_xxxx
+export DSH_PET_FEISHU_APP_SECRET=xxxx
 ```
+
+收图需要应用开启机器人能力，并具备 `im:message` / `im:message:readonly` /
+`im:message.history:readonly` 任一权限，且机器人与消息在同一会话。配齐后机器人会用 tenant token 调
+`GET https://open.feishu.cn/open-apis/im/v1/messages/:message_id/resources/:file_key?type=image`
+下载用户发来的图片，交桥接层逐张落盘；没配或只配一半时，图片消息仍只回「暂不支持图片消息」提示。
+`DSH_PET_FEISHU_API_BASE` 只用于自测（指向假飞书开放平台），生产不要设。
 
 飞书后台把**请求地址**填成 `http://<你的公网地址>/pet-xiaobai/assistant/webhook/feishu`
 （本机回环服务需要隧道；隧道要保留 Host，或者直接转发到 `127.0.0.1:<端口>`）。
@@ -102,18 +111,22 @@ export DSH_PET_WEBHOOK_ALLOWED_SENDERS=alice
 ```bash
 cd app
 pnpm run bundle
-node scripts/dev/assistant-e2e.mjs        # 回环 + 飞书两条链路，含批准/拒绝
+node scripts/dev/assistant-e2e.mjs        # 回环 + 飞书文本/图片 + 通用 webhook 图片，含批准/拒绝
 ```
 
-脚本起一个**本机假飞书机器人**（收出站文本）与**假模型**，用临时数据根与随机端口，断言：
+脚本起一个**本机假飞书机器人**（收出站文本）、**假飞书开放平台**（换 tenant token + 下载消息资源）
+与**假模型**，用临时数据根与随机端口，断言：
 
 - 通道清单里有 `feishu`（`webhook: true`、`approvals: true`）；
 - 订阅地址校验原样回 `challenge`（**不带**进程令牌）；
 - Verification Token 不对 → 403；不在白名单的发送者 → 403，且没有触发任何出站；
 - 事件进来 → 机器人收到审批文本 → 回「批准」/「批准 <码>」→ 文件真的落盘、最终答复回到会话；
 - 回「拒绝 <码>」→ 文件没落盘、模型看到的是「没写成」；
+- 飞书图片：`App ID` / `App Secret` 换 tenant token → 按 `message_id + image_key` 调
+  `messages/:id/resources/:key?type=image` 下载 → 图片 data URL 进模型请求 → 回复回到飞书会话；
 - 会话映射里出现 `assistant:feishu:oc_e2e`。
 
 单测（`src/host/assistant/channels/*.test.ts` + `src/host/routes/assistant-webhook.test.ts`）覆盖：
 挑战、加密/解密、token 与白名单、去重、非文本、机器人消息、出站签名与拒收、裸批准与短码命令、settle/abort、
-缺项装配、路由状态码，以及 webhook 的 `images` 多图 / 只有图片 / 坏图 400 / 带图不解析审批命令。
+缺项装配、路由状态码，以及 webhook 的 `images` 多图 / 只有图片 / 坏图 400 / 带图不解析审批命令；
+飞书图片另有换 token / 缓存 / MIME 归一化 / 20 MiB 上限 / 下载失败 / 只配一半凭证 / 待确认期间不下载等用例。

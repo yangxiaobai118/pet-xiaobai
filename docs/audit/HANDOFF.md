@@ -1659,3 +1659,346 @@ Telegram 按钮 / 只读免审 / 动态超时 / 图片与相册 / webhook 图片
   asar 内 `package.json` 的 `version` 为 `0.4.16`。
 - 覆盖 `E:\verify`（保留 `data/`）并重启：`/health` 200；设置页启动数据 `version = 0.4.16`、
   `repoUrl = https://github.com/yangxiaobai118/pet-xiaobai`；`GET /pet-xiaobai/agent/mcp` 仍是 1 台服务 / 44 个工具。
+
+## 10.26 设置客户端 P1：搜索 / 记住分区 / 数字步进（2026-12-16）
+
+**范围**：`SETTINGS-CLIENT-PROPOSAL.md` 的 P1（设置搜索 `Ctrl/⌘+K`、记住上次分区、数字步进），
+延续 v0.4.16 之后；未改包版本（仍是 0.4.16 的开发部署）。
+
+**改法**：
+
+- **设置搜索**（新增 `settings-page/app/search.ts` + `chrome.ts` 顶栏 `#settings-search-box`）：
+  - 顶栏右侧 `#settings-search`，`Ctrl/⌘+K` 聚焦；输入后现扫九个分区（含隐藏面板）的
+    分区名 / 折叠卡与卡片标题 / 行标题 / 开关标题 / 工具名 / 字段标签，按「完全匹配 → 前缀 →
+    包含 → 分区名 → 说明 → 卡片标题」排序，最多 24 条；
+  - 结果下拉 `#settings-search-results` 用 `<mark>` 高亮命中；↑↓ 选择、Enter 打开、Esc 关闭；
+  - 点结果会切分区、展开所属 `details.foldCard`、滚到目标并描边 1.8 秒；
+  - 只用 DOM + 内存，不使用 localStorage / sessionStorage / cookie。
+- **记住上次分区**：
+  - 服务端新增 `src/standalone/settings-prefs.ts`（数据根 `settings-prefs.json`，只认九个分区白名单）
+    和 `settingsPrefsHandler`（GET / POST `/standalone-ai/prefs`）；`standalone/server/listener.ts`
+    与 `app/router.ts` 都挂了这条路由，DSH 宿主与独立模式共用。
+  - 页面侧新增 `settings-page/app/prefs.ts`：`selectTab` 只在实际切分区时 fire-and-forget 保存；
+    启动先画首页，`restoreSavedTab()` 读到偏好后如果用户还没点过别的分区就切过去。
+  - 不写 `main-config.jsonc`、不落浏览器存储；偏好文件损坏 / 读失败按「没有偏好」回落首页。
+- **数字步进**（`widgets.ts` 的 `numberField`）：
+  - 每个数字框变成 `− [input] +` 的 `.numberStepper` 包装（input 的 id / min / max / step 不变）；
+  - 步长按 `step`（缺省 1），到 min/max 自动夹取；已在边界时点按钮不回调、不标脏；
+  - 输入框保留原生 `type=number` 的 ↑↓ 步进；`Shift/Option(Alt) + ↑↓` 一次走 10 步；
+  - 手机端步进器取消 max-width，按钮与输入框一起占满整行。
+- 测试：`search.test.ts`（排序 / 空查询 / limit）、`settings-prefs.test.ts`
+  （白名单 / 写读 / 非法输入不覆盖 / 坏 JSON 回落）、`widgets.test.ts` 补步进器用例；
+  `settings.test.ts` 补搜索壳层静态断言；`settings-smoke` 的 `boot` 步骤新增「搜索模型连接 →
+  切到模型分区 → 展开模型连接 → 回读 `/standalone-ai/prefs` = model」。
+
+**验证**：
+
+- `pnpm run typecheck` 通过；`settings` 定向单测 **133 条全过**；全量 `pnpm test`
+  **4235 条 / 4232 通过 / 0 失败 / 3 skip**；`gate.sh quick` 全绿。
+- `settings-smoke` **14/14** 在桌面 1680×1100、手机 390×844 通过（含搜索与 `/prefs` 回读）；
+  平板 820×1180 在前一步同样 14/14。
+- 重建部署 `E:\verify`（保留 `data/`），asar md5 `1552c8101cbfaeeaf605f6da1ab805dc`；
+  重启后 `/health` 200，HTML 有 `#settings-search` / `#settings-search-box`，`settings.js`
+  含 `settings-search-results` 与 `/standalone-ai/prefs`，`settings.css` 含 `.searchBox` /
+  `.numberStepper`，`GET /standalone-ai/prefs` 回 `{ ok: true }`（还没有偏好时），MCP 仍是 1 台服务 / 44 个工具。
+- 截图：`p6-search-desktop.png`、`p6-search-phone.png`、`p6-search-macos.png`（顶栏搜索框，
+  三种宽度/主题都不挤）、`p6-stepper.png`（对话上下文展开后的 −/+ 数字框）。
+
+**未提交**：14 个已改（含 2 个交接文档）+ 5 个新增，等用户说「提交」；版本号未动，未触发发版。
+
+## 10.27 设置客户端 P2：暗色 / 跟随系统（2026-12-16）
+
+**范围**：`SETTINGS-CLIENT-PROPOSAL.md` 的 P2 主项——与 `appearance` 正交的配色模式
+`light / dark / system`，四套外观各自的深色覆盖；**未做** P2 里的 toast 统一与对比度/无障碍补齐，
+也**未**把 `scheme` 用到右键菜单（只影响设置页）。
+
+**配置与首屏**：
+
+- 新增 `src/shared/scheme.ts`：`SCHEMES = light | dark | system`、中文名、提示、`isScheme / normalizeScheme`；
+  默认 `light`（升级不会突然变暗）。
+- `app/assets/config.jsonc` 增加 `"scheme": "light"`（含注释）；`topFieldValid` 增加 `scheme` 分支；
+  `saveUserConfig` 校验 / 写白名单 / 透传保留（bodyOwned 同步登记），`/config` 读写同一口径。
+- `settings-page.ts`：
+  - `settingsPageWithAppearance(value, schemeValue?)` 同时注入 `data-appearance` 与 `data-scheme-pref`；
+  - 新增 `currentScheme()`（读用户层 main.scheme，缺省/失败回 light）；
+  - 新增 `schemeScript`（作为 `/standalone-ai/scheme.js` 提供，独立模式与 DSH 路由都挂上）：
+    同步加载在 CSS 之前，把 `data-scheme-pref=system` 按 `prefers-color-scheme` 解析成
+    `data-scheme=light|dark`，并监听系统变化——避免先闪一帧浅色；
+  - `StandaloneServerOptions` / `RouterDeps` 增加可注入的 `scheme?: () => Scheme`（测试可钉）；
+  - `request-security` 把 `scheme.js` 加入公开静态路径（与 settings.js/css 同级）。
+- 浏览器侧：`core.ts` 新增 `applyScheme()`（写 `data-scheme-pref` 并解析）；`GlobalsDraft` / `pickGlobals` /
+  `petsBody` / `initDrafts` 接上 `scheme`；「外观」卡新增「配色模式」一排 chip（浅色 / 深色 / 跟随系统），
+  点击即时预览并置脏，随「保存设置 / 吸底保存条」落 `main.scheme`。classic 浅色仍保持 0 条
+  `[data-appearance=classic]` 覆盖（深色 classic 用 `:not([data-appearance=macos/glass/ios])` 选择器）。
+
+**CSS**：
+
+- `html[data-scheme=dark]` 基础深色 token（经典外观直接生效）；`color-scheme: dark` 让原生控件/滚动条跟着变。
+- macOS：深灰窗口 / 卡片 / 输入框 / 菜单 / 按钮 / 开关轨道，蓝色选中项保留。
+- iOS：黑色分组底 + #1c1c1e 卡片 / #2c2c2e 输入框，深色下保存条也改成深色（`p7-dark-ios2` 修复）。
+- 液态玻璃：深色光晕底 + 低透明度白色玻璃卡片 / 输入 / 菜单 / 对话框，并补 no-backdrop-filter 回退。
+- 基础组件补：badge ok/warn、warn note、ok field hint、classic 深色主按钮 / 选中 chip 的对比度。
+
+**验证**：
+
+- 新增 `src/standalone/scheme-script.test.ts`（沙箱执行首屏脚本：light/dark/system + 系统变化）；
+  `validate.test.ts` 补 scheme 合法/非法；`config.test.ts` 补保存 / 透传；`globals.test.ts` 补配色 chip 点击预览；
+  `settings.test.ts` 补首屏注入、scheme 静态覆盖断言；`router.test.ts` / `server.test.ts` 断言
+  `data-scheme-pref` 注入。
+- `pnpm test`：**4241 条 / 4238 通过 / 0 失败 / 3 skip**；`gate.sh quick` 全绿；
+  `settings-smoke` **14/14**（新增「深色 / 浅色」预览切换断言，仍切回浅色保存）。
+- 截图（`app/shots/`，忽略）：`p7-dark-classic.png`、`p7-dark-macos.png`、`p7-dark-ios.png` /
+  `p7-dark-ios2.png`、`p7-dark-glass.png`、`p7-dark-settings-open.png`（外观卡里的配色模式 chip）。
+- 重建并部署 `E:\verify`（保留 `data/`），asar md5 `045db59aae9788a2e4be745519e8c82a`；
+  重启后 `/health` 200，HTML 的 `data-scheme-pref=light` 与 `scheme.js` 都在；`/pet-xiaobai/config`
+  的 `main.scheme = light`、`main.appearance = classic`；MCP 仍是 1 台服务 / 44 个工具。
+- `settings-shot.mjs` 增加 `--scheme light|dark|system`（写临时 main 配置），方便以后拍明暗对照。
+
+**未提交**：P1 + P2 一起，当前 31 个已改（含 2 个交接文档）+ 7 个新增；版本号未动（仍 0.4.16），未发版。
+
+## 10.28 P2 收尾：toast 统一与对比度（2026-12-16）
+
+**toast**：
+
+- `chrome.ts` 挂 `#toast-host`（`role=region` + `aria-live=polite`）；`core.ts` 新增 `showToast(text, kind)`：
+  右下角最多 3 条、成功 2.8 秒 / 失败 4.5 秒自动消失、点击可提前关闭、1.2 秒内相同文案去重；
+  成功 / 失败分别用绿色 / 红色左边条，`role=status / alert`。
+- `setStatus()` 对 `ok / error` 自动再弹一条 toast（行内状态保留，失败仍能逐行读）；`assistant.ts` 的保存 /
+  重读 / 错误回执与 `mcp.ts` 的保存 / 校验 / 错误回执也显式调用 `showToast`。
+- toast 用主题 token（暗色 / 四套外观自动跟随），手机端左右 12px 贴边，底部避开保存条。
+
+**对比度**：
+
+- 浅色三级文字：classic `#81858c → #6b7280`（白底 4.83:1 / #f9fafb 4.63:1）、
+  macOS 硬编码灰 `#8a8a8e → #636366`（白底 5.99:1）、iOS `#8e8e93 → #6e6e73`（白底 5.07:1）；
+- 暗色仍用各自的 `#98989d / #9aa1ad` 三级文字；iOS 深色补了这几处硬编码文字的覆盖，避免暗底对比度下降。
+
+**验证**：
+
+- 新增 `app/src/standalone/settings-page/app/toast.test.ts`（`setStatus → toast`、去重、最多 3 条、role）；
+  `settings.test.ts` 补 `#toast-host` / `.toastHost` 静态断言。
+- 全量 `pnpm test`：**4242 条 / 4239 通过 / 0 失败 / 3 skip**（首跑 `integration.test.ts` 出现一次
+  `bad port` 的已知并发 flake；单跑 12/12 通过，复跑全量通过）；`gate.sh quick` 全绿；
+  `settings-smoke` **14/14**。
+- 截图：`p8-toast-dark.png`（深色下保存设置后的 toast，底部保存条上方）。
+- 重建并部署 `E:\verify`（保留 `data/`），asar md5 `74fa9003ba92e7fa80035c7119df9417`；
+  重启后 `/health` 200，HTML 有 `#toast-host`，`settings.js` 含 `showToast`，`settings.css` 含
+  `.toastHost` / dark 规则，MCP 仍是 1 台服务 / 44 个工具。
+
+**未提交**：P1 + P2 一起，当前 33 个已改（含 2 个交接文档）+ 8 个新增；版本号未动（仍 0.4.16），未发版。
+
+## 10.29 暗色右键菜单（2026-12-16）
+
+**范围**：补上 §10.27 的遗留——右键菜单跟随 `main.scheme`（light / dark / system）。
+设置页与菜单共用同一份 `scheme` 配置，不改 `appearance` 四套配色。
+
+**改法**：
+
+- `shared/types.ts` 的 `Pet` 增加 `scheme?: Scheme`；`shared/config.ts` 的 `flattenConfigPets`
+  把条目顶层的 `scheme` 带进每只实例（菜单在客户端渲染时读它）；`GLOBAL_DEFAULT_KEYS` 增加 `scheme`，
+  用户层配色对所有条目（含文件宠物）生效。
+- `shared/menu/mount.ts` 的 `mountContextMenu` 新增 `scheme?: Scheme`：把 `light/dark/system`
+  规范成实际 `data-scheme=light|dark`（`system` 按 `window.matchMedia('(prefers-color-scheme: dark)')`
+  解析，挂在菜单根节点 `.pet-xiaobai-menu` 上），与 `data-appearance` 正交。
+- `client/pet/card/entry.ts` 调 `mountContextMenu` 时传 `cfgRef.current.scheme`。
+- `shared/menu/css.ts` 新增深色规则：
+  - 经典：深色浮层 `rgba(30,33,40,.98)` + 白字 + 蓝色 hover + 深色滚动条；
+  - macOS：`#2c2c2ef2` 面板、`#f5f5f7` 字、蓝色 hover；
+  - iOS：`#1c1c1ef7` 面板、白字、`#0a84ff2e` hover；
+  - 液态玻璃：`#1c1f27d9` 模糊面板 + 内高光，`@supports not backdrop-filter` 下退成 `#1c1f27`。
+- css.test 增深色断言；shared/config.test 的 `ENTRY_FIELDS` 加 `scheme`，保证 flatten 不漏字段。
+
+**验证**：
+
+- 全量 `pnpm test`：**4243 条 / 4240 通过 / 0 失败 / 3 skip**；`gate.sh quick` 全绿（修过一次
+  css.test 里的正则转义 lint）。
+- 重建部署 `E:\verify`，asar md5 `baa9d7a8a9e32de0d5ec9b4a24cc833a`；
+  重启后 `/health` 200，`settings.js` 仍含 scheme / toast，MCP 仍是 1 台服务 / 44 个工具。
+- 右键菜单外观需要在真实桌宠窗口里肉眼确认（离屏设置页截图拍不到菜单浮层）。
+
+**未提交**：P1 + P2 + 暗色菜单一起，当前 41 个已改（含 2 个交接文档）+ 8 个新增；版本号未动（仍 0.4.16），未发版。
+
+## 10.30 P3 部分：设置导入导出 + 检查更新链接（2026-12-16）
+
+**范围**：`SETTINGS-CLIENT-PROPOSAL.md` 的 P3 里可落地的两项——设置导入导出、关于卡的检查更新；
+**i18n 未做**。导出只含界面 / 全局偏好（白名单），不带 API 密钥、宠物实例、MCP 权限与记忆令牌；
+导入只回填当前草稿并置脏，不直接写盘。
+
+**改法**：
+
+- 新 `settings-page/app/transfer.ts`：`buildSettingsExport(globals)` 生成
+  `format: pet-xiaobai-settings / version: 1` 的 JSON（外观、配色、通知/语音/配图等布尔、
+  语音/服务商/城市字符串、音量/记忆轮数/配图上限/笔记缩放、physics/font/animationWeights）；
+  `parseSettingsExport()` 校验 format / version / 白名单字段类型（外观、scheme 枚举一并校验），
+  未知字段忽略、已知字段类型错误整份拒绝、空设置拒绝。
+- `globals.ts` 的「高级」卡新增「导出设置 / 导入设置」：
+  - 导出用 Blob URL 下载 `pet-xiaobai-settings.json`（失败给 toast）；
+  - 导入选 JSON 文件 → `importSettingsFromText()` 把合法字段 `Object.assign` 进草稿 → 预览
+    `applyAppearance / applyScheme` → 标脏 / 重画 / toast「已导入界面设置，核对后点保存生效」。
+- 「关于」卡新增「检查更新」行：指向 `PROJECT_RELEASES_URL = <仓库>/releases/latest`
+  （通过 `settingsBootData` 注入 `releasesUrl`），新窗口 + `noopener`。
+- 测试：`transfer.test.ts` 覆盖导出白名单 / 不含密钥 / 往返 / 未知字段 / 非本格式 / 类型错误；
+  `globals.test.ts` 覆盖合法导入应用到草稿并预览、非法导入不改草稿、高级卡入口；`about.test.ts`
+  断言 releases 链接；`settings.test.ts` 断言 boot 里的 releasesUrl。
+
+**验证**：
+
+- 全量 `pnpm test`：**4247 条 / 4244 通过 / 0 失败 / 3 skip**；`gate.sh quick` 全绿；
+  `settings-smoke` **14/14**。
+- 重建并部署 `E:\verify`（保留 `data/`），asar md5 `ea992179a30ae2cc7faa8a2211b2fd1c`；
+  重启后 `/health` 200，`settings.js` 含 `pet-xiaobai-settings` / `releasesUrl`，MCP 仍是 1 台服务 / 44 个工具。
+- 文件选择 / 下载动作没有在离屏截图里走完（原生保存对话框 / 文件选择器无法自动点）；纯逻辑与
+  UI 入口由单测覆盖，真机可在「设置 → 高级」里点一次导出确认。
+
+**未提交**：P1 + P2 + 暗色菜单 + 本轮 P3 部分，共 43 个已改（含 2 个交接文档）+ 10 个新增；
+版本号未动（仍 0.4.16），未发版。
+
+## 10.31 继续做（2026-12-17）
+
+> 后续更新：第 1 项「飞书图片真支持」已在 §10.32 完成并验收（新构建 md5 `45ab7803cb32a6de6359bbd2d10c8d06`，
+> 测试 4255 条）。本节保留为当时的交接快照；接手先看 §10.32。
+
+**定位**：下一次接手先看 `ASSISTANT-HANDOFF.md` 和本节。本轮只做交接文档收口，**代码未改**，
+没有重新构建 / 覆盖 `E:\verify` / 发版。当前工作树仍是 43 个已修改（含两份交接文档）+ 10 个新增，均未提交。
+分支 `independent-main`，HEAD `077f163`，包版本 `0.4.16`；`v0.4.16` 已发布（远端 tag 指向 `ba1f92b`）。
+
+**当前状态（2026-12-17 复核）**
+
+- `E:\verify` 仍是 `v0.4.16` 开发构建：asar md5 `ea992179a30ae2cc7faa8a2211b2fd1c`，与
+  `app/dist-app/win-unpacked/resources/app.asar` 一致；`/health` 200，MCP 1 台服务（`us-xs-ui`）/ 44 个工具。
+- 复跑：`bash docs/audit/gate.sh quick` 全绿；`pnpm test` **4247 条 / 4244 通过 / 0 失败 / 3 skip**；
+  `node scripts/dev/settings-smoke.mjs` **14/14**。
+- 用户数据只读快照：`main.appearance=glass`、`main.scheme` 未写（默认 `light`）、
+  `main.mcp.autoApproveReadOnly=true`、`approvalTimeoutSec=30`、`settings-prefs.json` 为
+  `{"tab":"settings"}`。本次没有改动其中的配置 / 记忆 / 通道文件（运行中的实例会继续写 `logs.txt`）。
+- 本地没有 fetch 到 `v0.4.16` tag；`git describe` 仍显示 `v0.4.15-7-g077f163`，不要据此误判未发版。
+
+**完成边界**
+
+- **P1**（§10.26）：设置搜索（`Ctrl/⌘+K`）、记住上次分区（`/standalone-ai/prefs`）、数字步进。
+- **P2**（§10.27–§10.29）：`light / dark / system` 配色、四套外观深色、toast 统一、对比度、
+  暗色右键菜单；响应式三档已在 `v0.4.16` 前序交付。
+- **P3 部分**（§10.30）：设置导入导出（仅界面 / 全局偏好白名单）、关于卡 `releases/latest` 检查更新链接。
+- **未做**：设置页 i18n、飞书图片真支持、真实 DSH 宿主回归、Telegram / 原生文件对话框 / 暗色菜单的真机点验、
+  无障碍细节、独立模式 Anthropic 原生 tools。
+
+**继续做（按建议顺序）**
+
+1. **飞书图片真支持（首选）**（已完成，见 §10.32）
+   - 现状：`feishu.ts` 的 `messageType === 'image'` 只回「暂不支持图片消息」；`ParsedMessage` 还没有
+     `messageId` / `imageKey`。本轮没有改 `feishu.ts` / `plan.ts` / `channel-config.ts` / 设置页。
+   - 下载用户消息图片要调用
+     `GET https://open.feishu.cn/open-apis/im/v1/messages/:message_id/resources/:file_key?type=image`，
+     用 `Authorization: Bearer <tenant_access_token>`；**不要**用只能下载应用自己上传图片的
+     `/open-apis/im/v1/images/:image_key`。返回二进制流，`Content-Type` 给 MIME。
+   - 先用 `POST https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal`
+     （`app_id` + `app_secret`）换 token，缓存到过期前；应用要开机器人能力，并具备
+     `im:message` / `im:message:readonly` / `im:message.history:readonly` 任一权限，
+     机器人与消息要在同一会话。
+   - 配置建议：`FeishuConfig` 增加可选 `appId` / `appSecret`；`plan.ts` 加
+     `DSH_PET_FEISHU_APP_ID` / `DSH_PET_FEISHU_APP_SECRET`；`channel-config.ts` 加同名可选字段与
+     `hasAppId` / `hasAppSecret`（不回显）；设置页「飞书」展开区加可选表单。
+   - 运行时按 `message_id + image_key` 下载，把 `image/png | image/jpeg | image/webp | image/gif`
+     归一化（`image/jpg` → `image/jpeg`），沿用 Telegram 的 20 MiB 上限；成功后构造 `InboundImage`
+     交 `bridge.ts` 的 `images` / `image` 链路，不绕过逐张落盘。未配凭证时保持旧提示；失败写
+     `status.lastError` 并回一句重发提示，不进执行核。
+2. **设置 i18n**：P3 剩余项，目前仍是中文硬编码。
+3. **真实 DSH 宿主回归**：原生 `ToolSchema[]`、`/standalone-ai/prefs`、`/standalone-ai/scheme.js`
+   与设置页静态资源在 DSH 宿主路由下的行为。
+4. **人工验收**：Telegram 按钮 / 相册 / 图片下载；设置导入导出的原生文件对话框；真实桌宠窗口右键确认暗色菜单。
+   不要让代理主动向真实 Telegram 发测试消息。
+5. **无障碍细节**：`aria-expanded`、禁用原因、更细的对比度审计。
+6. **可选**：独立模式 Anthropic 原生 tools。
+
+**接手前**
+
+- 先读 `ASSISTANT-HANDOFF.md` 的「现状 / 文件地图 / 验收命令 / 未做项」；实现细节按上面的 §编号回查。
+- 迭代命令：`bash docs/audit/gate.sh quick`、`pnpm test`、`node scripts/dev/settings-smoke.mjs`。
+- 只有用户明确说「提交」才 commit / push，明确说「发 release」才发版；不要改 `E:\verify\data` 和包版本。
+
+## 10.32 飞书图片真支持 + 收尾（2026-12-17）
+
+> 后续：本轮改动已在 §10.33 提交并发布 `v0.4.17`。
+
+**定位**：接 §10.31 第 1 项继续。上一会话补图片测试时被 DSH 宿主的模型传输错误
+（`DeepSeek Messages transport failed`，5 次重试后失败）打断；本会话把实现收尾、补测试、跑 e2e、部署与刷新文档。
+**代码未提交**（用户未说「提交」）。
+
+**实现（未提交）**
+
+- `app/src/host/assistant/channels/feishu.ts`：`FeishuConfig` 增可选 `appId` / `appSecret`；
+  `POST /open-apis/auth/v3/tenant_access_token/internal` 换 token，按 `expire - 60s` 缓存并合并并发；
+  `GET /open-apis/im/v1/messages/:message_id/resources/:image_key?type=image` 下载（Bearer token）；
+  `Content-Type` 归一为 `image/png | image/jpeg | image/webp | image/gif`（`image/jpg → image/jpeg`）；
+  20 MiB 上限（`content-length` 与实际字节都查）、空图拒收；成功后构造 `InboundImage`
+  交桥接层逐张落盘（不绕过 `bridge.ts`）。
+  未配齐凭证保留旧提示；字段缺失 / 换 token 失败 / 下载失败 / 格式不支持 / 超限都写
+  `status.lastError` 并回一句重发提示，不进执行核；待确认审批期间只提醒、不下载；重复 `event_id` 不重复下载。
+- `plan.ts`：`DSH_PET_FEISHU_APP_ID` / `DSH_PET_FEISHU_APP_SECRET` 成对才生效；
+  `DSH_PET_FEISHU_API_BASE` 仅自测用（假飞书开放平台）。
+- `channel-config.ts`：`assistant-channels.json` 同名可选字段、`hasAppId` / `hasAppSecret` 不回显、
+  同名条目留空保持。
+- 设置页 `assistant.ts` / `assistant-cards.ts`：飞书展开区增「App ID / App Secret（可选，收图片用）」，
+  App Secret 走带眼睛的密码框，提示两项要一起填；提交体去空白、空值不提交。
+- 测试：`feishu.test.ts` +7 条图片用例；`plan.test.ts`、`channel-config.test.ts`、`assistant.test.ts`、
+  `assistant-cards.test.ts` 补断言；`assistant-e2e.mjs` 增假飞书开放平台与飞书图片整条链路断言。
+
+**验证（2026-12-17 实跑）**
+
+- `bash docs/audit/gate.sh quick`：通过（secret-scan / typecheck / lint / format:check / check:cycles /
+  check:runtime / check:openapi / check:i18n / bundle）。
+- `pnpm test`：**4255 条 / 4252 通过 / 0 失败 / 3 skip**。
+- `node scripts/dev/settings-smoke.mjs`：**14/14**。
+- `node scripts/dev/assistant-e2e.mjs`：全部通过；含飞书图片（换 token → 按 message_id + image_key
+  下载 → data URL 进模型请求 → 回帖「看到图了。」）。
+- 构建并部署：`pnpm run bundle` → `node scripts/build-desktop-core.mjs` → `pnpm run dist`；
+  `app/dist-app/win-unpacked/resources/app.asar` 与 `E:\verify\resources\app.asar` 同为
+  md5 `45ab7803cb32a6de6359bbd2d10c8d06`；重启后 `/health` 200（version 0.4.16）、MCP 1 台服务
+  （`us-xs-ui`）/ 44 个工具。`E:\verify\data` 未改（appearance=glass、scheme 未写、mcp 两项仍为
+  true / 30、settings-prefs `{"tab":"settings"}`）。
+- 工作树：**54 个已修改（含交接文档）+ 10 个新增**，未提交；包版本仍 0.4.16，未发版。
+- `E:\verify` 已重启（当前 pid 7476、端口 1302，以 `E:\verify\data\standalone-runtime.json` 为准）。
+
+**未做 / 下一步**
+
+- 设置 i18n、真实 DSH 宿主回归、人工点验（Telegram 按钮 / 相册 / 图片、设置导入导出原生对话框、
+  暗色右键菜单）、无障碍细节、独立模式 Anthropic 原生 tools。
+- 飞书图片真机联调：当前 `E:\verify\data` 未配飞书通道 / App 凭证，需要用户填上后再用真实租户发图确认。
+- 只有用户明确说「提交」才 commit / push；明确说「发 release」才建 tag / Release。
+
+## 10.33 v0.4.17 发布（2026-12-17）
+
+**发布范围**：`v0.4.16` → `v0.4.17`。包含设置页 P1（搜索 / 记住上次分区 / 数字步进）、P2（light / dark / system、
+四套外观深色、toast、对比度、暗色右键菜单）、P3 部分（设置导入导出、releases/latest 检查更新链接）与
+**飞书图片真支持**；P0 与 IM 助理闭环在 `v0.4.16` 已发布。用户明确说「提交 发release」后执行。
+
+**提交**：
+
+- `008d739` feat(settings/assistant): 设置页 P1–P3 与飞书图片真支持（`app/` 的全部代码、测试、e2e；不含 docs）。
+- `99c34c3` chore(release): 版本号升至 0.4.17（`app/package.json`、`openapi.yaml`），tag `v0.4.17` → 该提交。
+- 文档收口提交紧随其后（本 § + `ASSISTANT-HANDOFF.md` / `ASSISTANT-P1.md`）。
+- 推 `independent-main` 前 pre-push `gate.sh full` 通过（`pnpm test` 4255 条 / 4252 通过 / 0 失败 / 3 skip）。
+
+**GitHub Release**：<https://github.com/yangxiaobai118/pet-xiaobai/releases/tag/v0.4.17>（tag `v0.4.17` → `99c34c3`）
+
+- 资产 `pet-xiaobai-0.4.17-win-x64.zip`：226,549,305 字节（216.1 MiB），
+  sha256 `08979d18d3f867a44a13bc417af6b09bf9daba4d870b1c6b0f1c69826e5cc28d`；
+- 资产 `SHA256SUMS.txt`：97 字节，sha256 `fcf7f43b67eee8cd3c234e6f10eb32a1635bc03cbb1e5c6703223982d552ed27`；
+- 用 REST 建 Release（tag 由 API 建出）；`release-app.yml` 已只剩 `workflow_dispatch`，不会多出 CI 的重复 zip；
+- 发布说明写在 Release 正文，外部草稿与打包脚本在 `D:\deepseek\.ui-theme-verify\release-0.4.17\`。
+
+**验证**：
+
+- `pnpm run bundle` → `node scripts/build-desktop-core.mjs` → `pnpm run dist`；
+  zip 自检 74 个条目、`testzip=None`、顶层 `pet-xiaobai-0.4.17-win-x64/pet-xiaobai.exe` 存在。
+- asar md5 `d39a532366d92469f327678a97db392d`（`E:\verify` 与 `dist-app/win-unpacked` 一致），
+  asar 内 `package.json` 的 `version` 为 `0.4.17`。
+- 覆盖 `E:\verify`（保留 `data/`）并 detached 启动：`/health` 200（version 0.4.17，pid 29152、端口 2705，
+  以 `standalone-runtime.json` 为准）；`GET /pet-xiaobai/agent/mcp` 仍是 1 台服务（`us-xs-ui`）/ 44 个工具。
+  `E:\verify\data` 未改（appearance=glass、scheme 未写、mcp autoApproveReadOnly=true / approvalTimeoutSec=30、
+  settings-prefs `{"tab":"settings"}`）。
+- 运行注意：DSH `run_in_background` 起的 Electron 约 10 分钟后会随 job 退出；常驻请用 PowerShell
+  `Start-Process`（见 `ASSISTANT-HANDOFF.md`「注意事项」）。
+
+**仍待做**：设置 i18n、真实 DSH 宿主回归、Telegram / 飞书图片 / 导入导出原生对话框 / 暗色右键菜单的人工点验、
+无障碍细节、独立模式 Anthropic 原生 tools。
