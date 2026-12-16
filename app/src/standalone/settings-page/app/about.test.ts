@@ -39,6 +39,12 @@ test('aboutCard：详情卡默认收起，四行内容来自 boot 与 meta', () 
   assert.equal(link.attributes.href, 'https://example.test/pet-xiaobai');
   assert.equal(link.attributes.target, '_blank');
   assert.match(link.attributes.rel ?? '', /noopener/);
+  // 检查更新：指向 releases/latest，也是新窗口外链
+  const update = body.children[4]?.children[1] as FakeNode;
+  assert.equal(update.tag, 'a');
+  assert.equal(update.attributes.href, 'https://example.test/pet-xiaobai/releases/latest');
+  assert.equal(update.attributes.target, '_blank');
+  assert.match(update.textContent, /检查更新/);
 });
 
 test('renderAboutCard：挂到 #about-card；没有 meta 时写「读不到」而不是 undefined', () => {

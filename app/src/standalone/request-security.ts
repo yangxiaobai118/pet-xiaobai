@@ -62,6 +62,7 @@ function publicRead(req: IncomingMessage): boolean {
       '/standalone-ai/',
       '/standalone-ai/settings.js',
       '/standalone-ai/settings.css',
+      '/standalone-ai/scheme.js',
       '/standalone-ai/chat-panel.js',
       '/standalone-ai/icon.png',
       '/pet/',

@@ -44,6 +44,32 @@ describe('飞书：环境变量装配', () => {
     assert.equal(plan.config.allowAll, false);
   });
 
+  test('收图凭证：App ID / App Secret 两项都填才带上，单项忽略', () => {
+    const base = {
+      DSH_PET_FEISHU_VERIFICATION_TOKEN: 't',
+      DSH_PET_FEISHU_BOT_WEBHOOK: 'https://hook',
+      DSH_PET_FEISHU_ALLOWED_SENDERS: 'ou_a',
+    };
+    const both = feishuConfigFrom({
+      ...base,
+      DSH_PET_FEISHU_APP_ID: ' cli_x ',
+      DSH_PET_FEISHU_APP_SECRET: 'as',
+    });
+    assert.equal(both.ok, true);
+    if (both.ok) {
+      assert.equal(both.config.appId, 'cli_x', '环境变量值去掉首尾空白');
+      assert.equal(both.config.appSecret, 'as');
+    }
+    for (const partial of [{ DSH_PET_FEISHU_APP_ID: 'cli_x' }, { DSH_PET_FEISHU_APP_SECRET: 'as' }]) {
+      const plan = feishuConfigFrom({ ...base, ...partial });
+      assert.equal(plan.ok, true);
+      if (plan.ok) {
+        assert.equal(plan.config.appId, undefined, '只填 App ID 不生效');
+        assert.equal(plan.config.appSecret, undefined, '只填 App Secret 不生效');
+      }
+    }
+  });
+
   test('ALLOW_ALL=1 才放开；白名单可以空', () => {
     const plan = feishuConfigFrom({
       DSH_PET_FEISHU_VERIFICATION_TOKEN: 't',
@@ -134,6 +160,8 @@ describe('密钥文件 × 环境变量：环境变量优先', () => {
     enabled: true,
     verificationToken: 'file-token',
     botWebhook: 'https://file.test/hook',
+    appId: 'file-cli',
+    appSecret: 'file-secret',
     allowedSenders: ['file_sender'],
     allowedChats: ['file_chat'],
   };
@@ -143,12 +171,16 @@ describe('密钥文件 × 环境变量：环境变量优先', () => {
     assert.equal(fileOnly.ok, true);
     if (fileOnly.ok) {
       assert.equal(fileOnly.config.verificationToken, 'file-token');
+      assert.equal(fileOnly.config.appId, 'file-cli', '收图凭证也可以来自文件');
+      assert.equal(fileOnly.config.appSecret, 'file-secret');
       assert.deepEqual(fileOnly.config.allowedSenders, ['file_sender']);
       assert.deepEqual(fileOnly.config.allowedChats, ['file_chat']);
     }
     const overridden = feishuConfigFrom(
       {
         DSH_PET_FEISHU_VERIFICATION_TOKEN: 'env-token',
+        DSH_PET_FEISHU_APP_ID: 'env-cli',
+        DSH_PET_FEISHU_APP_SECRET: 'env-secret',
         DSH_PET_FEISHU_ALLOWED_SENDERS: 'env_sender, env_sender2',
       },
       FEISHU_FILE,
@@ -156,6 +188,8 @@ describe('密钥文件 × 环境变量：环境变量优先', () => {
     assert.equal(overridden.ok, true);
     if (overridden.ok) {
       assert.equal(overridden.config.verificationToken, 'env-token', '环境变量优先');
+      assert.equal(overridden.config.appId, 'env-cli', 'App ID 同样环境变量优先');
+      assert.equal(overridden.config.appSecret, 'env-secret');
       assert.deepEqual(overridden.config.allowedSenders, ['env_sender', 'env_sender2'], '白名单整份用环境变量');
       assert.equal(overridden.config.botWebhook, 'https://file.test/hook', '没被覆盖的仍用文件值');
     }

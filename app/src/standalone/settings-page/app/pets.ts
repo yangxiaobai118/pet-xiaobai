@@ -9,7 +9,7 @@
  * @module pet-xiaobai/src/standalone/settings-page/app/pets
  */
 
-import { applyAppearance, byId, callApi, markDirty, setStatus, state, syncSaveBar } from './core.ts';
+import { applyAppearance, applyScheme, byId, callApi, markDirty, setStatus, state, syncSaveBar } from './core.ts';
 import type { ConfigMap, GlobalsDraft, McpDraft, MemoryDraft, PetDraft, WeightsDraft } from './drafts.ts';
 import { FALLBACK_FONT, FALLBACK_PHYSICS, FALLBACK_WEIGHTS, DEFAULT_VOICE_ID } from './core.ts';
 import { confirmDialog } from './overlay.ts';
@@ -108,6 +108,8 @@ export function pickGlobals(main: unknown): GlobalsDraft {
       source.appearance === 'macos' || source.appearance === 'glass' || source.appearance === 'ios'
         ? source.appearance
         : 'classic',
+    // 配色模式：只认 light / dark / system，缺键/脏值回退 light（与首屏 scheme.js 同一口径）
+    scheme: source.scheme === 'dark' || source.scheme === 'system' ? source.scheme : 'light',
     voiceEnabled: source.voiceEnabled === true,
     voiceName: typeof source.voiceName === 'string' && source.voiceName ? source.voiceName : DEFAULT_VOICE_ID,
     // 识别实现：独立模式只有内置几家，缺值时留空——空值不提交，服务端保留原值
@@ -144,6 +146,7 @@ export function initDrafts(config: ConfigMap | null): void {
   state.config = config;
   // 外观：配置里有什么就套什么（缺键/脏值 → classic）。放在这里是因为每次保存成功都会回到这里。
   applyAppearance(config && config.main ? config.main.appearance : undefined);
+  applyScheme(config && config.main ? config.main.scheme : undefined);
   state.globals = pickGlobals(config?.main);
   state.pets = {};
   state.prompts = {};
@@ -303,6 +306,7 @@ export function petsBody(): Record<string, unknown> {
     confineToScreen: globals.confineToScreen,
     trayEnabled: globals.trayEnabled,
     appearance: globals.appearance,
+    scheme: globals.scheme,
     voiceEnabled: globals.voiceEnabled,
     voiceName: globals.voiceName,
     voiceVolume: globals.voiceVolume,

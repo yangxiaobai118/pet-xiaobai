@@ -67,7 +67,9 @@ test('numberField：空值与非法值不回写，合法值才回调', () => {
     max: 3600,
     step: 30,
   }) as unknown as FakeNode;
-  const input = row.children[1] as FakeNode;
+  const wrap = row.children[1] as FakeNode;
+  assert.equal(wrap.className, 'numberStepper');
+  const input = wrap.children[1] as FakeNode;
   assert.equal(input.min, '30');
   assert.equal(input.max, '3600');
   assert.equal(input.step, '30');
@@ -208,4 +210,33 @@ test('closeMenu 幂等；core 的 make 不接受 HTML 字符串子节点', () =>
   const child = node.children[0] as FakeNode;
   assert.equal(child.tag, '#text', '字符串一律进文本节点，不会被当成标记');
   assert.equal(child.textContent, '<b>x</b>');
+});
+
+test('numberField：− / + 步进按 min/max 夹取；Shift/Option + 方向键一次 10 步', () => {
+  registerDirtyBadge();
+  const seen: number[] = [];
+  const row = widgets.numberField('step-check', '间隔', 30, (value) => seen.push(value), {
+    min: 30,
+    max: 100,
+    step: 10,
+  }) as unknown as FakeNode;
+  const wrap = row.children[1] as FakeNode;
+  const [minus, input, plus] = wrap.children as FakeNode[];
+  assert.equal(minus.tag, 'button');
+  assert.equal(plus.tag, 'button');
+  assert.equal(minus.textContent, '−');
+  assert.equal(plus.textContent, '+');
+
+  minus.fire('click');
+  assert.deepEqual(seen, [], '已在最小值时点减号不触发改动');
+  plus.fire('click');
+  assert.deepEqual(seen, [40]);
+  assert.equal(input.value, '40');
+
+  input.fire('keydown', { key: 'ArrowUp', shiftKey: true, altKey: false, preventDefault() {} });
+  assert.deepEqual(seen, [40, 100], 'Shift + ↑ 一次 10 步并夹到上限');
+  plus.fire('click');
+  assert.deepEqual(seen, [40, 100], '已在最大值时点加号不触发改动');
+  input.fire('keydown', { key: 'ArrowDown', shiftKey: false, altKey: true, preventDefault() {} });
+  assert.equal(seen[seen.length - 1], 30, 'Option/Alt + ↓ 一次 10 步并夹到下限');
 });

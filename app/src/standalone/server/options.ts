@@ -7,6 +7,7 @@
  */
 import { type RegisteredRoute, type StandaloneLogger } from '../../core/host-api/context.ts';
 import type { Appearance } from '../../shared/appearance.ts';
+import type { Scheme } from '../../shared/scheme.ts';
 import { type RequestSecurity } from '../request-security.ts';
 import { type StandaloneSettingsService } from '../settings.ts';
 
@@ -34,6 +35,8 @@ export interface StandaloneServerOptions {
   ai?: StandaloneSettingsService;
   /** 设置页首屏外观来源；缺省读持久化 main.appearance。 */
   appearance?: () => Appearance;
+  /** 设置页首屏配色偏好来源（light / dark / system）；缺省读持久化 main.scheme。 */
+  scheme?: () => Scheme;
   /** 正文读取时限，仅供超时测试覆盖。 */
   bodyTimeoutMs?: number;
 }

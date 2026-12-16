@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { validateSettings, publicSettings } from './settings.ts';
 import {
+  schemeScript,
   settingsBootData,
   settingsPage,
   settingsPageWithAppearance,
@@ -115,18 +116,33 @@ test('public settings are an allowlist even if backend accidentally includes cre
   assert.equal(JSON.stringify(actual).includes('never expose'), false);
   assert.equal(JSON.stringify(actual).includes('never expose either'), false);
 });
-test('设置页首屏注入 data-appearance：合法值原样、脏值回退 classic', () => {
+test('设置页首屏注入 data-appearance / data-scheme-pref：合法值原样、脏值回退默认', () => {
   assert.match(
     settingsPageWithAppearance('glass'),
-    /^<!doctype html>\n<html lang="zh-CN" data-appearance="glass">/,
+    /^<!doctype html>\n<html lang="zh-CN" data-appearance="glass" data-scheme-pref="light">/,
     '服务端输出首屏属性，脚本未到位前也不会先闪 classic',
   );
   assert.match(
     settingsPageWithAppearance('not-a-theme'),
-    /^<!doctype html>\n<html lang="zh-CN" data-appearance="classic">/,
+    /^<!doctype html>\n<html lang="zh-CN" data-appearance="classic" data-scheme-pref="light">/,
     '脏值必须回退 classic',
   );
-  assert.match(settingsPageWithAppearance(undefined), /data-appearance="classic"/);
+  assert.match(settingsPageWithAppearance(undefined), /data-appearance="classic" data-scheme-pref="light"/);
+  assert.match(
+    settingsPageWithAppearance('ios', 'dark'),
+    /data-appearance="ios" data-scheme-pref="dark"/,
+    '配色模式原样注入',
+  );
+  assert.match(
+    settingsPageWithAppearance('ios', 'system'),
+    /data-appearance="ios" data-scheme-pref="system"/,
+    '跟随系统注入 system，由首屏脚本解析',
+  );
+  assert.match(
+    settingsPageWithAppearance('ios', 'not-a-scheme'),
+    /data-appearance="ios" data-scheme-pref="light"/,
+    '脏配色回退 light',
+  );
 });
 test('九分区各就各位：导航与面板一一对应，两套保存各在自己的分区里', () => {
   const TABS = ['dash', 'chat', 'assistant', 'model', 'mcp', 'plugins', 'pets', 'memory', 'settings'];
@@ -211,6 +227,7 @@ test('设置页启动数据：关于卡的仓库指向本项目分支，不用 p
   const boot = settingsBootData();
   assert.match(boot, /"repoUrl":"https:\/\/github\.com\/yangxiaobai118\/pet-xiaobai"/);
   assert.doesNotMatch(boot, /"repoUrl":"https:\/\/github\.com\/PC2005-cloud\//);
+  assert.match(boot, /"releasesUrl":"https:\/\/github\.com\/yangxiaobai118\/pet-xiaobai\/releases\/latest"/);
 });
 
 test('折叠卡铺满设置页：模型连接 / 安全 / 插件说明；吸底保存条有常驻提示位', () => {
@@ -232,4 +249,29 @@ test('响应式外壳：viewport 适配刘海屏 + 输入法；1023 以下顶部
   assert.match(settingsStyle, /\.shell\.shell\{[^}]*height:100dvh/);
   assert.match(settingsStyle, /@media \(max-width:767px\)/);
   assert.match(settingsStyle, /\.scroll \.grid2,\.scroll \.grid3\{grid-template-columns:minmax\(0,1fr\)\}/);
+});
+
+test('设置搜索壳层：输入框、结果容器与快捷键都在；P1 交互不依赖浏览器存储', () => {
+  assert.match(settingsPage, /id="settings-search"/);
+  assert.match(settingsPage, /id="settings-search-results"/);
+  assert.match(settingsPage, /aria-keyshortcuts="Control\+K Meta\+K"/);
+  assert.match(settingsPage, /<script src="\/standalone-ai\/scheme\.js"><\/script>/);
+  assert.match(settingsPage, /id="toast-host"/);
+  assert.match(settingsStyle, /\.toastHost\{/);
+  assert.match(settingsStyle, /\.searchBox\{/);
+  assert.match(settingsStyle, /\.searchResults\{/);
+});
+
+test('配色模式：首屏脚本在 CSS 前解析 system；四套外观都有深色覆盖', () => {
+  assert.match(
+    settingsPage,
+    /<script src="\/standalone-ai\/scheme\.js"><\/script><link rel="stylesheet" href="\/standalone-ai\/settings\.css">/,
+  );
+  assert.match(schemeScript, /data-scheme-pref/);
+  assert.match(schemeScript, /prefers-color-scheme: dark/);
+  assert.match(settingsStyle, /html\[data-scheme=dark\]\{/);
+  assert.match(settingsStyle, /color-scheme:dark/);
+  for (const theme of ['macos', 'ios', 'glass']) {
+    assert.match(settingsStyle, new RegExp('html\\[data-scheme=dark\\]\\[data-appearance=' + theme + '\\]'));
+  }
 });

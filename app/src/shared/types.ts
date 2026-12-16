@@ -5,6 +5,7 @@
  * @module pet-xiaobai/src/shared/types
  */
 import type { Appearance } from './appearance.ts';
+import type { Scheme } from './scheme.ts';
 
 /** 支持的角落。 */
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
@@ -126,6 +127,8 @@ export interface Pet {
   /** 条目级：外观主题（设置页「外观」卡与右键「外观 ▸」写的是同一个字段）。
    *  缺失或非法时由宿主回退 classic；菜单渲染也按它给根节点写 data-appearance。 */
   appearance?: Appearance;
+  /** 全局配色偏好（light / dark / system）：菜单渲染按它写根节点 data-scheme，设置页与菜单共用。 */
+  scheme?: Scheme;
   extra?: boolean;
   assetRoot?: string;
   /** 全局默认：事件刷新周期（秒，事件名 → 间隔；整段替换，缺的键由消费端各自兜底）。

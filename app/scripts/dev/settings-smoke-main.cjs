@@ -223,12 +223,36 @@ const STEP_DEFS = [
   if (groupTitles.join('/') !== '概览/配置/桌宠/应用') {
     problems.push('侧栏分组标题不对：' + groupTitles.join('/'));
   }
+  // P1：设置搜索——搜「模型连接」应出现结果，点它切到模型分区并展开折叠卡。
+  S.tab('dash');
+  const search = S.need(S.q('#settings-search'), '搜索框 #settings-search');
+  S.fill(search, '模型连接', '#settings-search');
+  await S.waitFor(
+    '搜索出现结果',
+    () => S.q('#settings-search-results') && !S.q('#settings-search-results').hidden && S.qa('#settings-search-results .searchItem').length > 0,
+    8000,
+  );
+  const hit = S.qa('#settings-search-results .searchItem').find((node) => S.text(node).indexOf('模型连接') >= 0);
+  if (!hit) problems.push('搜索没有命中「模型连接」');
+  else {
+    S.click(hit, '搜索结果「模型连接」');
+    await S.waitFor('搜索切到模型分区', () => S.text(S.q('#page-title')) === '模型' && S.panel('model') && !S.panel('model').hidden, 8000);
+    await S.waitFor('搜索结果展开模型连接', () => S.q('#model-connect') && S.q('#model-connect').open === true, 4000);
+    await S.sleep(200);
+    const prefs = await fetch('/standalone-ai/prefs', { credentials: 'same-origin', cache: 'no-store' })
+      .then((response) => response.json())
+      .catch(() => null);
+    if (!prefs || prefs.tab !== 'model') {
+      problems.push('上次分区没有记住（应回 model，实际：' + JSON.stringify(prefs) + '）');
+    }
+  }
   if (problems.length > 0) throw new Error(problems.join('；'));
   return (
     '九个分区都点得开：标题、选中态与面板内容都跟着变（' +
     tabs.length +
     ' 个分区）；侧栏四组标题 = ' +
-    groupTitles.join(' / ')
+    groupTitles.join(' / ') +
+    '；搜索「模型连接」命中并展开对应折叠卡；分区偏好写入 /standalone-ai/prefs'
   );
 })()`,
   },
@@ -303,6 +327,23 @@ const STEP_DEFS = [
     if (!pressed) problems.push('点「' + label + '」后胶囊整排被重画，却找不到它了');
     else if (pressed.getAttribute('aria-pressed') !== 'true') problems.push('点「' + label + '」后 aria-pressed 不是 true');
   }
+  // 配色模式：点「深色」立即切 data-scheme，再切回「浅色」（不把深色写进后面保存的配置）。
+  const schemeDark = S.byText('#settings-cards .chip', '深色');
+  if (!schemeDark) problems.push('设置分区没有配色模式「深色」chip');
+  else {
+    S.click(schemeDark, '配色模式「深色」');
+    await S.sleep(200);
+    const darkNow = document.documentElement.getAttribute('data-scheme');
+    if (darkNow !== 'dark') problems.push('点「深色」后 data-scheme 是「' + String(darkNow) + '」，应为「dark」');
+    const schemeLight = S.byText('#settings-cards .chip', '浅色');
+    if (!schemeLight) problems.push('点深色后找不到配色模式「浅色」chip');
+    else {
+      S.click(schemeLight, '配色模式「浅色」');
+      await S.sleep(200);
+      const lightNow = document.documentElement.getAttribute('data-scheme');
+      if (lightNow !== 'light') problems.push('点「浅色」后 data-scheme 是「' + String(lightNow) + '」，应为「light」');
+    }
+  }
   // 开关：只改本地草稿，不点保存就不写盘。自启那个按钮会写 HKCU 注册表，冒烟不点。
   const notify = S.q('#settings-cards #g-notify');
   if (!notify) problems.push('设置分区没有「系统通知」开关（#g-notify）');
@@ -336,6 +377,7 @@ const STEP_DEFS = [
   await S.waitFor('保存条 config 按钮置灰', () => !S.q('#save-bar-config') || S.q('#save-bar-config').disabled, 15000);
   return (
     '外观 macos / glass / ios / classic 四套都跟着 <html data-appearance> 变、选中态正确，最后切回 classic；' +
+    '配色模式「深色 / 浅色」切换 data-scheme 并切回浅色；' +
     '「系统通知」开关点一次状态翻转并点回原值；autostart 只读校验，未点击（会写 HKCU Run）；' +
     '吸底保存条出现后用它的「保存设置」提交成功（第二入口同函数）'
   );

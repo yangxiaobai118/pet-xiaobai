@@ -18,26 +18,46 @@ const TOKEN = 'verification-token-1';
 const WEBHOOK = 'https://open.feishu.test/open-apis/bot/v2/hook/abc';
 const NOW = Date.UTC(2024, 0, 2, 3, 4, 5);
 
+/** 一次假 fetch 响应（文本回执 / 图片字节共用）。 */
+interface FakeReceipt {
+  readonly status?: number;
+  readonly body?: unknown;
+  readonly bytes?: Uint8Array;
+  readonly headers?: Record<string, string>;
+}
+
 /** 一次被假 fetch 记下来的请求。 */
 interface Recorded {
   readonly url: string;
   readonly body: Record<string, unknown>;
+  readonly headers: Record<string, string>;
 }
 
 /** 假 fetch：记录请求，按队列回执（用完回 `{code:0}`）。 */
-function fakeFetch(receipts: { status?: number; body?: unknown }[] = []): {
+function fakeFetch(receipts: FakeReceipt[] = []): {
   fetchImpl: typeof fetch;
   calls: Recorded[];
 } {
   const calls: Recorded[] = [];
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
-    calls.push({ url: String(input), body });
+    const headers: Record<string, string> = {};
+    new Headers(init?.headers).forEach((value, key) => {
+      headers[key.toLowerCase()] = value;
+    });
+    calls.push({ url: String(input), body, headers });
     const next = receipts.shift() ?? { body: { code: 0, msg: 'success' } };
+    const bytes = next.bytes ?? new Uint8Array();
     return {
       ok: (next.status ?? 200) < 400,
       status: next.status ?? 200,
+      headers: new Headers(next.headers ?? {}),
       json: async () => next.body ?? { code: 0 },
+      arrayBuffer: async () => {
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        return copy.buffer;
+      },
     } as unknown as Response;
   }) as typeof fetch;
   return { fetchImpl, calls };
@@ -57,7 +77,7 @@ function sentText(record: Recorded | undefined): string {
   return content !== null && typeof content === 'object' ? String((content as { text?: unknown }).text ?? '') : '';
 }
 
-/** 一条飞书 2.0 文本消息事件。 */
+/** 一条飞书 2.0 消息事件（文本 / 图片共用）。 */
 function messageEvent(options: {
   token?: string;
   eventId?: string;
@@ -65,8 +85,10 @@ function messageEvent(options: {
   senderId?: string;
   text?: string;
   messageType?: string;
+  imageKey?: string;
   senderType?: string;
 }): Record<string, unknown> {
+  const messageType = options.messageType ?? 'text';
   return {
     schema: '2.0',
     header: {
@@ -85,8 +107,10 @@ function messageEvent(options: {
         message_id: 'om_1',
         chat_id: options.chatId ?? 'oc_chat',
         chat_type: 'p2p',
-        message_type: options.messageType ?? 'text',
-        content: JSON.stringify({ text: options.text ?? '你好' }),
+        message_type: messageType,
+        content: JSON.stringify(
+          messageType === 'image' ? { image_key: options.imageKey ?? 'img_key_1' } : { text: options.text ?? '你好' },
+        ),
       },
     },
   };
@@ -219,6 +243,194 @@ describe('飞书入站：解析与白名单', () => {
     assert.deepEqual(again, { kind: 'ignored', reason: '重复投递' });
     await new Promise((resolve) => setTimeout(resolve, 5));
     assert.equal(calls.length, 1);
+  });
+});
+
+describe('飞书图片消息（App ID / App Secret）', () => {
+  /** 一张最小 PNG 头（只用于断言字节原样交给桥接层）。 */
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  /** 换 tenant_access_token 的回执。 */
+  const tokenReceipt = (): FakeReceipt => ({
+    body: { code: 0, msg: 'ok', tenant_access_token: 'tenant-token-1', expire: 7200 },
+  });
+
+  /** 下载图片的回执。 */
+  const imageReceipt = (contentType = 'image/png', bytes: Uint8Array = PNG): FakeReceipt => ({
+    bytes,
+    headers: { 'content-type': contentType, 'content-length': String(bytes.byteLength) },
+  });
+
+  /** 配了收图凭证的通道：假 fetch 按队列回执（先换 token，再下图片，最后是出站提示）。 */
+  function imageChannelOf(
+    receipts: FakeReceipt[] = [],
+    overrides: Partial<Parameters<typeof createFeishuChannel>[0]> = {},
+  ) {
+    const { fetchImpl, calls } = fakeFetch(receipts);
+    const created = createFeishuChannel({
+      verificationToken: TOKEN,
+      botWebhook: WEBHOOK,
+      allowedSenders: ['ou_owner'],
+      allowedChats: [],
+      allowAll: false,
+      appId: 'cli_app',
+      appSecret: 'app-secret',
+      now: () => NOW,
+      fetchImpl,
+      ...overrides,
+    });
+    return { channel: created.channel, calls };
+  }
+
+  test('换 tenant token 后按 message_id + image_key 下载，交出带 image 的入站消息', async () => {
+    const { channel, calls } = imageChannelOf([tokenReceipt(), imageReceipt()]);
+    const payload = messageEvent({ eventId: 'ev-img-1', messageType: 'image', imageKey: 'img_key_1' });
+    const outcome = await channel.handleWebhook(payload, {});
+    assert.equal(outcome.kind, 'accepted');
+    const message = outcome.kind === 'accepted' ? outcome.messages[0] : undefined;
+    assert.equal(message?.channelId, 'feishu');
+    assert.equal(message?.conversationId, 'oc_chat');
+    assert.equal(message?.senderId, 'ou_owner');
+    assert.equal(message?.text, '', '纯图片没有正文');
+    assert.deepEqual(message?.image, { mediaType: 'image/png', data: PNG });
+
+    assert.equal(calls.length, 2, '只有换 token 与下载两次请求');
+    assert.equal(calls[0]?.url, 'https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal');
+    assert.deepEqual(calls[0]?.body, { app_id: 'cli_app', app_secret: 'app-secret' });
+    assert.equal(calls[1]?.url, 'https://open.feishu.cn/open-apis/im/v1/messages/om_1/resources/img_key_1?type=image');
+    assert.equal(calls[1]?.headers.authorization, 'Bearer tenant-token-1');
+
+    const again = await channel.handleWebhook(payload, {});
+    assert.deepEqual(again, { kind: 'ignored', reason: '重复投递' });
+    assert.equal(calls.length, 2, '重投不再下载');
+  });
+
+  test('tenant token 缓存到过期前 60 秒；过期后重新换', async () => {
+    let clock = NOW;
+    const { channel, calls } = imageChannelOf(
+      [tokenReceipt(), imageReceipt(), imageReceipt(), tokenReceipt(), imageReceipt()],
+      { now: () => clock },
+    );
+    const first = await channel.handleWebhook(messageEvent({ eventId: 'ev-c-1', messageType: 'image' }), {});
+    assert.equal(first.kind, 'accepted');
+    const second = await channel.handleWebhook(messageEvent({ eventId: 'ev-c-2', messageType: 'image' }), {});
+    assert.equal(second.kind, 'accepted');
+    const tokenCalls = (): number => calls.filter((one) => one.url.includes('tenant_access_token')).length;
+    assert.equal(tokenCalls(), 1, '同一时段只换一次 token');
+    clock = NOW + (7200 - 60) * 1000 + 1;
+    const third = await channel.handleWebhook(messageEvent({ eventId: 'ev-c-3', messageType: 'image' }), {});
+    assert.equal(third.kind, 'accepted');
+    assert.equal(tokenCalls(), 2, '过期后重新换');
+  });
+
+  test('image/jpg 归一化成 image/jpeg；未知 MIME 拒收并回提示', async () => {
+    const jpg = imageChannelOf([tokenReceipt(), imageReceipt('image/jpg; charset=binary')]);
+    const ok = await jpg.channel.handleWebhook(messageEvent({ eventId: 'ev-jpg', messageType: 'image' }), {});
+    assert.equal(ok.kind === 'accepted' ? ok.messages[0]?.image?.mediaType : '', 'image/jpeg');
+
+    const bad = imageChannelOf([tokenReceipt(), imageReceipt('text/html')]);
+    const outcome = await bad.channel.handleWebhook(messageEvent({ eventId: 'ev-bad-mime', messageType: 'image' }), {});
+    assert.equal(outcome.kind, 'ignored');
+    assert.match(String(bad.channel.describe?.().lastError), /图片格式不支持/);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.match(sentText(bad.calls[bad.calls.length - 1]), /图片没收下来/);
+  });
+
+  test('下载失败 / 空图 / 超 20 MiB：写 lastError、回一句重发提示，不进执行核', async () => {
+    const notFound = imageChannelOf([tokenReceipt(), { status: 404 }]);
+    const a = await notFound.channel.handleWebhook(messageEvent({ eventId: 'ev-404', messageType: 'image' }), {});
+    assert.equal(a.kind, 'ignored');
+    assert.match(String(notFound.channel.describe?.().lastError), /图片下载失败：HTTP 404/);
+
+    const empty = imageChannelOf([
+      tokenReceipt(),
+      { bytes: new Uint8Array(), headers: { 'content-type': 'image/png' } },
+    ]);
+    const b = await empty.channel.handleWebhook(messageEvent({ eventId: 'ev-empty', messageType: 'image' }), {});
+    assert.equal(b.kind, 'ignored');
+    assert.match(String(empty.channel.describe?.().lastError), /图片为空/);
+
+    const huge = imageChannelOf([
+      tokenReceipt(),
+      {
+        bytes: PNG,
+        headers: { 'content-type': 'image/png', 'content-length': String(20 * 1024 * 1024 + 1) },
+      },
+    ]);
+    const c = await huge.channel.handleWebhook(messageEvent({ eventId: 'ev-huge', messageType: 'image' }), {});
+    assert.equal(c.kind, 'ignored');
+    assert.match(String(huge.channel.describe?.().lastError), /图片过大/);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.match(sentText(huge.calls[huge.calls.length - 1]), /图片没收下来/);
+  });
+
+  test('换 token 被拒（HTTP 200 但 code 非 0）：不下载、写原因、回提示；apiBase 可注入', async () => {
+    const { channel, calls } = imageChannelOf([{ body: { code: 99991663, msg: 'app secret invalid' } }], {
+      apiBase: 'https://api.feishu.test/',
+    });
+    const outcome = await channel.handleWebhook(messageEvent({ eventId: 'ev-token-bad', messageType: 'image' }), {});
+    assert.equal(outcome.kind, 'ignored');
+    assert.equal(calls[0]?.url, 'https://api.feishu.test/open-apis/auth/v3/tenant_access_token/internal');
+    assert.equal(
+      calls.some((one) => one.url.includes('/resources/')),
+      false,
+      'token 没换到就不请求图片',
+    );
+    assert.match(String(channel.describe?.().lastError), /飞书 tenant token 获取失败：app secret invalid/);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.match(sentText(calls[calls.length - 1]), /图片没收下来/);
+  });
+
+  test('只填一半凭证或字段缺失：不发网络请求，按旧口径 / 缺字段提示', async () => {
+    const half = imageChannelOf([], { appSecret: undefined });
+    const a = await half.channel.handleWebhook(messageEvent({ eventId: 'ev-half', messageType: 'image' }), {});
+    assert.equal(a.kind, 'ignored');
+    assert.equal(
+      half.calls.every((one) => one.url === WEBHOOK),
+      true,
+      '没有凭证时只发提示，不换 token',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.match(sentText(half.calls[0]), /暂不支持图片消息（飞书通道还没配收图凭证）/);
+
+    const noKey = imageChannelOf([], {});
+    const payload = messageEvent({ eventId: 'ev-nokey', messageType: 'image' });
+    const record = payload as { event: { message: Record<string, unknown> } };
+    record.event.message.content = JSON.stringify({});
+    const b = await noKey.channel.handleWebhook(payload, {});
+    assert.equal(b.kind, 'ignored');
+    assert.match(String(noKey.channel.describe?.().lastError), /缺少 message_id 或 image_key/);
+    assert.equal(
+      noKey.calls.every((one) => one.url === WEBHOOK),
+      true,
+    );
+  });
+
+  test('待确认期间发图片：不下载，只提醒去裁决', async () => {
+    const { channel, calls } = imageChannelOf([tokenReceipt(), imageReceipt()]);
+    const card: ApprovalCard = {
+      id: '3f2a1b4c-0000-4000-8000-000000000000',
+      riskLevel: 2,
+      riskLabel: 'L2 写文件',
+      tool: 'builtin:file.write',
+      argsSummary: 'a.txt',
+      reason: '写文件需要确认',
+      expiresAt: NOW + 30_000,
+      verdict: 'pending',
+    };
+    const waiting = channel.awaitApproval({ card, conversationId: 'oc_chat' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const outcome = await channel.handleWebhook(messageEvent({ eventId: 'ev-img-wait', messageType: 'image' }), {});
+    assert.deepEqual(outcome, { kind: 'ignored', reason: '审批等待中' });
+    assert.equal(
+      calls.some((one) => one.url.includes('tenant_access_token')),
+      false,
+      '待确认期间不发起下载',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.match(sentText(calls[calls.length - 1]), /这条消息等确认完再发一次/);
+    channel.settleApproval?.(card.id, 'approved');
+    assert.equal(await waiting, 'aborted');
   });
 });
 

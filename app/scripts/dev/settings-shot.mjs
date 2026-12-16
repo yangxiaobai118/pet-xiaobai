@@ -42,6 +42,7 @@ function parseArgs(argv) {
     out: join(PACKAGE_ROOT, 'shots', 'settings.png'),
     width: 1680,
     appearance: 'classic',
+    scheme: 'light',
     seed: false,
     seedPack: false,
     seedPlugin: false,
@@ -65,6 +66,12 @@ function parseArgs(argv) {
         throw new Error(`--appearance 只支持 ${[...APPEARANCES].join(' / ')}，收到：${value}`);
       }
       options.appearance = value;
+      i += 1;
+    } else if (key === '--scheme' && value !== undefined) {
+      if (!['light', 'dark', 'system'].includes(value)) {
+        throw new Error(`--scheme 只支持 light / dark / system，收到：${value}`);
+      }
+      options.scheme = value;
       i += 1;
     } else if (key === '--seed') {
       options.seed = true;
@@ -157,7 +164,7 @@ mkdirSync(dataDir, { recursive: true });
 // 外观写进同一份 main 配置，设置页启动读 /config 后会把它落到 <html data-appearance>。
 writeFileSync(
   join(dataDir, 'main-config.jsonc'),
-  JSON.stringify({ appearance: options.appearance, pets: [{ id: 'main', display: 'web' }] }),
+  JSON.stringify({ appearance: options.appearance, scheme: options.scheme, pets: [{ id: 'main', display: 'web' }] }),
   'utf8',
 );
 

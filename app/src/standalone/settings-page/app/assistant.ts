@@ -7,7 +7,7 @@
  * @module pet-xiaobai/src/standalone/settings-page/app/assistant
  */
 
-import { byId, callApi, setStatus } from './core.ts';
+import { byId, callApi, setStatus, showToast } from './core.ts';
 import { loadOverview, overview, setOverviewData } from './overview.ts';
 import { confirmDialog } from './overlay.ts';
 
@@ -26,6 +26,8 @@ export interface AssistantChannelRow {
   botWebhook: string;
   encryptKey: string;
   signSecret: string;
+  appId: string;
+  appSecret: string;
   inboundSecret: string;
   botToken: string;
   hasBotToken: boolean;
@@ -33,6 +35,8 @@ export interface AssistantChannelRow {
   hasBotWebhook: boolean;
   hasEncryptKey: boolean;
   hasSignSecret: boolean;
+  hasAppId: boolean;
+  hasAppSecret: boolean;
   hasInboundSecret: boolean;
 }
 
@@ -224,6 +228,8 @@ export function assistantChannelEnvName(type: string, field: string): string {
       botWebhook: 'DSH_PET_FEISHU_BOT_WEBHOOK',
       encryptKey: 'DSH_PET_FEISHU_ENCRYPT_KEY',
       signSecret: 'DSH_PET_FEISHU_SIGN_SECRET', // secret-scan: ignore —— 是环境变量名，不是密钥值
+      appId: 'DSH_PET_FEISHU_APP_ID',
+      appSecret: 'DSH_PET_FEISHU_APP_SECRET', // secret-scan: ignore —— 是环境变量名，不是密钥值
       allowedSenders: 'DSH_PET_FEISHU_ALLOWED_SENDERS',
       allowedChats: 'DSH_PET_FEISHU_ALLOWED_CHATS',
     },
@@ -255,11 +261,15 @@ export function assistantChannelDraft(config: { channels?: unknown[] } | null): 
     botWebhook: '',
     encryptKey: '',
     signSecret: '',
+    appId: '',
+    appSecret: '',
     inboundSecret: '',
     hasVerificationToken: one.hasVerificationToken === true,
     hasBotWebhook: one.hasBotWebhook === true,
     hasEncryptKey: one.hasEncryptKey === true,
     hasSignSecret: one.hasSignSecret === true,
+    hasAppId: one.hasAppId === true,
+    hasAppSecret: one.hasAppSecret === true,
     hasInboundSecret: one.hasInboundSecret === true,
     botToken: '',
     hasBotToken: one.hasBotToken === true,
@@ -298,6 +308,8 @@ export function assistantChannelBody(): { channels: Record<string, unknown>[] } 
       const bot = String(row.botWebhook || '').trim();
       const encrypt = String(row.encryptKey || '').trim();
       const sign = String(row.signSecret || '').trim();
+      const app = String(row.appId || '').trim();
+      const appSecret = String(row.appSecret || '').trim();
       return {
         ...base,
         allowedChats: assistantListOf(row.allowedChats),
@@ -305,6 +317,8 @@ export function assistantChannelBody(): { channels: Record<string, unknown>[] } 
         ...(bot === '' ? {} : { botWebhook: bot }),
         ...(encrypt === '' ? {} : { encryptKey: encrypt }),
         ...(sign === '' ? {} : { signSecret: sign }),
+        ...(app === '' ? {} : { appId: app }),
+        ...(appSecret === '' ? {} : { appSecret }),
       };
     }),
   };
@@ -378,6 +392,8 @@ export function addAssistantChannel(type: AssistantChannelType): void {
     botWebhook: '',
     encryptKey: '',
     signSecret: '',
+    appId: '',
+    appSecret: '',
     inboundSecret: '',
     botToken: '',
     hasBotToken: false,
@@ -385,6 +401,8 @@ export function addAssistantChannel(type: AssistantChannelType): void {
     hasBotWebhook: false,
     hasEncryptKey: false,
     hasSignSecret: false,
+    hasAppId: false,
+    hasAppSecret: false,
     hasInboundSecret: false,
   });
   assistantChannelView.dirty = true;
@@ -513,6 +531,7 @@ export async function saveAssistantChannels(overwrite?: boolean, successNote?: s
       assistantChannelView.overwrite = result.needOverwrite === true;
       assistantChannelView.note = String(result.message || '保存失败。');
       assistantChannelView.noteBad = true;
+      showToast(assistantChannelView.note, 'error');
       // 被拒的那几条展开：红字就在那一行下面，不展开等于没提示。
       for (const key of Object.keys(issues)) {
         const row = Array.isArray(assistantChannelView.draft) ? assistantChannelView.draft[Number(key)] : null;
@@ -539,6 +558,7 @@ export async function saveAssistantChannels(overwrite?: boolean, successNote?: s
             pendingAfter.map((one) => String(one.label || one.id)).join('、') +
             ' 还没生效：原因见上面「未启用」卡（最常见是白名单没填）。');
       assistantChannelView.noteBad = false;
+      showToast(assistantChannelView.note, 'ok');
       const savedChannels = result.config && Array.isArray(result.config.channels) ? result.config.channels : [];
       assistantChannelView.savedIds = new Set(savedChannels.map((one) => String((one as { id?: unknown }).id || '')));
       // 保存完把表单收起来：列表回到一行摘要，一眼看到「现在是什么状态」。
@@ -547,6 +567,7 @@ export async function saveAssistantChannels(overwrite?: boolean, successNote?: s
   } catch (error) {
     assistantChannelView.note = error instanceof Error ? error.message : String(error);
     assistantChannelView.noteBad = true;
+    showToast(assistantChannelView.note, 'error');
   } finally {
     assistantChannelView.saving = false;
     renderAssistant();
@@ -567,10 +588,12 @@ export async function reloadAssistantChannels(): Promise<void> {
       assistantChannelView.dirty = false;
       assistantChannelView.note = '已按文件重新装配通道。';
       assistantChannelView.noteBad = false;
+      showToast(assistantChannelView.note, 'ok');
     }
   } catch (error) {
     assistantChannelView.note = error instanceof Error ? error.message : String(error);
     assistantChannelView.noteBad = true;
+    showToast(assistantChannelView.note, 'error');
   }
   renderAssistant();
 }

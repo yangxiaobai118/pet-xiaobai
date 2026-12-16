@@ -29,6 +29,7 @@ import type { Pet } from './types.ts';
 const ENTRY_FIELDS: Array<keyof Pet> = [
   'animations',
   'appearance',
+  'scheme',
   'animationWeights',
   'eventsRefreshSec',
   'physics',

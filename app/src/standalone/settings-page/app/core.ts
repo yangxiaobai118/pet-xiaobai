@@ -32,10 +32,16 @@ export interface SettingsBoot {
   readonly appearances: readonly string[];
   readonly appearanceLabels: Record<string, string>;
   readonly appearanceHints: Record<string, string>;
+  /** 配色模式（light / dark / system）与文案。 */
+  readonly schemes: readonly string[];
+  readonly schemeLabels: Record<string, string>;
+  readonly schemeHints: Record<string, string>;
   /** 安装包版本（关于卡用；读不到时为空串）。 */
   readonly version?: string;
   /** 源码仓库地址（关于卡用；读不到时为空串）。 */
   readonly repoUrl?: string;
+  /** 发布页地址（关于卡的「检查更新」；读不到时为空串）。 */
+  readonly releasesUrl?: string;
   readonly voices: readonly VoiceOption[];
   readonly defaultVoice: string;
   readonly fonts: readonly string[];
@@ -157,6 +163,23 @@ export function applyAppearance(value: unknown): void {
   root.setAttribute('data-appearance', name);
 }
 
+/**
+ * 应用配色模式：把 light / dark / system 写到 `<html data-scheme-pref>`，并把 system 按
+ * 系统的 prefers-color-scheme 解析成实际的 `data-scheme`（CSS 只认后者）。
+ * 与 applyAppearance 一样，测试替身没有 documentElement / matchMedia 时尽力而为。
+ */
+export function applyScheme(value: unknown): void {
+  const root = typeof document === 'undefined' ? null : document.documentElement;
+  if (!root || typeof root.setAttribute !== 'function') return;
+  const pref = value === 'dark' || value === 'system' ? value : 'light';
+  root.setAttribute('data-scheme-pref', pref);
+  let dark = pref === 'dark';
+  if (pref === 'system' && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  root.setAttribute('data-scheme', dark ? 'dark' : 'light');
+}
+
 /** `make` 的合法子节点：假值一律跳过（方便 `cond ? node : null` 这种写法）。 */
 export type MakeChild = Node | string | number | null | undefined | false;
 
@@ -276,6 +299,51 @@ export function setStatus(node: HTMLElement | null, text: string, kind?: 'error'
   node.textContent = text;
   node.dataset.error = kind === 'error' ? 'true' : 'false';
   node.dataset.ok = kind === 'ok' ? 'true' : 'false';
+  // P2：成功 / 失败的回执统一在右下角再弹一条 toast；行内状态保留（失败要能逐行读）。
+  if (text !== '' && (kind === 'ok' || kind === 'error')) showToast(text, kind);
+}
+
+/** toast 文案的短期去重（同一句话 1.2 秒内只弹一次，避免一次保存更新多个状态行时刷屏）。 */
+let lastToastText = '';
+let lastToastAt = 0;
+
+/**
+ * 右下角 toast（P2 状态反馈统一）：成功、失败、提示都走这里。
+ *
+ * 宿主是 chrome 里的 `#toast-host`；页面没有挂载点时静默跳过（单测的假 DOM 就不装它）。
+ * 自动消失：成功 2.8 秒、失败 4.5 秒；点击可提前关闭；默认最多同时 3 条。
+ *
+ * @param text - 要显示的文案。
+ * @param kind - 语义（影响左侧色条与角色）。
+ */
+export function showToast(text: string, kind: 'ok' | 'error' | 'info' = 'info'): void {
+  const host = byId('toast-host');
+  if (!host || text === '') return;
+  const now = Date.now();
+  if (text === lastToastText && now - lastToastAt < 1200) return;
+  lastToastText = text;
+  lastToastAt = now;
+  while (host.children.length >= 3) {
+    const oldest = host.firstElementChild as HTMLElement | null;
+    if (!oldest) break;
+    oldest.remove();
+  }
+  const toast = make('div', {
+    class: 'toast',
+    'data-kind': kind,
+    role: kind === 'error' ? 'alert' : 'status',
+    title: '点击关闭',
+    text,
+  });
+  const dismiss = (): void => {
+    toast.classList.add('out');
+    const timer = globalThis.setTimeout(() => toast.remove(), 180);
+    (timer as unknown as { unref?: () => void }).unref?.();
+  };
+  toast.addEventListener('click', dismiss);
+  host.append(toast);
+  const timer = globalThis.setTimeout(dismiss, kind === 'error' ? 4500 : 2800);
+  (timer as unknown as { unref?: () => void }).unref?.();
 }
 
 /** 草稿种类：宠物 / 设置共读一份 `/config`；模型表单是独立的一套。 */

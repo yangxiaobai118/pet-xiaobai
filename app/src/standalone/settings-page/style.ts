@@ -13,7 +13,7 @@ export const settingsStyle = `:root{
   color-scheme:light;
   --dsw-static-neutral-bluish-00:#fff;--dsw-static-neutral-bluish-50:#f9fafb;--dsw-static-neutral-bluish-75:#f1f3f5;
   --dsw-static-neutral-bluish-100:#ebeef2;--dsw-static-neutral-bluish-200:#e1e5ee;--dsw-static-neutral-bluish-300:#cfd3d6;
-  --dsw-static-neutral-bluish-600:#81858c;--dsw-static-neutral-bluish-700:#61666b;--dsw-static-neutral-bluish-1000:#0f1115;
+  --dsw-static-neutral-bluish-600:#6b7280;--dsw-static-neutral-bluish-700:#61666b;--dsw-static-neutral-bluish-1000:#0f1115;
   --dsw-static-blue-500:#3b82f6;--dsw-static-red-500:#ef4444;--dsw-static-green-600:#15803d;
   --dsw-alias-bg-base:var(--dsw-static-neutral-bluish-50);--dsw-alias-bg-layer-2:var(--dsw-static-neutral-bluish-00);
   --dsw-alias-label-primary:var(--dsw-static-neutral-bluish-1000);--dsw-alias-label-secondary:var(--dsw-static-neutral-bluish-700);
@@ -68,6 +68,28 @@ a{color:var(--dsw-static-blue-500)}
 .topbar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;height:56px;padding:0 30px;background:var(--dsw-alias-bg-layer-2);border-bottom:1px solid var(--dsw-alias-border-l1)}
 .pageTitle{margin:0;font-size:15px;font-weight:600;line-height:24px;color:var(--dsw-alias-label-primary)}
 .dirty{display:inline-flex;align-items:center;height:22px;padding:0 10px;border:1px solid var(--dsw-alias-border-l3);border-radius:999px;background:var(--dsw-alias-bg-layer-1);font-size:11px;line-height:1;color:var(--dsw-alias-label-secondary);white-space:nowrap}
+/* P2：右下角 toast（状态反馈统一；与行内 status 并存）。 */
+.toastHost{position:fixed;right:20px;bottom:64px;z-index:95;display:flex;flex-direction:column-reverse;align-items:flex-end;gap:8px;max-width:min(360px,calc(100vw - 24px));pointer-events:none}
+.toast{pointer-events:auto;max-width:100%;padding:10px 12px;border:1px solid var(--dsw-alias-border-l3);border-left:3px solid var(--dsw-static-blue-500);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);box-shadow:var(--dsw-elevation-prominent);font-size:12.5px;line-height:1.5;word-break:break-word;cursor:pointer;transition:opacity .18s ease,transform .18s ease}
+.toast[data-kind=ok]{border-left-color:var(--dsw-static-green-600)}
+.toast[data-kind=error]{border-left-color:var(--dsw-static-red-500)}
+.toast[data-kind=info]{border-left-color:var(--dsw-static-blue-500)}
+.toast.out{opacity:0;transform:translateY(4px)}
+/* P1：顶栏搜索（Ctrl/⌘+K）。结果是一层下拉，不改变九个分区的 DOM。 */
+.searchBox{position:relative;flex:0 1 240px;min-width:0;margin-left:auto}
+.searchInput{display:block;width:100%;height:32px;padding:0 10px;border:1px solid var(--dsw-alias-border-l4);border-radius:999px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:12.5px/1.2 var(--dsw-font-family);-webkit-appearance:none;appearance:none}
+.searchInput::placeholder{color:var(--dsw-alias-label-tertiary)}
+.searchInput:focus{outline:none;border-color:var(--dsw-static-blue-500);box-shadow:0 0 0 3px #3b82f61f}
+.searchResults{position:absolute;top:calc(100% + 6px);left:0;z-index:70;width:min(360px,calc(100vw - 24px));max-height:min(420px,70vh);overflow-y:auto;padding:6px;border:1px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-2);box-shadow:var(--dsw-elevation-prominent)}
+.searchItem{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:8px 10px;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;text-align:left;cursor:pointer}
+.searchItem:hover,.searchItem.active{background:var(--dsw-alias-interactive-bg-hover)}
+.searchItemHead{display:flex;align-items:baseline;gap:8px;max-width:100%}
+.searchItemTab{flex:none;font-size:10px;line-height:1.6;color:var(--dsw-alias-label-tertiary)}
+.searchItemTitle{font-size:12.5px;font-weight:500;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.searchItemHint{max-width:100%;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.searchItem mark{background:var(--dsw-alias-bg-multi-select);color:inherit;border-radius:2px}
+.searchEmpty{padding:10px;font-size:12px;color:var(--dsw-alias-label-tertiary)}
+.searchFlash{outline:2px solid var(--dsw-static-blue-500);outline-offset:2px;border-radius:var(--dsw-radius-sm)}
 .options{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0}
 .panel{display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden}
 .scroll{flex:1;min-height:0;overflow-y:auto;padding:22px 30px 4px}
@@ -94,6 +116,10 @@ textarea{min-height:72px;resize:vertical;line-height:1.6}
 .scroll select{max-width:420px}
 .scroll .select{max-width:420px}
 .scroll .combo,.scroll .keyField,.scroll .row{max-width:640px}
+/* P1：数字框步进按钮（- / +）；输入框保留原 max-width，包装器只包住这一组控件。 */
+.scroll .numberStepper{display:flex;align-items:center;gap:6px;max-width:240px}
+.scroll .numberStepper input[type=number]{flex:1;width:100%;min-width:0;max-width:160px}
+.scroll .numberStepper .stepBtn{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:36px;padding:0;font-size:16px;line-height:1}
 input:hover,select:hover,textarea:hover{border-color:var(--dsw-static-neutral-bluish-300)}
 /* :where() 把元素选择器权重降到 0：对话面板用「外层容器 focus-within 变色」代替逐控件焦点环，
    保持 input:focus-visible 的 (0,1,1) 会压过面板里的 .pet-chat-input{outline:none}，把焦点环画进输入框。 */
@@ -311,7 +337,7 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
   --dsw-static-neutral-bluish-50:#f2f2f7;--dsw-static-neutral-bluish-75:#ececee;--dsw-static-neutral-bluish-100:#e3e3e6;
   --dsw-alias-border-l1:#00000008;--dsw-alias-border-l2:#00000012;--dsw-alias-border-l3:#00000018;--dsw-alias-border-l4:#0000001f;
   --dsw-alias-settings-card-fill:#fff;--dsw-alias-settings-card-stroke:#0000000f;
-  --dsw-alias-label-primary:#1d1d1f;--dsw-alias-label-secondary:#3c3c43;--dsw-alias-label-tertiary:#8a8a8e;
+  --dsw-alias-label-primary:#1d1d1f;--dsw-alias-label-secondary:#3c3c43;--dsw-alias-label-tertiary:#636366;
   --dsw-alias-interactive-bg-hover:#0000000a;--dsw-alias-interactive-bg-active:#00000014;
   --dsw-specific-sidebar-nav-item-active:#0a84ff;
   --dsw-specific-bubble:#0071e31a;--dsw-alias-bg-module-platform:#f2f2f7;--dsw-alias-bg-multi-select:#0071e31a;
@@ -333,7 +359,7 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=macos] .navGroup+.navGroup{margin-top:10px}
 [data-appearance=macos] .navGroupTitle{padding:0 8px 3px;font-size:10px;font-weight:600;letter-spacing:.03em}
 [data-appearance=macos] .saveBar{background:#f2f2f7;border-top:1px solid #00000010;padding:8px 20px;box-shadow:none}
-[data-appearance=macos] .sideFoot{border-top-color:#00000010;color:#8a8a8e}
+[data-appearance=macos] .sideFoot{border-top-color:#00000010;color:#636366}
 [data-appearance=macos] .topbar{position:relative;justify-content:center;height:52px;background:#f2f2f7;border-bottom:1px solid #00000010}
 [data-appearance=macos] .pageTitle{font-size:13px;font-weight:600;color:#1d1d1f}
 [data-appearance=macos] .dirty{position:absolute;right:22px;top:50%;transform:translateY(-50%);font-size:11px}
@@ -341,10 +367,10 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=macos] .card{padding:16px 18px;margin-bottom:20px;border-radius:10px;background:#fff;border:1px solid #0000000f;box-shadow:0 1px 2px #0000000a}
 [data-appearance=macos] .foldCard{padding:0}
 [data-appearance=macos] .cardTitle{font-size:13px;font-weight:600;color:#1d1d1f}
-[data-appearance=macos] .cardHint{margin-bottom:10px;font-size:11px;color:#8a8a8e}
+[data-appearance=macos] .cardHint{margin-bottom:10px;font-size:11px;color:#636366}
 [data-appearance=macos] .field{margin-top:10px}
 [data-appearance=macos] .field>label,[data-appearance=macos] .fieldLabel{margin-bottom:4px;font-size:12px;font-weight:500;color:#48484a}
-[data-appearance=macos] .fieldHint{font-size:11px;color:#8a8a8e}
+[data-appearance=macos] .fieldHint{font-size:11px;color:#636366}
 [data-appearance=macos] input[type=text],[data-appearance=macos] input[type=url],[data-appearance=macos] input[type=password],[data-appearance=macos] input[type=number],[data-appearance=macos] select,[data-appearance=macos] textarea{min-height:26px;padding:3px 8px;font-size:13px;border-radius:6px;border:1px solid #0000001f;background:#fff;box-shadow:inset 0 1px 1px #00000008}
 [data-appearance=macos] .selectTrigger{min-height:26px;padding:3px 8px;font-size:13px;border-radius:6px;border:1px solid #0000001f;background:#fff;box-shadow:inset 0 1px 1px #00000008}
 [data-appearance=macos] .selectMenu{padding:4px;border-radius:8px;border-color:#0000001a;background:#ffffffdd;backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%)}
@@ -360,7 +386,7 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=macos] .rowItem{padding:10px 0}
 [data-appearance=macos] .rowIcon{width:28px;height:28px;border-radius:7px;background:#f0f0f4}
 [data-appearance=macos] .rowTitle{font-size:12.5px}
-[data-appearance=macos] .rowDesc{font-size:11.5px;color:#8a8a8e}
+[data-appearance=macos] .rowDesc{font-size:11.5px;color:#636366}
 [data-appearance=macos] .note{border-radius:6px;font-size:11.5px}
 [data-appearance=macos] .statCard{padding:14px 16px}
 [data-appearance=macos] .statValue{font-size:16px}
@@ -384,14 +410,14 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=macos] .rowCheck input:focus-visible{outline:2px solid #0a84ff;outline-offset:2px}
 [data-appearance=macos] .rowCheck input:disabled{opacity:.45;cursor:not-allowed}
 [data-appearance=macos] .rowCheckTitle{font-size:12.5px}
-[data-appearance=macos] .rowCheckHint{font-size:11.5px;color:#8a8a8e}
+[data-appearance=macos] .rowCheckHint{font-size:11.5px;color:#636366}
 /* ---- iOS 设置列表 ---- */
 [data-appearance=ios]{
   --dsw-alias-bg-base:#f2f2f7;--dsw-alias-bg-layer-2:#fff;
   --dsw-static-neutral-bluish-50:#f2f2f7;--dsw-static-neutral-bluish-75:#f2f2f7;--dsw-static-neutral-bluish-100:#e5e5ea;
   --dsw-alias-border-l1:#0000000f;--dsw-alias-border-l2:#00000012;--dsw-alias-border-l4:#0000001a;
   --dsw-alias-settings-card-fill:#fff;--dsw-alias-settings-card-stroke:#0000000f;
-  --dsw-alias-label-primary:#000;--dsw-alias-label-secondary:#3c3c43;--dsw-alias-label-tertiary:#8e8e93;
+  --dsw-alias-label-primary:#000;--dsw-alias-label-secondary:#3c3c43;--dsw-alias-label-tertiary:#6e6e73;
   --dsw-alias-interactive-bg-hover:#00000008;--dsw-alias-interactive-bg-active:#00000010;
   --dsw-specific-sidebar-nav-item-active:#007aff14;
   --dsw-specific-bubble:#007aff1f;--dsw-alias-bg-module-platform:#f2f2f7;--dsw-alias-bg-multi-select:#007aff1f;
@@ -405,9 +431,9 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=ios] .navCell{height:38px;border-radius:9px;font-size:14px;color:#007aff}
 [data-appearance=ios] .navCell[aria-selected=true]{background:#007aff14;color:#007aff;font-weight:600}
 [data-appearance=ios] .navGroup+.navGroup{margin-top:12px}
-[data-appearance=ios] .navGroupTitle{padding:0 10px 4px;font-size:12px;font-weight:600;color:#8e8e93}
+[data-appearance=ios] .navGroupTitle{padding:0 10px 4px;font-size:12px;font-weight:600;color:#6e6e73}
 [data-appearance=ios] .saveBar{background:#f2f2f7;border-top:0;padding:10px 20px;box-shadow:none}
-[data-appearance=ios] .sideFoot{border-top-color:#0000000f;color:#8e8e93}
+[data-appearance=ios] .sideFoot{border-top-color:#0000000f;color:#6e6e73}
 /* 大标题：iOS 的设置页标题是 34pt 粗体、和内容一起滚动；这里放在顶栏里保证不挡操作 */
 [data-appearance=ios] .topbar{height:64px;padding:0 20px;background:transparent;border-bottom:0}
 [data-appearance=ios] .pageTitle{font-size:26px;font-weight:700;letter-spacing:-.02em;color:#000}
@@ -415,10 +441,10 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=ios] .card{padding:14px 16px;margin-bottom:24px;border:0;border-radius:10px;background:#fff;box-shadow:none}
 [data-appearance=ios] .foldCard{padding:0}
 [data-appearance=ios] .cardTitle{font-size:13px;font-weight:600;color:#000}
-[data-appearance=ios] .cardHint{margin-bottom:10px;font-size:12px;color:#8e8e93}
+[data-appearance=ios] .cardHint{margin-bottom:10px;font-size:12px;color:#6e6e73}
 [data-appearance=ios] .field{margin-top:12px}
 [data-appearance=ios] .field>label,[data-appearance=ios] .fieldLabel{margin-bottom:5px;font-size:13px;color:#3c3c43}
-[data-appearance=ios] .fieldHint{font-size:12px;color:#8e8e93}
+[data-appearance=ios] .fieldHint{font-size:12px;color:#6e6e73}
 [data-appearance=ios] input[type=text],[data-appearance=ios] input[type=url],[data-appearance=ios] input[type=password],[data-appearance=ios] input[type=number],[data-appearance=ios] select,[data-appearance=ios] textarea{min-height:40px;padding:9px 12px;font-size:15px;border:0;border-radius:10px;background:#f2f2f7}
 [data-appearance=ios] .selectTrigger{min-height:40px;padding:9px 12px;font-size:15px;border:0;border-radius:10px;background:#f2f2f7}
 [data-appearance=ios] .selectMenu{padding:4px;border:0;border-radius:12px;background:#fff}
@@ -427,7 +453,7 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=ios] .btn{height:36px;padding:0 16px;border:0;border-radius:10px;font-size:14px;background:#f2f2f7;color:#007aff}
 [data-appearance=ios] .btn.primary{background:#007aff;color:#fff}
 [data-appearance=ios] .btn.danger{background:#ff3b30;color:#fff}
-[data-appearance=ios] .btn.ghost{background:transparent;color:#8e8e93}
+[data-appearance=ios] .btn.ghost{background:transparent;color:#6e6e73}
 [data-appearance=ios] .tab{height:32px;border-radius:8px;font-size:13px}
 [data-appearance=ios] .tab[aria-selected=true]{background:#007aff14;color:#007aff}
 [data-appearance=ios] .chip{height:30px;border:0;border-radius:999px;background:#f2f2f7;font-size:12.5px;color:#007aff}
@@ -437,7 +463,7 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=ios] .rowItem:first-child::before{display:none}
 [data-appearance=ios] .rowIcon{width:28px;height:28px;border-radius:7px;background:#f2f2f7}
 [data-appearance=ios] .rowTitle{font-size:15px}
-[data-appearance=ios] .rowDesc{font-size:12.5px;color:#8e8e93}
+[data-appearance=ios] .rowDesc{font-size:12.5px;color:#6e6e73}
 [data-appearance=ios] .note{border-radius:10px;background:#f2f2f7;font-size:12.5px}
 [data-appearance=ios] .badge{height:22px;border-radius:999px;font-size:12px}
 [data-appearance=ios] .statCard{padding:14px 16px}
@@ -461,7 +487,7 @@ input:disabled,select:disabled,textarea:disabled{background:var(--dsw-static-neu
 [data-appearance=ios] .rowCheck input:focus-visible{outline:2px solid #007aff;outline-offset:2px}
 [data-appearance=ios] .rowCheck input:disabled{opacity:.45;cursor:not-allowed}
 [data-appearance=ios] .rowCheckTitle{font-size:15px;font-weight:400}
-[data-appearance=ios] .rowCheckHint{font-size:12.5px;color:#8e8e93}
+[data-appearance=ios] .rowCheckHint{font-size:12.5px;color:#6e6e73}
 /* ---- 液态玻璃 ---- */
 [data-appearance=glass]{
   --dsw-alias-bg-base:#eef1f7;--dsw-alias-bg-layer-2:#ffffff8c;
@@ -560,6 +586,12 @@ ${PANEL_CSS}
   .scroll .row>input{flex:1 1 180px}
   .scroll .testRow{gap:8px 10px}
   .scroll .testRow select{min-width:0;max-width:100%;flex:1 1 160px}
+  .scroll .numberStepper{max-width:none}
+  .topbar .searchBox{flex:1 1 auto;width:auto;max-width:none;margin-left:12px}
+  .topbar .searchInput{height:30px;padding:0 8px;font-size:12px}
+  .searchResults{width:min(320px,calc(100vw - 24px))}
+  .toastHost{left:12px;right:12px;bottom:64px;max-width:none;align-items:stretch}
+  .toast{max-width:none}
   .scroll .toolFilters{gap:6px}
   .scroll input.toolSearch{min-width:0;max-width:none;flex:1 1 160px}
   .scroll .toolPerm .select{width:100%;max-width:240px}
@@ -587,5 +619,130 @@ ${PANEL_CSS}
 }
 @media (min-width:1024px) and (max-width:1279px){
   .shell.shell{grid-template-columns:184px minmax(0,1fr)}
+}
+
+/* ============ 配色模式（data-scheme）：与 appearance 正交 ============
+   scheme.js 在 CSS 之前把 data-scheme-pref 解析成 data-scheme=light|dark；这里只写 dark 覆盖。 */
+html[data-scheme=dark]{
+  color-scheme:dark;
+  --dsw-static-neutral-bluish-00:#16181d;--dsw-static-neutral-bluish-50:#0f1115;--dsw-static-neutral-bluish-75:#1b1e25;
+  --dsw-static-neutral-bluish-100:#232831;--dsw-static-neutral-bluish-200:#2d333d;--dsw-static-neutral-bluish-300:#3a414b;
+  --dsw-static-neutral-bluish-600:#9aa1ad;--dsw-static-neutral-bluish-700:#c3c7d1;--dsw-static-neutral-bluish-1000:#f2f4f7;
+  --dsw-static-blue-500:#60a5fa;--dsw-static-red-500:#f87171;--dsw-static-green-600:#4ade80;
+  --dsw-alias-border-l1:#ffffff0a;--dsw-alias-border-l2:#ffffff14;--dsw-alias-border-l3:#ffffff1c;--dsw-alias-border-l4:#ffffff26;
+  --dsw-alias-interactive-bg-hover:#ffffff0f;--dsw-alias-interactive-bg-active:#ffffff1c;
+  --dsw-specific-sidebar-nav-item-active:#232831;
+  --dsw-elevation-prominent:0 0 0 .5px #ffffff26,0 3px 8px 0 #00000066,0 0 20px 0 #00000080;
+  --dsw-alias-bg-mask-1:#000000a6;
+  --dsw-specific-bubble:#1e293b;--dsw-alias-bg-module-platform:#1b1e25;--dsw-alias-bg-multi-select:#60a5fa2e;
+  --dsw-alias-button-info-fill:#60a5fa;--dsw-alias-button-info-hover:#3b82f6;
+  --dsw-alias-interactive-bg-hover-danger:#f871712e;
+  --dsw-alias-label-caption:#9aa1ad;
+  --dsw-alias-label-primary-foreground:#fff;
+  --dsw-alias-tooltip-bg:#2a2f3a;
+}
+html[data-scheme=dark] input::placeholder,html[data-scheme=dark] textarea::placeholder{color:var(--dsw-alias-label-tertiary)}
+html[data-scheme=dark] .badge.ok{background:#16351f;color:#86efac}
+html[data-scheme=dark] .badge.warn{background:#3a2e12;color:#fbbf24}
+html[data-scheme=dark] .fieldHint[data-ok=true]{color:#4ade80}
+html[data-scheme=dark] .note.warn{background:#3a2e12;color:#fbbf24}
+html[data-scheme=dark]:not([data-appearance=macos]):not([data-appearance=glass]):not([data-appearance=ios]) .btn.primary{background:var(--dsw-static-blue-500);border-color:transparent;color:#fff}
+html[data-scheme=dark]:not([data-appearance=macos]):not([data-appearance=glass]):not([data-appearance=ios]) .chip[aria-pressed=true]{background:var(--dsw-static-blue-500);border-color:transparent;color:#fff}
+/* macOS：深色系统设置 */
+html[data-scheme=dark][data-appearance=macos]{
+  --dsw-alias-bg-base:#1c1c1e;--dsw-alias-bg-layer-2:#2c2c2e;
+  --dsw-static-neutral-bluish-50:#1c1c1e;--dsw-static-neutral-bluish-75:#242426;--dsw-static-neutral-bluish-100:#3a3a3c;
+  --dsw-alias-border-l1:#ffffff0a;--dsw-alias-border-l2:#ffffff14;--dsw-alias-border-l3:#ffffff1c;--dsw-alias-border-l4:#ffffff26;
+  --dsw-alias-settings-card-fill:#2c2c2e;--dsw-alias-settings-card-stroke:#ffffff14;
+  --dsw-alias-label-primary:#f5f5f7;--dsw-alias-label-secondary:#c7c7cc;--dsw-alias-label-tertiary:#98989d;
+  --dsw-alias-interactive-bg-hover:#ffffff0f;--dsw-alias-interactive-bg-active:#ffffff1c;
+  --dsw-specific-sidebar-nav-item-active:#0a84ff;
+  --dsw-specific-bubble:#0a84ff33;--dsw-alias-bg-module-platform:#2c2c2e;--dsw-alias-bg-multi-select:#0a84ff33;
+  --dsw-static-blue-500:#0a84ff;--dsw-alias-state-business-primary:#0a84ff;
+  --dsw-alias-button-info-fill:#0a84ff;--dsw-alias-button-info-hover:#0077e6;
+  --dsw-elevation-prominent:0 0 0 .5px #ffffff26,0 1px 2px #00000080,0 10px 30px #00000080;
+}
+html[data-scheme=dark][data-appearance=macos] .side{background:linear-gradient(180deg,#2a2a2c,#1f1f21);border-right-color:#ffffff14}
+html[data-scheme=dark][data-appearance=macos] .topbar{background:#1c1c1e;border-bottom-color:#ffffff14}
+html[data-scheme=dark][data-appearance=macos] .saveBar{background:#1c1c1e;border-top-color:#ffffff14}
+html[data-scheme=dark][data-appearance=macos] .sideFoot{border-top-color:#ffffff14;color:#98989d}
+html[data-scheme=dark][data-appearance=macos] .card{background:#2c2c2e;border-color:#ffffff14;box-shadow:0 1px 2px #00000080}
+html[data-scheme=dark][data-appearance=macos] .pageTitle,html[data-scheme=dark][data-appearance=macos] .cardTitle{color:#f5f5f7}
+html[data-scheme=dark][data-appearance=macos] .cardHint,html[data-scheme=dark][data-appearance=macos] .fieldHint,html[data-scheme=dark][data-appearance=macos] .rowDesc,html[data-scheme=dark][data-appearance=macos] .rowCheckHint{color:#98989d}
+html[data-scheme=dark][data-appearance=macos] .field>label,html[data-scheme=dark][data-appearance=macos] .fieldLabel{color:#c7c7cc}
+html[data-scheme=dark][data-appearance=macos] .navCell:not([aria-selected=true]){color:#c7c7cc}
+html[data-scheme=dark][data-appearance=macos] .navCell:hover:not([aria-selected=true]){background:#ffffff0f}
+html[data-scheme=dark][data-appearance=macos] :is(input[type=text],input[type=url],input[type=password],input[type=number],select,textarea),html[data-scheme=dark][data-appearance=macos] .selectTrigger{background:#2c2c2e;border-color:#ffffff1f;box-shadow:inset 0 1px 1px #00000066}
+html[data-scheme=dark][data-appearance=macos] .selectMenu{background:#2c2c2ef2;border-color:#ffffff1f}
+html[data-scheme=dark][data-appearance=macos] .btn:not(.primary):not(.danger){background:linear-gradient(#3a3a3c,#2c2c2e);border-color:#ffffff1f;box-shadow:0 1px 1px #00000066}
+html[data-scheme=dark][data-appearance=macos] .chip:not([aria-pressed=true]){background:#3a3a3c}
+html[data-scheme=dark][data-appearance=macos] .rowIcon{background:#3a3a3c}
+html[data-scheme=dark][data-appearance=macos] .toolDetail{background:#3a3a3c}
+html[data-scheme=dark][data-appearance=macos] .rowCheck{border-top-color:#ffffff14}
+html[data-scheme=dark][data-appearance=macos] .rowCheck input:not(:checked){background:#48484a;box-shadow:inset 0 0 0 1px #ffffff14}
+/* iOS：深色设置列表 */
+html[data-scheme=dark][data-appearance=ios]{
+  --dsw-alias-bg-base:#000;--dsw-alias-bg-layer-2:#1c1c1e;
+  --dsw-static-neutral-bluish-50:#000;--dsw-static-neutral-bluish-75:#1c1c1e;--dsw-static-neutral-bluish-100:#2c2c2e;
+  --dsw-alias-border-l1:#ffffff0a;--dsw-alias-border-l2:#ffffff14;--dsw-alias-border-l4:#ffffff1f;
+  --dsw-alias-settings-card-fill:#1c1c1e;--dsw-alias-settings-card-stroke:#ffffff10;
+  --dsw-alias-label-primary:#fff;--dsw-alias-label-secondary:#ebebf5cc;--dsw-alias-label-tertiary:#8e8e93;
+  --dsw-alias-interactive-bg-hover:#ffffff0f;--dsw-alias-interactive-bg-active:#ffffff1c;
+  --dsw-specific-sidebar-nav-item-active:#0a84ff2e;
+  --dsw-specific-bubble:#0a84ff33;--dsw-alias-bg-module-platform:#1c1c1e;--dsw-alias-bg-multi-select:#0a84ff33;
+  --dsw-static-blue-500:#0a84ff;--dsw-alias-state-business-primary:#0a84ff;
+  --dsw-alias-button-info-fill:#0a84ff;--dsw-alias-button-info-hover:#0077e6;
+}
+html[data-scheme=dark][data-appearance=ios] .side{background:#1c1c1e;border-right-color:#ffffff14}
+html[data-scheme=dark][data-appearance=ios] .saveBar{background:#1c1c1e}
+html[data-scheme=dark][data-appearance=ios] .pageTitle,html[data-scheme=dark][data-appearance=ios] .cardTitle{color:#fff}
+html[data-scheme=dark][data-appearance=ios] .card{background:#1c1c1e}
+html[data-scheme=dark][data-appearance=ios] .field>label,html[data-scheme=dark][data-appearance=ios] .fieldLabel{color:#c7c7cc}
+html[data-scheme=dark][data-appearance=ios] .navCell:not([aria-selected=true]){color:#0a84ff}
+html[data-scheme=dark][data-appearance=ios] .navCell[aria-selected=true]{background:#0a84ff2e;color:#0a84ff}
+html[data-scheme=dark][data-appearance=ios] :is(input[type=text],input[type=url],input[type=password],input[type=number],select,textarea),html[data-scheme=dark][data-appearance=ios] .selectTrigger{background:#2c2c2e}
+html[data-scheme=dark][data-appearance=ios] .selectMenu{background:#2c2c2e}
+html[data-scheme=dark][data-appearance=ios] .btn:not(.primary):not(.danger):not(.ghost){background:#2c2c2e;color:#0a84ff}
+html[data-scheme=dark][data-appearance=ios] .chip:not([aria-pressed=true]){background:#2c2c2e;color:#0a84ff}
+html[data-scheme=dark][data-appearance=ios] .tab[aria-selected=true]{background:#0a84ff2e;color:#0a84ff}
+html[data-scheme=dark][data-appearance=ios] .rowItem::before{border-top-color:#ffffff14}
+html[data-scheme=dark][data-appearance=ios] .rowIcon{background:#2c2c2e}
+html[data-scheme=dark][data-appearance=ios] .note{background:#2c2c2e}
+html[data-scheme=dark][data-appearance=ios] .toolDetail{background:#2c2c2e}
+html[data-scheme=dark][data-appearance=ios] .rowCheck input:not(:checked){background:#3a3a3c}
+html[data-scheme=dark][data-appearance=ios] .cardHint,html[data-scheme=dark][data-appearance=ios] .fieldHint,html[data-scheme=dark][data-appearance=ios] .rowDesc,html[data-scheme=dark][data-appearance=ios] .rowCheckHint{color:#98989d}
+html[data-scheme=dark][data-appearance=ios] .navGroupTitle,html[data-scheme=dark][data-appearance=ios] .sideFoot{color:#98989d}
+html[data-scheme=dark][data-appearance=ios] .btn.ghost{color:#98989d}
+/* 液态玻璃：深色玻璃 */
+html[data-scheme=dark][data-appearance=glass]{
+  --dsw-alias-bg-base:#0f1117;--dsw-alias-bg-layer-2:#ffffff12;
+  --dsw-static-neutral-bluish-00:#1a1d24;--dsw-static-neutral-bluish-50:#0f1117;--dsw-static-neutral-bluish-75:#1a1d24;--dsw-static-neutral-bluish-100:#252a35;
+  --dsw-alias-border-l1:#ffffff10;--dsw-alias-border-l2:#ffffff1c;--dsw-alias-border-l3:#ffffff2a;--dsw-alias-border-l4:#ffffff38;
+  --dsw-alias-settings-card-fill:#ffffff10;--dsw-alias-settings-card-stroke:#ffffff26;
+  --dsw-alias-label-primary:#f2f4f7;--dsw-alias-label-secondary:#c9ced8;--dsw-alias-label-tertiary:#8f96a3;
+  --dsw-alias-interactive-bg-hover:#ffffff16;--dsw-alias-interactive-bg-active:#ffffff24;
+  --dsw-specific-sidebar-nav-item-active:#ffffff1c;
+  --dsw-specific-bubble:#60a5fa2e;--dsw-alias-bg-module-platform:#ffffff14;--dsw-alias-bg-multi-select:#60a5fa2e;
+  --dsw-static-blue-500:#60a5fa;--dsw-alias-state-business-primary:#60a5fa;
+  --dsw-alias-button-info-fill:#60a5fa;--dsw-alias-button-info-hover:#3b82f6;
+  --dsw-elevation-prominent:0 10px 32px #00000066,inset 0 1px 0 #ffffff14;
+}
+html[data-scheme=dark][data-appearance=glass] body{background:radial-gradient(1200px 620px at 8% -12%,#1d2a4a,transparent 62%),radial-gradient(900px 520px at 100% 0%,#32203a,transparent 58%),radial-gradient(820px 620px at 50% 120%,#12332b,transparent 62%),#0b0d12;background-attachment:fixed}
+html[data-scheme=dark][data-appearance=glass] .side,html[data-scheme=dark][data-appearance=glass] .topbar{background:#ffffff0c;border-color:#ffffff24}
+html[data-scheme=dark][data-appearance=glass] .saveBar{background:#ffffff0c;border-top-color:#ffffff24}
+html[data-scheme=dark][data-appearance=glass] .card{background:linear-gradient(180deg,#ffffff14,#ffffff08);border-color:#ffffff24;box-shadow:0 10px 30px #0000004d,inset 0 1px 0 #ffffff14}
+html[data-scheme=dark][data-appearance=glass] :is(input[type=text],input[type=url],input[type=password],input[type=number],select,textarea),html[data-scheme=dark][data-appearance=glass] .selectTrigger{background:#ffffff10;border-color:#ffffff26;box-shadow:inset 0 1px 0 #ffffff14}
+html[data-scheme=dark][data-appearance=glass] .btn:not(.primary):not(.danger){background:#ffffff14;border-color:#ffffff2e}
+html[data-scheme=dark][data-appearance=glass] .selectMenu{background:#1c1f27e6;border-color:#ffffff26}
+html[data-scheme=dark][data-appearance=glass] .selectItem[aria-selected=true]{background:#60a5fa2e;color:#9dcbff}
+html[data-scheme=dark][data-appearance=glass] .navCell[aria-selected=true]{background:#ffffff1c;box-shadow:0 1px 2px #0000004d,inset 0 1px 0 #ffffff14}
+html[data-scheme=dark][data-appearance=glass] .rowIcon{background:#ffffff14;box-shadow:inset 0 1px 0 #ffffff1f}
+html[data-scheme=dark][data-appearance=glass] .note{background:#ffffff0d;border-color:#ffffff24}
+html[data-scheme=dark][data-appearance=glass] .dialog{background:#1c1f27e6}
+html[data-scheme=dark][data-appearance=glass] .toolDetail{background:#ffffff0f;border-color:#ffffff24}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  html[data-scheme=dark][data-appearance=glass] .side,html[data-scheme=dark][data-appearance=glass] .topbar{background:#1c1f27}
+  html[data-scheme=dark][data-appearance=glass] .card{background:#1c1f27f2}
+  html[data-scheme=dark][data-appearance=glass] .selectMenu{background:#1c1f27}
 }
 `;

@@ -68,3 +68,17 @@ describe('topFieldValid —— appearance', () => {
     assert.equal(topFieldValid('appearance', 1), false);
   });
 });
+
+describe('topFieldValid —— scheme', () => {
+  test('light / dark / system 合法', () => {
+    for (const value of ['light', 'dark', 'system']) {
+      assert.equal(topFieldValid('scheme', value), true, value);
+    }
+  });
+
+  test('未知值 / 数字非法', () => {
+    assert.equal(topFieldValid('scheme', 'auto'), false);
+    assert.equal(topFieldValid('scheme', 1), false);
+    assert.equal(topFieldValid('scheme', null), false);
+  });
+});

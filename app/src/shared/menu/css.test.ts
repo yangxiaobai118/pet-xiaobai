@@ -17,4 +17,15 @@ describe('MENU_CSS —— 液态玻璃降级', () => {
     );
     assert.match(MENU_CSS, /\[data-appearance=glass\] \.pet-xiaobai-menu-column\{background:#ffffffd9\}/);
   });
+
+  test('深色菜单：经典及各外观都有 data-scheme=dark 覆盖（玻璃仍有纯色回退）', () => {
+    assert.match(MENU_CSS, /\[data-scheme=dark\] \.pet-xiaobai-menu-column\{/);
+    for (const theme of ['macos', 'ios', 'glass']) {
+      assert.match(MENU_CSS, new RegExp('\\[data-appearance=' + theme + '\\]\\[data-scheme=dark\\]'));
+    }
+    assert.match(
+      MENU_CSS,
+      /\[data-appearance=glass\]\[data-scheme=dark\] \.pet-xiaobai-menu-column\{background:#1c1f27\}/,
+    );
+  });
 });

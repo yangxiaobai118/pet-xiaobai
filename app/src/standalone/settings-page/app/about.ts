@@ -35,17 +35,34 @@ function dataDirOf(meta: Record<string, unknown>): string {
   return typeof meta.user === 'string' ? meta.user : '';
 }
 
+/** 发布页行：点击打开最新 Release（「检查更新」）。 */
+function releasesRow(): HTMLElement {
+  const url = (boot.releasesUrl ?? '').trim();
+  const value =
+    url === ''
+      ? make('span', { class: 'aboutValue', text: '未提供' })
+      : make('a', {
+          class: 'aboutLink',
+          href: url,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          text: '检查更新（GitHub Releases）',
+        });
+  return make('div', { class: 'aboutRow' }, [make('span', { class: 'aboutKey', text: '检查更新' }), value]);
+}
+
 /** 关于折叠卡本体（默认收起；和其他分区共用同一个 foldCard 外观）。 */
 export function aboutCard(): HTMLElement {
   const meta = (state.meta ?? {}) as Record<string, unknown>;
   const version = (boot.version ?? '').trim() || '未知';
   const dataDir = dataDirOf(meta);
   const logs = typeof meta.logs === 'string' ? meta.logs : '';
-  return foldCard('关于', '版本、数据目录、日志与仓库', [
+  return foldCard('关于', '版本、数据目录、日志、仓库与更新', [
     aboutRow('版本', version),
     aboutRow('数据目录', dataDir === '' ? '读不到' : dataDir),
     aboutRow('日志', logs === '' ? '读不到' : logs),
     repoRow(),
+    releasesRow(),
   ]);
 }
 

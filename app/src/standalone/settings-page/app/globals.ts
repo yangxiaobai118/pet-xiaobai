@@ -9,13 +9,16 @@
 
 import {
   applyAppearance,
+  applyScheme,
   boot,
   byId,
   callApi,
   FONT_IDS,
+  make,
   markDirty,
   POWERCONTEXT_ID,
   setStatus,
+  showToast,
   state,
   VOICES,
 } from './core.ts';
@@ -23,6 +26,7 @@ import type { GlobalsDraft } from './drafts.ts';
 import { confirmDialog } from './overlay.ts';
 import { initDrafts, renderPetsPanel, renderSettingsSection } from './pets.ts';
 import { foldCard } from './rows.ts';
+import { buildSettingsExport, parseSettingsExport } from './transfer.ts';
 import { button, clampNumber, fieldRow, numberField, selectField, textField, toggleRow } from './widgets.ts';
 
 /** 改一个全局字段（草稿层；保存由 pets 的 savePets 统一提交）。 */
@@ -93,12 +97,31 @@ export function appearanceCard(): HTMLElement {
       renderSettingsSection();
     }),
   );
+  const currentScheme = g.scheme;
+  const schemeChips = boot.schemes.map((name) =>
+    makeChip(boot.schemeLabels[name] ?? name, name === currentScheme, () => {
+      setGlobal('scheme', name);
+      applyScheme(name);
+      markDirty(true);
+      renderSettingsSection();
+    }),
+  );
   return foldCard(
     '外观',
     '当前：' +
       (boot.appearanceLabels[current] ?? current) +
-      ' · 只影响设置页与右键菜单的观感；选完点保存（或吸底保存条）持久化',
-    [makeChipRow(chips), makeHint(boot.appearanceHints[current] ?? '')],
+      ' · ' +
+      (boot.schemeLabels[currentScheme] ?? currentScheme) +
+      ' · 外观影响设置页与右键菜单；配色只影响设置页；选完点保存（或吸底保存条）持久化',
+    [
+      makeChipRow(chips),
+      make('div', { class: 'field' }, [
+        make('span', { class: 'fieldLabel', text: '配色模式' }),
+        makeChipRow(schemeChips),
+        makeHint(boot.schemeHints[currentScheme] ?? ''),
+      ]),
+      makeHint(boot.appearanceHints[current] ?? ''),
+    ],
   );
 }
 
@@ -644,14 +667,102 @@ function makeEmpty(text: string): HTMLElement {
   return node;
 }
 
-/** 高级：落盘位置 + 「用内置默认覆盖用户配置」。 */
+/** 导出界面与全局偏好（不含密钥 / 宠物 / MCP / 记忆令牌）。 */
+export function exportSettingsToFile(): void {
+  const g = state.globals;
+  if (!g) {
+    showToast('当前没有可导出的设置', 'error');
+    return;
+  }
+  try {
+    const blob = new Blob([buildSettingsExport(g)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = make('a', { href: url, download: 'pet-xiaobai-settings.json' });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    globalThis.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast('已导出界面设置（不含密钥、宠物与 MCP）', 'ok');
+  } catch {
+    showToast('导出失败：当前环境不支持下载文件', 'error');
+  }
+}
+
+/**
+ * 把导入的 JSON 应用到当前草稿（不写盘）。识别失败给出中文原因；成功后由用户核对再保存。
+ *
+ * @param text - 导入文件原文。
+ * @returns 是否成功应用到草稿。
+ */
+export function importSettingsFromText(text: string): boolean {
+  const parsed = parseSettingsExport(text);
+  const status = byId('settings-status');
+  if (!parsed.ok) {
+    setStatus(status, parsed.message, 'error');
+    showToast(parsed.message, 'error');
+    return false;
+  }
+  const g = state.globals;
+  if (!g) {
+    const message = '配置还没读完，暂时不能导入设置';
+    setStatus(status, message, 'error');
+    showToast(message, 'error');
+    return false;
+  }
+  Object.assign(g, parsed.values);
+  applyAppearance(g.appearance);
+  applyScheme(g.scheme);
+  markDirty(true);
+  renderPetsPanel();
+  const message = '已导入界面设置，核对后点保存生效。';
+  setStatus(status, message, 'ok');
+  showToast(message, 'ok');
+  return true;
+}
+
+/** 选一个 JSON 文件并导入（文件读取失败给 toast）。 */
+export function pickSettingsImportFile(): void {
+  const input = make('input', { type: 'file', accept: 'application/json,.json', hidden: true });
+  input.addEventListener('change', () => {
+    const file = (input as HTMLInputElement).files?.[0];
+    if (!file) {
+      input.remove();
+      return;
+    }
+    void file
+      .text()
+      .then((text) => {
+        importSettingsFromText(text);
+        input.remove();
+      })
+      .catch(() => {
+        showToast('读取导入文件失败', 'error');
+        input.remove();
+      });
+  });
+  document.body.append(input);
+  input.click();
+}
+
+/** 高级：落盘位置 + 「用内置默认覆盖用户配置」+ 设置导入导出。 */
 export function advancedCard(): HTMLElement {
   const box = document.createElement('div');
   for (const row of pathRows()) box.append(row);
   const action = document.createElement('div');
   action.className = 'testRow';
   action.append(button('用内置默认覆盖用户配置', syncFromDefault));
-  return foldCard('高级', '手改配置文件时可以从这里找到位置；「同步」会用内置默认覆盖用户配置。', [box, action]);
+  const transfer = document.createElement('div');
+  transfer.className = 'testRow';
+  transfer.append(
+    button('导出设置', exportSettingsToFile),
+    button('导入设置', pickSettingsImportFile),
+    make('span', { class: 'fieldHint', text: '仅界面与全局偏好；不含密钥、宠物与 MCP' }),
+  );
+  return foldCard(
+    '高级',
+    '手改配置文件时可以从这里找到位置；「同步」会用内置默认覆盖用户配置；导入导出只含界面偏好。',
+    [box, action, transfer],
+  );
 }
 
 /** 用内置默认覆盖用户配置（先确认，再 POST /config，成功后重建草稿）。 */

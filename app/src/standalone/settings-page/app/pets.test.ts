@@ -102,6 +102,7 @@ test('pickGlobals：默认值按各项的真实语义走（默认关的项不能
   assert.equal(globals.confineToScreen, false);
   assert.equal(globals.trayEnabled, true);
   assert.equal(globals.appearance, 'classic');
+  assert.equal(globals.scheme, 'light');
   assert.equal(globals.voiceEnabled, false);
   assert.equal(globals.voiceName, 'azure/x');
   assert.equal(globals.speechProvider, '');
@@ -116,15 +117,22 @@ test('pickGlobals：默认值按各项的真实语义走（默认关的项不能
   assert.equal(globals.notePanelScale, 1);
   assert.deepEqual(globals.animationWeights, { idle: 10, turn: 10, move: 10 });
 
-  const dirty = pets.pickGlobals({ appearance: 'glass', notePanelScale: -3, voiceVolume: 0.4 });
+  const dirty = pets.pickGlobals({ appearance: 'glass', scheme: 'dark', notePanelScale: -3, voiceVolume: 0.4 });
   assert.equal(dirty.appearance, 'glass');
+  assert.equal(dirty.scheme, 'dark');
+  assert.equal(pets.pickGlobals({ scheme: 'bogus' }).scheme, 'light', '脏配色回退浅色');
   assert.equal(dirty.notePanelScale, 1, '非正数回落 1');
   assert.equal(dirty.voiceVolume, 0.4);
 });
 
 test('initDrafts：实例/提示词入草稿、外观落到 <html>、条目丢了回 main', () => {
   const config = {
-    main: { appearance: 'ios', pets: [{ id: 'main', name: '小白', display: 'desktop' }], whisperPrompt: '碎碎念' },
+    main: {
+      appearance: 'ios',
+      scheme: 'dark',
+      pets: [{ id: 'main', name: '小白', display: 'desktop' }],
+      whisperPrompt: '碎碎念',
+    },
     'weather-pack': { pets: [{ id: 'weather', assetRoot: 'weather-pack' }] },
     broken: { notPets: true },
   } as unknown as Parameters<typeof pets.initDrafts>[0];
@@ -134,6 +142,7 @@ test('initDrafts：实例/提示词入草稿、外观落到 <html>、条目丢�
   assert.equal(core.state.pets['weather-pack']?.[0]?.id, 'weather');
   assert.equal(core.state.prompts.main, '碎碎念');
   assert.equal(dom.root.attributes['data-appearance'], 'ios');
+  assert.equal(dom.root.attributes['data-scheme'], 'dark');
   assert.equal(core.state.globals?.appearance, 'ios');
   assert.equal(core.state.pets.broken, undefined, '没有 pets 数组的条目跳过');
 
@@ -167,6 +176,7 @@ test('petsBody：空值语义分三类（不提交 / 照常提交 / 整段提交
   assert.equal('speechProvider' in body, false, '识别实现空串 = 没读到，不提交');
   assert.equal(body.balanceProvider, '', '余额服务商空串是有效值');
   assert.equal(body.environmentCity, '', '城市空串是有效值');
+  assert.equal(body.scheme, 'light', '配色模式随 /config 提交');
   assert.equal('memory' in body, false, '记忆没配齐就不提交');
   assert.deepEqual(
     body.mcp,

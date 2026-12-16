@@ -429,6 +429,7 @@ export function createCardEntry(rt: CardEntryRuntime) {
           x: clientX,
           y: clientY,
           appearance: cfgRef.current.appearance,
+          scheme: cfgRef.current.scheme,
           onAction: runMenuAction,
           // 菜单被点外或 Esc 关闭时置空句柄，避免残留引用。
           onClose: () => {

@@ -368,6 +368,7 @@ describe('HTTP boundary protects every route and settings', () => {
       routes: [],
       ai,
       appearance: () => 'glass',
+      scheme: () => 'dark',
     });
     try {
       const base = `http://127.0.0.1:${server.port}`;
@@ -376,7 +377,7 @@ describe('HTTP boundary protects every route and settings', () => {
       assert.equal(shell.status, 200);
       assert.match(shell.headers.get('content-security-policy') ?? '', /default-src 'none'/);
       const shellHtml = await shell.text();
-      assert.match(shellHtml, /<html lang="zh-CN" data-appearance="glass">/);
+      assert.match(shellHtml, /<html lang="zh-CN" data-appearance="glass" data-scheme-pref="dark">/);
       assert.doesNotMatch(shellHtml, new RegExp(security.token));
       // 标签图标必须公开可读：浏览器取 favicon 既不带 Origin 也不带令牌，走令牌校验会 403。
       // 源码形态下包内 assets 不可达（PACKAGE_ROOT 指向 src/），此时只要求语义明确的 404。

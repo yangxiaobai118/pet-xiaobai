@@ -8,6 +8,8 @@
  */
 
 import { byId, callApi, markDirty, setStatus, state, syncSaveBar } from './core.ts';
+import { fetchSettingsTab, rememberSettingsTab } from './prefs.ts';
+import { installSettingsSearch } from './search.ts';
 import { aiRequest, onServicePicked as aiOnServicePicked, populateAi, setAiSelects, wireAiPanel } from './ai.ts';
 import { loadAutostart } from './autostart.ts';
 import { renderPetPackCards } from './pet-pack.ts';
@@ -42,6 +44,7 @@ let currentSelectTab: (name: string) => void = () => undefined;
 
 /** 切分区：只切显隐；数据类分区进来时刷新一次。 */
 export function selectTab(name: string): void {
+  const previous = state.activeTab;
   state.activeTab = name;
   for (const cell of document.querySelectorAll<HTMLElement>('[data-tab]')) {
     const active = cell.dataset.tab === name;
@@ -73,8 +76,21 @@ export function selectTab(name: string): void {
       if (petId && memoryView.messages === null) void loadMemoryHistory(petId);
     }
   }
+  // 记住上次打开的分区（服务端数据根里的 settings-prefs.json，不用浏览器存储）。
+  if (previous !== name) rememberSettingsTab(name);
   // 保存条的「保存宠物配置 / 保存设置」按当前分区切换文案（仍是同一份 /config 草稿）。
   syncSaveBar();
+}
+
+/** 首次打开：读回上次分区；用户已经点过别的分区就不抢。 */
+function restoreSavedTab(): void {
+  void fetchSettingsTab().then((tab) => {
+    if (tab === '' || state.activeTab !== 'dash') return;
+    const cell = Array.from(document.querySelectorAll<HTMLElement>('[data-tab]')).find(
+      (node) => node.dataset.tab === tab,
+    );
+    if (cell) selectTab(tab);
+  });
 }
 
 /** 页签点击与方向键。 */
@@ -264,7 +280,9 @@ export function boot(): void {
   registerMigratedPanels();
   wireTabs();
   wireSaveBar();
+  installSettingsSearch(selectTab);
   selectTab('dash');
+  restoreSavedTab();
   // 刷新后地址栏里的令牌已被清掉，此时靠首次访问换来的 HttpOnly cookie 继续；
   // cookie 也没了的时候，各面板自己的请求会失败并显示重新打开设置的提示。
   mountServiceSelect();

@@ -47,6 +47,7 @@ export interface GlobalsDraft {
   confineToScreen: boolean;
   trayEnabled: boolean;
   appearance: string;
+  scheme: string;
   voiceEnabled: boolean;
   voiceName: string;
   speechProvider: string;

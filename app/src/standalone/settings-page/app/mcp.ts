@@ -9,7 +9,7 @@
  * @module pet-xiaobai/src/standalone/settings-page/app/mcp
  */
 
-import { byId, callApi, make, markDirty, state } from './core.ts';
+import { byId, callApi, make, markDirty, showToast, state } from './core.ts';
 import { confirmDialog, createSelect } from './overlay.ts';
 import { overview, setOverviewData } from './overview.ts';
 import { savePets } from './pets.ts';
@@ -253,6 +253,7 @@ export async function saveMcpServers(overwrite?: boolean, successNote?: string):
     mcpView.issues = collected.issues;
     mcpView.note = '有 ' + String(localIssues.length) + ' 行填得不对，未提交。';
     mcpView.noteBad = true;
+    showToast(mcpView.note, 'error');
     renderMcp();
     return;
   }
@@ -282,6 +283,7 @@ export async function saveMcpServers(overwrite?: boolean, successNote?: string):
       mcpView.overwrite = result.needOverwrite === true;
       mcpView.note = String(result.message || '保存失败。');
       mcpView.noteBad = true;
+      showToast(mcpView.note, 'error');
       return;
     }
     if (result && Array.isArray(result.servers)) {
@@ -291,6 +293,7 @@ export async function saveMcpServers(overwrite?: boolean, successNote?: string):
       mcpView.at = Date.now();
       mcpView.note = successNote || '已保存并重连。';
       mcpView.noteBad = false;
+      showToast(mcpView.note, 'ok');
       // 重新拉一次脱敏清单：草稿回到「文件里是什么」，headers 输入框清空（不回显刚保存的值）。
       const saved = await loadMcpConfig();
       if (saved) {
@@ -305,6 +308,7 @@ export async function saveMcpServers(overwrite?: boolean, successNote?: string):
   } catch (error) {
     mcpView.note = error instanceof Error ? error.message : String(error);
     mcpView.noteBad = true;
+    showToast(mcpView.note, 'error');
   } finally {
     mcpView.saving = false;
     renderMcp();

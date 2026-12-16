@@ -177,6 +177,25 @@ function expandedFields(row: AssistantChannelRow, index: number, overridden: rea
         placeholder: '开了签名校验才填',
       }),
     );
+    fields.push(
+      assistantChannelField(row, index, overridden, 'appId', 'App ID（可选，收图片用）', {
+        saved: row.hasAppId,
+        placeholder: row.hasAppId ? '' : 'cli_...',
+      }),
+    );
+    fields.push(
+      assistantChannelField(row, index, overridden, 'appSecret', 'App Secret（可选，收图片用）', {
+        password: true,
+        saved: row.hasAppSecret,
+        placeholder: row.hasAppSecret ? '' : '只在飞书后台看得到',
+      }),
+    );
+    fields.push(
+      make('p', {
+        class: 'fieldHint',
+        text: 'App ID 与 App Secret 用于下载用户发来的图片，两项要一起填；不填时文本照常，图片只回提示。',
+      }),
+    );
   }
   const sendersPlaceholder =
     row.type === 'feishu'

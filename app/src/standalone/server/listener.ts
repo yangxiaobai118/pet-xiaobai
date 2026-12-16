@@ -8,7 +8,14 @@
 import { createRequestSecurity, rejectRequest, secureResponse, type RequestSecurity } from '../request-security.ts';
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
-import { currentAppearance, settingsPageWithAppearance, settingsScript, settingsStyle } from '../settings-page.ts';
+import {
+  currentAppearance,
+  currentScheme,
+  schemeScript,
+  settingsPageWithAppearance,
+  settingsScript,
+  settingsStyle,
+} from '../settings-page.ts';
 import { petPage, petPageCss, petPageJs } from '../pet-page.ts';
 import { readChatPanelScript } from '../chat-panel-asset.ts';
 import { listBrokenAiSettings } from '../ai-recovery.ts';
@@ -19,7 +26,7 @@ import { boundedRequest, limitForPath } from '../request-body.ts';
 import { type StandaloneLogger } from '../../core/host-api/context.ts';
 import { DEFAULT_STANDALONE_PORT, PORT_SCAN_LIMIT } from './options.ts';
 import type { StandaloneServer, StandaloneServerOptions } from './options.ts';
-import { balanceHandler, modelsHandler, settingsHandler, testHandler } from './handlers.ts';
+import { balanceHandler, modelsHandler, settingsHandler, settingsPrefsHandler, testHandler } from './handlers.ts';
 import { fail, matches, sendAsset, sendIcon, sendJson } from './respond.ts';
 
 /** 组装请求分发器：先处理探针、设置页与停机，再交给插件路由。 */
@@ -33,6 +40,7 @@ function dispatch(
   const tester = testHandler(options.ai);
   const models = modelsHandler(options.ai);
   const balance = balanceHandler(options.ai);
+  const prefs = settingsPrefsHandler();
   return (req, res, pathname) => {
     const method = req.method ?? 'GET';
     if (method === 'OPTIONS') {
@@ -72,6 +80,7 @@ function dispatch(
     const assets: Record<string, readonly [string, string]> = {
       '/standalone-ai/settings.js': [settingsScript, 'text/javascript'],
       '/standalone-ai/settings.css': [settingsStyle, 'text/css'],
+      '/standalone-ai/scheme.js': [schemeScript, 'text/javascript'],
       '/pet/': [petPage, 'text/html'],
       '/pet/pet.js': [petPageJs, 'text/javascript'],
       '/pet/pet.css': [petPageCss, 'text/css'],
@@ -83,7 +92,8 @@ function dispatch(
         return;
       }
       const appearance = options.appearance?.() ?? currentAppearance();
-      sendAsset(res, settingsPageWithAppearance(appearance), 'text/html');
+      const scheme = options.scheme?.() ?? currentScheme();
+      sendAsset(res, settingsPageWithAppearance(appearance, scheme), 'text/html');
       return;
     }
     if (pathname === '/standalone-ai/icon.png') {
@@ -124,6 +134,10 @@ function dispatch(
     }
     if (pathname === '/standalone-ai/settings') {
       void settings(req, res).catch((error: unknown) => fail(res, error, options.logger));
+      return;
+    }
+    if (pathname === '/standalone-ai/prefs') {
+      void prefs(req, res).catch((error: unknown) => fail(res, error, options.logger));
       return;
     }
     if (pathname === '/standalone-ai/test') {

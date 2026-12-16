@@ -6,6 +6,7 @@
  * @module pet-xiaobai/src/shared/menu/mount
  */
 import { DEFAULT_APPEARANCE, type Appearance } from '../appearance.ts';
+import { normalizeScheme, type Scheme } from '../scheme.ts';
 import type { ContextMenuMount, MenuBranch, MenuLeaf, MenuNode } from './types.ts';
 import { pickPanelPosition } from './position.ts';
 
@@ -31,8 +32,10 @@ export function mountContextMenu(opts: {
   clamp?: { x: number; y: number; w: number; h: number };
   /** 当前外观：写到菜单根节点的 data-appearance，三套菜单主题 CSS 只认这个属性；缺省 classic。 */
   appearance?: Appearance;
+  /** 配色偏好（light / dark / system）：写到根节点 data-scheme（system 按当前系统偏好解析）。 */
+  scheme?: Scheme;
 }): ContextMenuMount {
-  const { tree, x, y, onAction, onClose, clamp, appearance } = opts;
+  const { tree, x, y, onAction, onClose, clamp, appearance, scheme } = opts;
   // 防御：clamp 含非有限值（如坐标来源缺失变成 NaN）时回落整个视口，否则面板会落到 (0,0)
   const c =
     clamp && Number.isFinite(clamp.x + clamp.y + clamp.w + clamp.h)
@@ -41,6 +44,13 @@ export function mountContextMenu(opts: {
   const root = document.createElement('div');
   root.className = 'pet-xiaobai-menu';
   root.dataset.appearance = appearance ?? DEFAULT_APPEARANCE;
+  const schemePref = normalizeScheme(scheme);
+  const systemDark =
+    schemePref === 'system' &&
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.scheme = schemePref === 'dark' || systemDark ? 'dark' : 'light';
   root.style.left = '0px';
   root.style.top = '0px';
   root.addEventListener('contextmenu', (e) => e.preventDefault());

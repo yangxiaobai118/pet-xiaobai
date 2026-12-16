@@ -1885,3 +1885,17 @@ describe('readAllConfig —— 撞击动画（animations.impacts / physics.impac
     assert.equal((mainOf(paths).physics as Record<string, unknown>).impactAnimEnabled, undefined);
   });
 });
+
+describe('saveUserConfig —— 配色模式（scheme）', () => {
+  test('非法值整包拒绝：只认 light / dark / system', () => {
+    assert.equal(saveOnce({ pets: PETS, scheme: 'auto' }), null);
+    assert.equal(saveOnce({ pets: PETS, scheme: 1 }), null);
+    assert.equal(saveOnce({ pets: PETS, scheme: null }), null);
+  });
+
+  test('请求体带了就写；没带透传磁盘旧值', () => {
+    assert.equal(saveOnce({ pets: PETS, scheme: 'dark' })?.scheme, 'dark');
+    assert.equal(saveOnce({ pets: PETS }, { scheme: 'system' })?.scheme, 'system');
+    assert.equal('scheme' in (saveOnce({ pets: PETS }, { scheme: 'system' }) ?? {}), true);
+  });
+});

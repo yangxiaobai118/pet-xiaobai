@@ -15,6 +15,7 @@
  * - `DSH_PET_FEISHU_BOT_WEBHOOK`（必填）自定义机器人 webhook
  * - `DSH_PET_FEISHU_ENCRYPT_KEY`（可选）事件加密密钥
  * - `DSH_PET_FEISHU_SIGN_SECRET`（可选）机器人签名校验密钥
+ * - `DSH_PET_FEISHU_APP_ID` / `DSH_PET_FEISHU_APP_SECRET`（可选，收用户图片用；两项都填才生效）
  * - `DSH_PET_FEISHU_ALLOWED_SENDERS`（逗号分隔的 open_id；不填且不放开 = 全拒）
  * - `DSH_PET_FEISHU_ALLOWED_CHATS`（逗号分隔的 chat_id；可选）
  * - `DSH_PET_FEISHU_ALLOW_ALL=1`（危险，显式放开白名单）
@@ -62,6 +63,8 @@ export interface FeishuFileConfig {
   readonly botWebhook?: string;
   readonly encryptKey?: string;
   readonly signSecret?: string;
+  readonly appId?: string;
+  readonly appSecret?: string;
   readonly allowedSenders?: readonly string[];
   readonly allowedChats?: readonly string[];
 }
@@ -82,6 +85,8 @@ export interface ChannelFileEntry {
   readonly botWebhook?: string;
   readonly encryptKey?: string;
   readonly signSecret?: string;
+  readonly appId?: string;
+  readonly appSecret?: string;
   readonly inboundSecret?: string;
   readonly outboundUrl?: string;
   readonly allowedSenders?: readonly string[];
@@ -139,6 +144,8 @@ export function feishuConfigFrom(env: NodeJS.ProcessEnv, file?: FeishuFileConfig
   const botWebhook = pick(env, 'DSH_PET_FEISHU_BOT_WEBHOOK', file?.botWebhook);
   const encryptKey = pick(env, 'DSH_PET_FEISHU_ENCRYPT_KEY', file?.encryptKey);
   const signSecret = pick(env, 'DSH_PET_FEISHU_SIGN_SECRET', file?.signSecret);
+  const appId = pick(env, 'DSH_PET_FEISHU_APP_ID', file?.appId);
+  const appSecret = pick(env, 'DSH_PET_FEISHU_APP_SECRET', file?.appSecret);
   const missing: string[] = [];
   if (verificationToken === '') missing.push('DSH_PET_FEISHU_VERIFICATION_TOKEN');
   if (botWebhook === '') missing.push('DSH_PET_FEISHU_BOT_WEBHOOK');
@@ -164,6 +171,7 @@ export function feishuConfigFrom(env: NodeJS.ProcessEnv, file?: FeishuFileConfig
       botWebhook,
       ...(encryptKey === '' ? {} : { encryptKey }),
       ...(signSecret === '' ? {} : { signSecret }),
+      ...(appId !== '' && appSecret !== '' ? { appId, appSecret } : {}),
       allowedSenders,
       allowedChats,
       allowAll,
@@ -265,8 +273,16 @@ export function planChannels(
   const feishuEntry = entryOf('feishu');
   if (feishuEntry === undefined || feishuEntry.enabled) {
     const feishu = feishuConfigFrom(env, feishuEntry);
-    if (feishu.ok) channels.push(createFeishuChannel(feishu.config).channel);
-    else pending.push({ id: FEISHU_CHANNEL_ID, label: '飞书', reason: feishu.reason });
+    if (feishu.ok) {
+      // DSH_PET_FEISHU_API_BASE 只给自测用（指向假飞书开放平台）；生产不设，走官方地址。
+      const apiBase = (env.DSH_PET_FEISHU_API_BASE ?? '').trim();
+      channels.push(
+        createFeishuChannel({
+          ...feishu.config,
+          ...(apiBase === '' ? {} : { apiBase }),
+        }).channel,
+      );
+    } else pending.push({ id: FEISHU_CHANNEL_ID, label: '飞书', reason: feishu.reason });
   }
 
   const webhookEntry = entryOf('webhook');

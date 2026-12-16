@@ -1,8 +1,9 @@
 /**
  * 飞书通道：**事件订阅**收消息、**自定义机器人 webhook** 发消息。
  *
- * 用这两条是因为它们不需要申请「机器人能读整个租户」的权限，也不需要把 `app_secret` 存在机器上：
- * 事件订阅给一个「请求地址 + Verification Token」，自定义机器人给一个 webhook 地址（可选签名校验）。
+ * 文本与审批只需要 Verification Token + 自定义机器人 webhook，不需要申请「机器人能读整个租户」的权限；
+ * 用户发来的图片则另需可选的 App ID / App Secret：用它们换 tenant_access_token 后代为下载，
+ * 再交给桥接层落盘。没有这两项时文本照常，图片只回提示。
  * 代价是机器人绑定**一个群**：出站只会回到那个群，`conversationId` 只用于会话映射。
  *
  * 三条硬约定（改代码前先读）：
@@ -12,7 +13,7 @@
  *    绝不把内容带进解析；
  * 3. **只送正文与工具名**：出站没有参数正文、没有工具返回（见 ASSISTANT-P0 不变量 4）。
  *
- * 不做交互卡片（要 `app_id`/`app_secret` + 卡片回调，留 P2）：审批用文本 + 短码命令，见
+ * 不做交互卡片（要应用回调，留 P2）：审批用文本 + 短码命令，见
  * `./approval-commands.ts`。决策见 `docs/audit/ASSISTANT-P1.md`。
  * @module pet-xiaobai/src/host/assistant/channels/feishu
  */
@@ -31,12 +32,14 @@ import type {
   ApprovalCardVerdict,
   ApprovalPrompt,
   ChannelVerdict,
+  InboundImage,
   InboundMessage,
   OutboundDraft,
   OutboundMessage,
   WebhookChannel,
   WebhookOutcome,
 } from '../channel.ts';
+import type { PetImageMediaType } from '../../image-attachment.ts';
 
 /** 通道 id：进会话映射、审计与路由段，字符集与工具引用一样收紧。 */
 export const FEISHU_CHANNEL_ID = 'feishu';
@@ -44,7 +47,13 @@ export const FEISHU_CHANNEL_ID = 'feishu';
 /** 记多少条最近处理过的 `event_id`（飞书在超时后会重投同一条事件）。 */
 const SEEN_LIMIT = 200;
 
-/** 配置（全部来自环境变量，见 `./plan.ts`；密钥不落盘）。 */
+/** 单张图片下载上限（沿用 Telegram 的 20 MiB 口径）。 */
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+
+/** 能交给桥接层的图片媒体类型。 */
+const IMAGE_MEDIA_TYPES: readonly PetImageMediaType[] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+
+/** 配置（来自环境变量或 `assistant-channels.json`，见 `./plan.ts`；密钥不落盘到日志 / 视图）。 */
 export interface FeishuConfig {
   /** 事件订阅的 Verification Token（必填）。 */
   readonly verificationToken: string;
@@ -54,6 +63,10 @@ export interface FeishuConfig {
   readonly botWebhook: string;
   /** 自定义机器人「签名校验」的密钥（可选）。 */
   readonly signSecret?: string;
+  /** 应用 App ID（可选；仅用于下载用户消息图片，需与 appSecret 同时配置）。 */
+  readonly appId?: string;
+  /** 应用 App Secret（可选；仅用于换 tenant_access_token，需与 appId 同时配置）。 */
+  readonly appSecret?: string;
   /** 允许说话的发送者 `open_id`（空 + 非 allowAll = 全拒）。 */
   readonly allowedSenders: readonly string[];
   /** 允许说话的会话 `chat_id`（空 = 不限制会话，仍受 allowedSenders 约束）。 */
@@ -72,6 +85,8 @@ export interface FeishuChannelOptions extends FeishuConfig {
   readonly fetchImpl?: typeof fetch;
   /** 注入时钟（测试用）。 */
   readonly now?: () => number;
+  /** 飞书开放平台基址（自测用；缺省 `https://open.feishu.cn`）。 */
+  readonly apiBase?: string;
   /** 日志出口。 */
   readonly log?: { warn(message: string): void };
 }
@@ -141,20 +156,22 @@ export function feishuSign(timestamp: string, secret: string): string {
 /** 一条消息事件解析后的形状（内部用）。 */
 interface ParsedMessage {
   readonly eventId: string;
+  readonly messageId: string;
   readonly chatId: string;
   readonly senderId: string;
   readonly senderType: string;
   readonly messageType: string;
   readonly text: string;
+  /** 图片消息的 `image_key`（从 `content` JSON 取；非图片为空）。 */
+  readonly imageKey: string;
 }
 
-/** 从 `event.message.content` 里取正文（飞书把它塞成 JSON 字符串）。 */
-function textOfContent(content: string): string {
+/** 把 `event.message.content` 解析成对象（飞书把它塞成 JSON 字符串）。 */
+function contentOf(content: string): Record<string, unknown> {
   try {
-    const parsed = JSON.parse(content) as { text?: unknown };
-    return typeof parsed.text === 'string' ? parsed.text : '';
+    return asRecord(JSON.parse(content));
   } catch {
-    return '';
+    return {};
   }
 }
 
@@ -173,6 +190,14 @@ function asString(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+/** 把响应头里的 MIME 归一化成桥接层认的四种图片类型。 */
+function imageMediaTypeOf(value: unknown): PetImageMediaType | undefined {
+  if (typeof value !== 'string') return undefined;
+  const mime = value.split(';')[0]?.trim().toLowerCase() ?? '';
+  const normalized = mime === 'image/jpg' ? 'image/jpeg' : mime;
+  return IMAGE_MEDIA_TYPES.includes(normalized as PetImageMediaType) ? (normalized as PetImageMediaType) : undefined;
+}
+
 /**
  * 解析飞书 2.0 事件体的消息部分；不是消息事件返回 undefined。
  *
@@ -186,13 +211,17 @@ function parseMessageEvent(payload: Record<string, unknown>): ParsedMessage | un
   const message = asRecord(event.message);
   const sender = asRecord(event.sender);
   const senderId = asRecord(sender.sender_id);
+  const messageType = asString(message.message_type);
+  const content = contentOf(asString(message.content));
   return {
     eventId: asString(header.event_id),
+    messageId: asString(message.message_id),
     chatId: asString(message.chat_id),
     senderId: asString(senderId.open_id) || asString(senderId.union_id) || asString(senderId.user_id),
     senderType: asString(sender.sender_type),
-    messageType: asString(message.message_type),
-    text: stripMentions(textOfContent(asString(message.content))),
+    messageType,
+    text: messageType === 'text' ? stripMentions(asString(content.text)) : '',
+    imageKey: messageType === 'image' ? asString(content.image_key) : '',
   };
 }
 
@@ -209,6 +238,78 @@ export function createFeishuChannel(options: FeishuChannelOptions): FeishuChanne
   const warn = options.log?.warn ?? (() => undefined);
   const senders = new Set(options.allowedSenders);
   const chats = new Set(options.allowedChats);
+  const apiBase = (options.apiBase ?? 'https://open.feishu.cn').replace(/\/+$/, '');
+  const hasImageCredentials =
+    options.appId !== undefined && options.appId !== '' && options.appSecret !== undefined && options.appSecret !== '';
+  /** tenant_access_token 的缓存；null / 过期就重新换。 */
+  let tenantCache: { value: string; expiresAt: number } | undefined;
+  let tenantPending: Promise<string> | undefined;
+
+  /** 取 tenant_access_token：缓存到过期前 60 秒，并合并并发请求。 */
+  async function tenantToken(): Promise<string> {
+    if (tenantCache !== undefined && tenantCache.expiresAt > now()) return tenantCache.value;
+    if (tenantPending !== undefined) return tenantPending;
+    tenantPending = (async () => {
+      const response = await fetchImpl(apiBase + '/open-apis/auth/v3/tenant_access_token/internal', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ app_id: options.appId ?? '', app_secret: options.appSecret ?? '' }),
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        code?: unknown;
+        msg?: unknown;
+        tenant_access_token?: unknown;
+        expire?: unknown;
+      } | null;
+      if (!response.ok) throw new Error('飞书 tenant token 获取失败：HTTP ' + String(response.status));
+      const code = payload === null || payload.code === undefined ? 0 : Number(payload.code);
+      if (
+        payload === null ||
+        code !== 0 ||
+        typeof payload.tenant_access_token !== 'string' ||
+        payload.tenant_access_token === ''
+      ) {
+        const why =
+          payload !== null && typeof payload.msg === 'string' ? payload.msg : 'HTTP ' + String(response.status);
+        throw new Error('飞书 tenant token 获取失败：' + why);
+      }
+      const expire = Number(payload.expire);
+      const ttl = Number.isFinite(expire) && expire > 0 ? expire : 7200;
+      // 留 60 秒余量；expire 很短时不缓存，免得刚拿到就过期。
+      tenantCache = {
+        value: payload.tenant_access_token,
+        expiresAt: now() + Math.max(0, ttl - 60) * 1000,
+      };
+      return tenantCache.value;
+    })();
+    try {
+      return await tenantPending;
+    } finally {
+      tenantPending = undefined;
+    }
+  }
+
+  /** 下载一条用户消息里的图片；错误只带原因，不带 token 或完整地址。 */
+  async function downloadImage(messageId: string, imageKey: string): Promise<InboundImage> {
+    const token = await tenantToken();
+    const url =
+      apiBase +
+      '/open-apis/im/v1/messages/' +
+      encodeURIComponent(messageId) +
+      '/resources/' +
+      encodeURIComponent(imageKey) +
+      '?type=image';
+    const response = await fetchImpl(url, { headers: { Authorization: 'Bearer ' + token } });
+    if (!response.ok) throw new Error('图片下载失败：HTTP ' + String(response.status));
+    const mediaType = imageMediaTypeOf(response.headers?.get('content-type'));
+    if (mediaType === undefined) throw new Error('图片格式不支持');
+    const length = Number(response.headers?.get('content-length') ?? '');
+    if (Number.isFinite(length) && length > MAX_IMAGE_BYTES) throw new Error('图片过大');
+    const data = new Uint8Array(await response.arrayBuffer());
+    if (data.byteLength === 0) throw new Error('图片为空');
+    if (data.byteLength > MAX_IMAGE_BYTES) throw new Error('图片过大');
+    return { mediaType, data };
+  }
 
   let seq = 0;
   /** 还在等短码的审批：短码 → 所属会话 / 工具 / 解阻塞器。 */
@@ -365,7 +466,7 @@ export function createFeishuChannel(options: FeishuChannelOptions): FeishuChanne
       }
       // 去重放在鉴权与白名单**之后**：被拒的事件不该占用 event_id，
       // 否则同一 id 的合法事件（或紧随其后的审批命令）会被误判成重复投递而吞掉。
-      // 也放在消息类型判断之前：图片这类会回一句提示的非文本消息同样只提示一次。
+      // 也放在消息类型判断之前：图片下载失败也只回一次提示，重投不会重复请求。
       if (parsed.eventId !== '') {
         if (seen.has(parsed.eventId)) return { kind: 'ignored', reason: '重复投递' };
         seen.add(parsed.eventId);
@@ -374,22 +475,60 @@ export function createFeishuChannel(options: FeishuChannelOptions): FeishuChanne
           if (!oldest.done) seen.delete(oldest.value);
         }
       }
-      if (parsed.messageType !== 'text') {
-        // 图片既不能静默丢掉，也不能假装支持：自定义机器人没有上传/下载图片的应用凭证，
-        // 先明确回一句。其他类型（文件、表情、合并转发…）照旧忽略。
-        if (parsed.messageType === 'image') {
-          void postText('暂不支持图片消息（飞书通道暂时收不了图），先用文字描述一下。').catch(() => undefined);
-        }
-        return { kind: 'ignored', reason: '只处理文本消息（' + parsed.messageType + '）' };
-      }
-      const text = parsed.text.trim();
-      if (text === '') return { kind: 'ignored', reason: '空消息' };
       const pending = [...waiting.entries()].map(([code, one]) => ({
         code,
         conversationId: one.conversationId,
         tool: one.tool,
       }));
       const mine = pending.filter((one) => one.conversationId === parsed.chatId);
+
+      if (parsed.messageType === 'image') {
+        // 图片同样不能排在待确认的那一轮后面：先提醒去裁决，不发起下载。
+        if (mine.length > 0) {
+          void postText(approvalWaitingText(mine)).catch(() => undefined);
+          return { kind: 'ignored', reason: '审批等待中' };
+        }
+        // 没有 App ID / App Secret 就仍按旧口径提示；文本与审批不受影响。
+        if (!hasImageCredentials) {
+          void postText(
+            '暂不支持图片消息（飞书通道还没配收图凭证），先在设置 → 助理 → 飞书里填 App ID 和 App Secret，再发一次。',
+          ).catch(() => undefined);
+          return { kind: 'ignored', reason: '飞书图片凭证未配置' };
+        }
+        if (parsed.messageId === '' || parsed.imageKey === '') {
+          status.lastError = '飞书图片消息缺少 message_id 或 image_key';
+          void postText('图片没收下来（缺少消息信息），再发一次试试。').catch(() => undefined);
+          return { kind: 'ignored', reason: '图片消息缺少字段' };
+        }
+        try {
+          const image = await downloadImage(parsed.messageId, parsed.imageKey);
+          status.lastError = '';
+          return {
+            kind: 'accepted',
+            messages: [
+              {
+                channelId: id,
+                conversationId: parsed.chatId,
+                senderId: parsed.senderId,
+                text: '',
+                image,
+              },
+            ],
+          };
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          status.lastError = '飞书图片失败：' + detail;
+          warn('[pet-xiaobai] 飞书图片处理失败：' + status.lastError);
+          void postText('图片没收下来（可能太大或格式不支持），再发一次试试。').catch(() => undefined);
+          return { kind: 'ignored', reason: '图片下载失败' };
+        }
+      }
+      if (parsed.messageType !== 'text') {
+        // 文件、表情、合并转发…照旧忽略；图片已单独支持。
+        return { kind: 'ignored', reason: '只处理文本与图片消息（' + parsed.messageType + '）' };
+      }
+      const text = parsed.text.trim();
+      if (text === '') return { kind: 'ignored', reason: '空消息' };
       const command = parseApprovalCommand(text);
       if (command !== undefined) {
         const action = resolveApprovalCommand(command, pending, parsed.chatId);

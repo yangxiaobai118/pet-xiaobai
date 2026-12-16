@@ -214,6 +214,48 @@ function startFakeFeishuBot() {
   });
 }
 
+/**
+ * 假飞书开放平台：只做收图需要的两件事——换 `tenant_access_token`、按
+ * `message_id + image_key` 下载消息图片（`GET /open-apis/im/v1/messages/:id/resources/:key?type=image`）。
+ * 每个请求都记下来供断言。
+ */
+function startFakeFeishuApi() {
+  // 与通用 webhook 那条用的 PNG 字节不同，免得两条断言互相顶成「假通过」。
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x65, 0x32, 0x65]);
+  const calls = [];
+  const server = createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+    req.on('end', () => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const raw = Buffer.concat(chunks);
+      calls.push({
+        method: req.method,
+        path: url.pathname,
+        query: url.search,
+        authorization: typeof req.headers.authorization === 'string' ? req.headers.authorization : '',
+        body: raw.toString('utf8'),
+      });
+      if (req.method === 'POST' && url.pathname === '/open-apis/auth/v3/tenant_access_token/internal') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ code: 0, msg: 'ok', tenant_access_token: 'e2e-tenant-token', expire: 7200 }));
+        return;
+      }
+      const resources = /^\/open-apis\/im\/v1\/messages\/[^/]+\/resources\/[^/]+$/.test(url.pathname);
+      if (req.method === 'GET' && resources && url.searchParams.get('type') === 'image') {
+        res.writeHead(200, { 'content-type': 'image/png', 'content-length': String(png.byteLength) });
+        res.end(png);
+        return;
+      }
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ code: 404, msg: 'not found' }));
+    });
+  });
+  return new Promise((ready) => {
+    server.listen(0, '127.0.0.1', () => ready({ server, port: server.address().port, calls, png }));
+  });
+}
+
 /** 假通用 webhook 对端：把收到的出站 JSON 记下来（`/hook`）。 */
 function startFakeWebhookReceiver() {
   const received = [];
@@ -254,8 +296,8 @@ async function postFeishuEvent(baseUrl, payload) {
   return { status: response.status, body };
 }
 
-/** 造一条飞书 2.0 文本消息事件。 */
-function feishuEvent({ token, eventId, senderId, chatId, text }) {
+/** 造一条飞书 2.0 消息事件（文本 / 图片共用）。 */
+function feishuEvent({ token, eventId, senderId, chatId, text, messageType = 'text', imageKey = '' }) {
   return {
     schema: '2.0',
     header: { event_id: eventId, event_type: 'im.message.receive_v1', token, app_id: 'cli_e2e' },
@@ -265,8 +307,8 @@ function feishuEvent({ token, eventId, senderId, chatId, text }) {
         message_id: 'om_' + eventId,
         chat_id: chatId,
         chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text }),
+        message_type: messageType,
+        content: JSON.stringify(messageType === 'image' ? { image_key: imageKey } : { text }),
       },
     },
   };
@@ -302,6 +344,8 @@ async function main() {
   const model = await startFakeModel();
   // 假飞书机器人：出站文本全记下来（P1 的飞书通道不需要任何真实凭证）。
   const feishu = await startFakeFeishuBot();
+  // 假飞书开放平台：收图要的换 token + 消息资源下载（真飞书联调之外的自测口径）。
+  const feishuApi = await startFakeFeishuApi();
   // 假 webhook 对端：通用 webhook 的出站 JSON 记下来（图片链路要断言回复出站）。
   const webhookOut = await startFakeWebhookReceiver();
   const feishuToken = 'e2e-verification-token';
@@ -312,6 +356,10 @@ async function main() {
     DSH_PET_FEISHU_VERIFICATION_TOKEN: feishuToken,
     DSH_PET_FEISHU_BOT_WEBHOOK: 'http://127.0.0.1:' + String(feishu.port) + '/hook',
     DSH_PET_FEISHU_ALLOWED_SENDERS: 'ou_e2e',
+    // 收图凭证 + 假开放平台：只有图片消息会用到，文本 / 审批路径不受影响。
+    DSH_PET_FEISHU_APP_ID: 'cli_e2e',
+    DSH_PET_FEISHU_APP_SECRET: 'e2e-app-secret',
+    DSH_PET_FEISHU_API_BASE: 'http://127.0.0.1:' + String(feishuApi.port),
     DSH_PET_WEBHOOK_INBOUND_SECRET: webhookSecret,
     DSH_PET_WEBHOOK_OUTBOUND_URL: 'http://127.0.0.1:' + String(webhookOut.port) + '/hook',
     DSH_PET_WEBHOOK_ALLOWED_SENDERS: 'alice',
@@ -567,6 +615,44 @@ async function main() {
     check(String(reply2.text).includes('没写成'), '拒绝之后模型看到的是「没写成」', reply2.text);
     check(!existsSync(join(dataDir, 'note4.txt')), '在 IM 里拒绝之后文件没有落盘');
 
+    // —— 飞书图片：App ID / App Secret 换 token → message_id + image_key 下载 → 进模型请求 ——
+    const feishuImage = await postFeishuEvent(
+      baseUrl,
+      feishuEvent({
+        token: feishuToken,
+        eventId: 'ev-img',
+        senderId: 'ou_e2e',
+        chatId: 'oc_e2e',
+        messageType: 'image',
+        imageKey: 'img_key_e2e',
+      }),
+    );
+    check(
+      feishuImage.status === 200 && feishuImage.body?.accepted === 1,
+      '飞书图片事件被接收（只有图片没有正文）',
+      JSON.stringify(feishuImage.body),
+    );
+    const feishuImageUrl = 'data:image/png;base64,' + feishuApi.png.toString('base64');
+    await until('模型收到飞书图片', () => model.images.includes(feishuImageUrl), 30_000);
+    check(model.images.includes(feishuImageUrl), '飞书图片经桥接落盘后进了模型请求（data URL）');
+    const feishuImageReply = await untilFeishu(feishu, '飞书收到图片那一轮的回复', (one) =>
+      one.text.includes('看到图了'),
+    );
+    check(feishuImageReply.text === '看到图了。', '图片那一轮的回复回到了飞书会话', feishuImageReply.text);
+    const tokenCall = feishuApi.calls.find((one) => one.path === '/open-apis/auth/v3/tenant_access_token/internal');
+    check(
+      tokenCall !== undefined && tokenCall.body.includes('cli_e2e') && tokenCall.body.includes('e2e-app-secret'),
+      '用 App ID / App Secret 换 tenant_access_token',
+    );
+    const resourceCall = feishuApi.calls.find((one) => one.path.includes('/resources/'));
+    check(
+      resourceCall?.path === '/open-apis/im/v1/messages/om_ev-img/resources/img_key_e2e' &&
+        resourceCall?.query === '?type=image',
+      '按 message_id + image_key 走 messages/resources 下载（不是 images 上传接口）',
+      JSON.stringify({ path: resourceCall?.path, query: resourceCall?.query }),
+    );
+    check(resourceCall?.authorization === 'Bearer e2e-tenant-token', '下载请求带 Bearer tenant_access_token');
+
     // —— 通用 webhook 图片：只有图片不写字也收，图片真的进了模型请求（§10.17）——
     const pngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64');
     const imageResponse = await fetch(baseUrl + '/pet-xiaobai/assistant/webhook/webhook', {
@@ -643,6 +729,7 @@ async function main() {
     child.kill();
     model.server.close();
     feishu.server.close();
+    feishuApi.server.close();
     webhookOut.server.close();
     const tail = log.join('').split('\n').slice(-25).join('\n');
     const broken = thrown !== null || failures.length > 0;

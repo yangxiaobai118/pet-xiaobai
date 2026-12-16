@@ -6,6 +6,7 @@
  * @module pet-xiaobai/src/standalone/server/handlers
  */
 import { publicSettings, validateSettings, type StandaloneSettingsService } from '../settings.ts';
+import { readSettingsPrefs, writeSettingsPrefs } from '../settings-prefs.ts';
 import { type IncomingMessage, type ServerResponse } from 'node:http';
 import { rejectRequest } from '../request-security.ts';
 import type { ModelDiscoveryInput } from '../ai-provider/types.ts';
@@ -155,6 +156,39 @@ export function balanceHandler(
       sendJson(res, 200, await ai.queryBalance());
     } catch {
       sendJson(res, 200, { ok: false, provider: '', reason: 'fetch-error', message: '余额查询失败' });
+    }
+  };
+}
+
+/**
+ * 设置页界面偏好（记住上次分区）：GET 读，POST 写。
+ *
+ * 只是便利，不是配置：写失败返回 400 + 原因，页面会静默回落到默认分区。
+ * @returns 处理请求的异步函数。
+ */
+export function settingsPrefsHandler(): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
+  return async (req, res) => {
+    if (req.method === 'GET') {
+      sendJson(res, 200, { ok: true, ...readSettingsPrefs() });
+      return;
+    }
+    if (req.method !== 'POST') {
+      rejectRequest(res, 405, '仅支持 GET 或 POST');
+      return;
+    }
+    if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+      rejectRequest(res, 415, '请使用 JSON 保存界面偏好');
+      return;
+    }
+    try {
+      const result = writeSettingsPrefs(await readJsonBody(req));
+      if (!result.ok) {
+        rejectRequest(res, 400, result.message);
+        return;
+      }
+      sendJson(res, 200, result);
+    } catch {
+      rejectRequest(res, 400, '界面偏好未保存');
     }
   };
 }

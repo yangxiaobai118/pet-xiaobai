@@ -35,6 +35,8 @@ const FEISHU = {
   botWebhook: 'https://open.feishu.cn/open-apis/bot/v2/hook/secret',
   encryptKey: 'ek-secret',
   signSecret: 'ss-secret',
+  appId: 'cli_app_1',
+  appSecret: 'as-secret-1',
   allowedSenders: ['ou_a'],
   allowedChats: ['oc_1'],
 };
@@ -82,6 +84,8 @@ describe('通道密钥文件：整份写入与脱敏', () => {
       assert.equal(feishu.hasBotWebhook, true);
       assert.equal(feishu.hasEncryptKey, true);
       assert.equal(feishu.hasSignSecret, true);
+      assert.equal(feishu.hasAppId, true);
+      assert.equal(feishu.hasAppSecret, true);
       assert.deepEqual(feishu.allowedSenders, ['ou_a']);
       assert.deepEqual(feishu.allowedChats, ['oc_1']);
       const webhook = view.channels[1]!;
@@ -89,7 +93,7 @@ describe('通道密钥文件：整份写入与脱敏', () => {
       assert.equal(webhook.outboundUrl, 'https://example.test/assistant');
 
       const text = JSON.stringify(view);
-      for (const secret of ['vt-secret', 'ek-secret', 'ss-secret', 'in-secret', 'hook/secret']) {
+      for (const secret of ['vt-secret', 'ek-secret', 'ss-secret', 'as-secret-1', 'in-secret', 'hook/secret']) {
         assert.equal(text.includes(secret), false, '密钥值不回显：' + secret);
       }
 
@@ -128,6 +132,8 @@ describe('通道密钥文件：整份写入与脱敏', () => {
       const one = raw.channels[0]!;
       assert.equal(one.verificationToken, 'vt-secret', '没重填的密钥沿用旧值');
       assert.equal(one.encryptKey, 'ek-secret');
+      assert.equal(one.appId, 'cli_app_1', '收图用的 App ID 同样留空保持');
+      assert.equal(one.appSecret, 'as-secret-1', '收图用的 App Secret 同样留空保持');
       assert.equal(one.botWebhook, 'https://open.feishu.cn/open-apis/bot/v2/hook/new', '填了就替换');
       assert.deepEqual(one.allowedSenders, ['ou_b']);
     } finally {

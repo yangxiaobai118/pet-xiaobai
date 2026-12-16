@@ -14,7 +14,7 @@
 /** 设置页 HTML。 */
 export const settingsPage = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><base href="/"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<title>桌宠设置</title><link rel="icon" type="image/png" href="/standalone-ai/icon.png"><link rel="stylesheet" href="/standalone-ai/settings.css">
+<title>桌宠设置</title><link rel="icon" type="image/png" href="/standalone-ai/icon.png"><script src="/standalone-ai/scheme.js"></script><link rel="stylesheet" href="/standalone-ai/settings.css">
 <script src="/standalone-ai/settings.js" defer></script><script src="/standalone-ai/chat-panel.js" defer></script></head><body>
 <main class="shell">
 <aside class="side">
@@ -41,7 +41,7 @@ export const settingsPage = `<!doctype html>
 <div class="sideFoot">独立模式</div>
 </aside>
 <div class="main">
-<div class="topbar"><h1 class="pageTitle" id="page-title">首页</h1><span class="dirty" id="dirty" hidden>有未保存的改动</span></div>
+<div class="topbar"><h1 class="pageTitle" id="page-title">首页</h1><div class="searchBox" id="settings-search-box"><input class="searchInput" id="settings-search" type="search" placeholder="搜索设置…" aria-label="搜索设置" aria-keyshortcuts="Control+K Meta+K" aria-controls="settings-search-results" aria-expanded="false" role="combobox" aria-autocomplete="list" autocomplete="off" spellcheck="false"><div class="searchResults" id="settings-search-results" role="listbox" hidden></div></div><span class="dirty" id="dirty" hidden>有未保存的改动</span></div>
 <div class="options">
 <section class="panel" id="panel-dash" role="tabpanel" aria-labelledby="tab-dash">
 <div class="scroll">
@@ -136,5 +136,6 @@ export const settingsPage = `<!doctype html>
 <div class="saveBar" id="save-bar" role="region" aria-label="待保存改动" hidden><p class="saveBarHint" id="save-bar-hint">有未保存的改动</p><div class="saveBarActions"><button type="button" class="btn ghost" id="discard-changes">放弃改动</button><button type="button" class="btn primary" id="save-bar-config" hidden>保存设置</button><button type="button" class="btn primary" id="save-bar-model" hidden>保存模型设置</button></div></div>
 </div>
 </main>
+<div class="toastHost" id="toast-host" role="region" aria-label="状态提示" aria-live="polite"></div>
 <noscript>需要启用 JavaScript 才能保存设置。请从桌宠右键菜单打开本页。</noscript>
 </body></html>`;

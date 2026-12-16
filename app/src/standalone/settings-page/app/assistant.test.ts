@@ -24,6 +24,8 @@ function seed(): void {
         allowedChats: ['oc_1', 'oc_2'],
         hasVerificationToken: true,
         hasBotWebhook: true,
+        hasAppId: true,
+        hasAppSecret: true,
       },
       { id: 'telegram', type: 'telegram', enabled: false, hasBotToken: true },
     ],
@@ -94,6 +96,8 @@ test('文案助手：类型 / 首个密钥框 / 出站种类 / 审批终态 / �
   assert.equal(assistant.verdictLabel('approved'), '已批准');
   assert.equal(assistant.verdictLabel('pending'), '等你确认');
   assert.equal(assistant.assistantChannelEnvName('feishu', 'signSecret'), 'DSH_PET_FEISHU_SIGN_SECRET');
+  assert.equal(assistant.assistantChannelEnvName('feishu', 'appId'), 'DSH_PET_FEISHU_APP_ID');
+  assert.equal(assistant.assistantChannelEnvName('feishu', 'appSecret'), 'DSH_PET_FEISHU_APP_SECRET');
   assert.equal(assistant.assistantChannelEnvName('telegram', 'botToken'), 'DSH_PET_TELEGRAM_BOT_TOKEN');
   assert.equal(assistant.assistantChannelEnvName('webhook', 'outboundUrl'), 'DSH_PET_WEBHOOK_OUTBOUND_URL');
   assert.equal(assistant.assistantChannelEnvName('nope', 'x'), '');
@@ -109,7 +113,11 @@ test('草稿与提交体：密钥留空不提交；allowedChats 只给 telegram/
   seed();
   const rows = assistant.assistantChannelView.draft!;
   assert.equal(rows[0]?.hasVerificationToken, true);
+  assert.equal(rows[0]?.hasAppId, true);
+  assert.equal(rows[0]?.hasAppSecret, true);
   assert.equal(rows[0]?.verificationToken, '', '密钥框永远从空开始');
+  assert.equal(rows[0]?.appId, '', '收图凭证框也永远从空开始');
+  assert.equal(rows[0]?.appSecret, '');
 
   const body = assistant.assistantChannelBody().channels;
   assert.deepEqual(body[0], {
@@ -127,6 +135,13 @@ test('草稿与提交体：密钥留空不提交；allowedChats 只给 telegram/
   const filled = assistant.assistantChannelBody().channels[0] as Record<string, unknown>;
   assert.equal(filled.verificationToken, 'tok');
   assert.equal(filled.botWebhook, 'https://x.test/hook');
+
+  // 收图凭证：填了才提交，并去掉首尾空白；两项各自独立提交（要不要一起填由服务端/界面提示把关）
+  rows[0]!.appId = ' cli_app ';
+  rows[0]!.appSecret = ' app-secret ';
+  const withImage = assistant.assistantChannelBody().channels[0] as Record<string, unknown>;
+  assert.equal(withImage.appId, 'cli_app');
+  assert.equal(withImage.appSecret, 'app-secret');
 
   // webhook 类型：不带 allowedChats
   assistant.assistantChannelView.draft = assistant.assistantChannelDraft({

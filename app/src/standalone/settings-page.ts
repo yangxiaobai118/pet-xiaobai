@@ -24,6 +24,7 @@ import {
   normalizeAppearance,
   type Appearance,
 } from '../shared/appearance.ts';
+import { SCHEME_HINTS, SCHEME_LABELS, SCHEMES, normalizeScheme, type Scheme } from '../shared/scheme.ts';
 import { LOGO_URL } from '../shared/avatar.ts';
 import { PET_DISPLAYS } from '../shared/config.ts';
 import { ROUTE_SEGMENT } from '../shared/constants.ts';
@@ -46,10 +47,10 @@ export { settingsPage, settingsStyle };
  * @param value - 持久化配置里的原始值。
  * @returns 带首屏外观属性的 HTML。
  */
-export function settingsPageWithAppearance(value: unknown): string {
+export function settingsPageWithAppearance(value: unknown, schemeValue?: unknown): string {
   return settingsPage.replace(
     '<html lang="zh-CN">',
-    `<html lang="zh-CN" data-appearance="${normalizeAppearance(value)}">`,
+    `<html lang="zh-CN" data-appearance="${normalizeAppearance(value)}" data-scheme-pref="${normalizeScheme(schemeValue)}">`,
   );
 }
 
@@ -70,6 +71,47 @@ export function currentAppearance(): Appearance {
     return 'classic';
   }
 }
+
+/**
+ * 读当前用户配置里的配色模式（只读用户层，缺省 light）。
+ *
+ * 与 appearance 一样，读盘失败回退默认；真正的配置错误留给页面自己的 /config 流程报告。
+ *
+ * @returns 当前配色模式（light / dark / system）。
+ */
+export function currentScheme(): Scheme {
+  try {
+    const home = dshHomeDir();
+    const paths = configPathsFor(PACKAGE_ROOT, home, currentPetDataDir(home));
+    return normalizeScheme(readUserConfig(paths)?.scheme);
+  } catch {
+    return 'light';
+  }
+}
+
+/**
+ * 首屏配色脚本：同步加载在 CSS 之前，把 `data-scheme-pref` 的 system 解析成实际的
+ * `data-scheme=light|dark`，并监听系统 prefers-color-scheme 变化——避免先闪一帧浅色。
+ * 纯静态脚本，不读配置、不联网、不依赖页面 DOM。
+ */
+export const schemeScript = `(function () {
+  var root = document.documentElement;
+  if (!root) return;
+  function apply() {
+    var pref = root.getAttribute('data-scheme-pref') || 'light';
+    var dark = pref === 'dark';
+    if (pref === 'system' && window.matchMedia) {
+      dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    root.setAttribute('data-scheme', dark ? 'dark' : 'light');
+  }
+  apply();
+  if (window.matchMedia) {
+    var query = window.matchMedia('(prefers-color-scheme: dark)');
+    if (query.addEventListener) query.addEventListener('change', apply);
+    else if (query.addListener) query.addListener(apply);
+  }
+})();`;
 
 /** 头像长边上限：与 client/settings/avatar-upload.ts 的 AVATAR_MAX_SIDE 对齐；页面脚本 import 不到，由测试钉住。 */
 export const AVATAR_MAX_SIDE_PX = 512;
@@ -107,6 +149,9 @@ function readSettingsBundle(): string {
  */
 export const PROJECT_REPO_URL = 'https://github.com/yangxiaobai118/pet-xiaobai';
 
+/** 发布页：关于卡的「检查更新」直接跳到最新 Release。 */
+export const PROJECT_RELEASES_URL = PROJECT_REPO_URL + '/releases/latest';
+
 /** package.json 里的版本（关于卡用；读不到就空串，页面自己回落）。 */
 function packageVersion(): string {
   const candidates = [join(PACKAGE_ROOT, 'package.json'), join(PACKAGE_ROOT, '..', 'package.json')];
@@ -131,6 +176,7 @@ export function settingsBootData(): string {
   const boot = {
     version: packageVersion(),
     repoUrl: PROJECT_REPO_URL,
+    releasesUrl: PROJECT_RELEASES_URL,
     routePath: ROUTE_SEGMENT,
     voices: VOICES.map((voice) => ({
       id: limitedVoiceId(AZURE_PROVIDER_ID, voice.id),
@@ -152,6 +198,9 @@ export function settingsBootData(): string {
     appearances: [...APPEARANCES],
     appearanceLabels: APPEARANCE_LABELS,
     appearanceHints: APPEARANCE_HINTS,
+    schemes: [...SCHEMES],
+    schemeLabels: SCHEME_LABELS,
+    schemeHints: SCHEME_HINTS,
   };
   return 'window.__settingsBoot = ' + JSON.stringify(boot) + ';' + String.fromCharCode(10);
 }

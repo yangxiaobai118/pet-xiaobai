@@ -84,7 +84,53 @@ export function numberField(
     onChange(parsed);
     markDirty(true);
   });
-  return fieldRow(id, label, input, opts && opts.hint);
+  // 数字框配 − / + 步进按钮；Shift 或 Option(Alt) 一次走 10 步（与键盘 ↑↓ 配合）。
+  const locked = !!(opts && (opts.disabled || opts.readOnly));
+  const stepBy = (direction: number, big: boolean): void => {
+    if (locked) return;
+    const rawStep = Number(input.step);
+    const step = Number.isFinite(rawStep) && rawStep > 0 ? rawStep : 1;
+    const rawCurrent = Number(input.value);
+    const current =
+      input.value === '' || !Number.isFinite(rawCurrent)
+        ? input.min !== '' && Number.isFinite(Number(input.min))
+          ? Number(input.min)
+          : 0
+        : rawCurrent;
+    let next = current + direction * step * (big ? 10 : 1);
+    const decimals = Math.min(6, (String(step).split('.')[1] ?? '').length + (big ? 1 : 0));
+    next = Number(next.toFixed(decimals));
+    if (input.min !== '' && Number.isFinite(Number(input.min))) next = Math.max(Number(input.min), next);
+    if (input.max !== '' && Number.isFinite(Number(input.max))) next = Math.min(Number(input.max), next);
+    input.value = String(next);
+    if (next === current) return;
+    onChange(next);
+    markDirty(true);
+  };
+  const minus = make('button', {
+    class: 'btn stepBtn',
+    type: 'button',
+    text: '−',
+    'aria-label': '减少' + label,
+    disabled: locked,
+  });
+  const plus = make('button', {
+    class: 'btn stepBtn',
+    type: 'button',
+    text: '+',
+    'aria-label': '增加' + label,
+    disabled: locked,
+  });
+  minus.addEventListener('click', () => stepBy(-1, false));
+  plus.addEventListener('click', () => stepBy(1, false));
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    // 不按修饰键时交给 type=number 的原生步进；带 Shift/Alt 时一次走 10 步。
+    if (!event.shiftKey && !event.altKey) return;
+    event.preventDefault();
+    stepBy(event.key === 'ArrowUp' ? 1 : -1, true);
+  });
+  return fieldRow(id, label, make('div', { class: 'numberStepper' }, [minus, input, plus]), opts && opts.hint);
 }
 
 /** 下拉选择 + 标签（选择器实现见 overlay 的 createSelect）。 */

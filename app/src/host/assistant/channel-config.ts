@@ -34,6 +34,9 @@ export type StoredChannel =
       readonly botWebhook?: string;
       readonly encryptKey?: string;
       readonly signSecret?: string;
+      /** 仅用于下载用户消息图片；与 appSecret 成对配置。 */
+      readonly appId?: string;
+      readonly appSecret?: string;
       readonly allowedSenders: readonly string[];
       readonly allowedChats: readonly string[];
     }
@@ -68,6 +71,8 @@ export interface ChannelView {
   readonly hasBotWebhook: boolean;
   readonly hasEncryptKey: boolean;
   readonly hasSignSecret: boolean;
+  readonly hasAppId: boolean;
+  readonly hasAppSecret: boolean;
   readonly hasInboundSecret: boolean;
   readonly hasBotToken: boolean;
 }
@@ -248,6 +253,10 @@ function parseChannel(
   if ('error' in encryptKey) return { ok: false, message: encryptKey.error };
   const signSecret = textOf(raw, 'signSecret', where);
   if ('error' in signSecret) return { ok: false, message: signSecret.error };
+  const appId = textOf(raw, 'appId', where);
+  if ('error' in appId) return { ok: false, message: appId.error };
+  const appSecret = textOf(raw, 'appSecret', where);
+  if ('error' in appSecret) return { ok: false, message: appSecret.error };
   const chats = listOf(raw, 'allowedChats', where);
   if ('error' in chats) return { ok: false, message: chats.error };
   return {
@@ -262,6 +271,8 @@ function parseChannel(
       ...(botWebhook.value === undefined ? {} : { botWebhook: botWebhook.value }),
       ...(encryptKey.value === undefined ? {} : { encryptKey: encryptKey.value }),
       ...(signSecret.value === undefined ? {} : { signSecret: signSecret.value }),
+      ...(appId.value === undefined ? {} : { appId: appId.value }),
+      ...(appSecret.value === undefined ? {} : { appSecret: appSecret.value }),
     },
   };
 }
@@ -325,6 +336,8 @@ function viewOf(channel: StoredChannel): ChannelView {
     hasBotWebhook: false,
     hasEncryptKey: false,
     hasSignSecret: false,
+    hasAppId: false,
+    hasAppSecret: false,
     hasInboundSecret: false,
     hasBotToken: false,
   };
@@ -349,6 +362,8 @@ function viewOf(channel: StoredChannel): ChannelView {
     hasBotWebhook: channel.botWebhook !== undefined && channel.botWebhook !== '',
     hasEncryptKey: channel.encryptKey !== undefined && channel.encryptKey !== '',
     hasSignSecret: channel.signSecret !== undefined && channel.signSecret !== '',
+    hasAppId: channel.appId !== undefined && channel.appId !== '',
+    hasAppSecret: channel.appSecret !== undefined && channel.appSecret !== '',
   };
 }
 
@@ -359,6 +374,8 @@ const ENV_FIELDS: Readonly<Record<'feishu' | 'webhook' | 'telegram', readonly (r
     ['botWebhook', 'DSH_PET_FEISHU_BOT_WEBHOOK'],
     ['encryptKey', 'DSH_PET_FEISHU_ENCRYPT_KEY'],
     ['signSecret', 'DSH_PET_FEISHU_SIGN_SECRET'],
+    ['appId', 'DSH_PET_FEISHU_APP_ID'],
+    ['appSecret', 'DSH_PET_FEISHU_APP_SECRET'],
     ['allowedSenders', 'DSH_PET_FEISHU_ALLOWED_SENDERS'],
     ['allowedChats', 'DSH_PET_FEISHU_ALLOWED_CHATS'],
   ],
@@ -414,6 +431,8 @@ function inherit(next: StoredChannel, previous: StoredChannel | undefined): Stor
       ...(next.signSecret === undefined && previous.signSecret !== undefined
         ? { signSecret: previous.signSecret }
         : {}),
+      ...(next.appId === undefined && previous.appId !== undefined ? { appId: previous.appId } : {}),
+      ...(next.appSecret === undefined && previous.appSecret !== undefined ? { appSecret: previous.appSecret } : {}),
     };
   }
   return next;

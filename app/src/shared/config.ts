@@ -6,6 +6,7 @@
  * @module pet-xiaobai/src/shared/config
  */
 import type { Appearance } from './appearance.ts';
+import type { Scheme } from './scheme.ts';
 import type { Animations, FontConfig, ModelSelection, Pet, PetDisplay, PhysicsParams, Weights } from './types.ts';
 
 /** 显示位置白名单。 */
@@ -32,6 +33,8 @@ export function flattenConfigPets(merged: Record<string, Record<string, unknown>
         menu: conf.menu as readonly string[] | undefined,
         // 外观主题：菜单根节点的 data-appearance 与「外观」子菜单的当前项都读它。
         appearance: conf.appearance as Appearance | undefined,
+        // 配色偏好：菜单根节点的 data-scheme 与设置页共用这一份（system 由菜单挂载侧解析）。
+        scheme: conf.scheme as Scheme | undefined,
         animationWeights: conf.animationWeights as Weights | undefined,
         eventsRefreshSec: conf.eventsRefreshSec as Record<string, number> | undefined,
         physics: conf.physics as PhysicsParams | undefined,

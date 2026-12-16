@@ -17,6 +17,7 @@ import {
   balanceHandler,
   modelsHandler,
   settingsHandler,
+  settingsPrefsHandler,
   testHandler,
   type StandaloneServerOptions,
 } from '../standalone/server.ts';
@@ -25,12 +26,15 @@ import { readChatPanelScript } from '../standalone/chat-panel-asset.ts';
 import { readSettingsIcon } from '../standalone/icon.ts';
 import {
   currentAppearance,
+  currentScheme,
+  schemeScript,
   settingsPageWithAppearance,
   settingsScript,
   settingsStyle,
 } from '../standalone/settings-page.ts';
 import { listBrokenAiSettings } from '../standalone/ai-recovery.ts';
 import type { Appearance } from '../shared/appearance.ts';
+import type { Scheme } from '../shared/scheme.ts';
 import { currentPetDataDir } from '../host/pet-data-location.ts';
 import { dshHomeDir } from '../host/helper-process.ts';
 
@@ -45,6 +49,8 @@ interface RouterDeps {
   chatPanelScript?: () => string | undefined;
   /** 设置页首屏外观来源；缺省读持久化 main.appearance，测试可注入。 */
   appearance?: () => Appearance;
+  /** 设置页首屏配色偏好来源；缺省读持久化 main.scheme，测试可注入。 */
+  scheme?: () => Scheme;
 }
 
 /**
@@ -63,9 +69,11 @@ export function startRouter(
   const tester = testHandler(deps.ai);
   const models = modelsHandler(deps.ai);
   const balance = balanceHandler(deps.ai);
+  const prefs = settingsPrefsHandler();
   /** 独立模式自带的 AI 路由：路径即处理器的查表，条目再多也不会把分支嵌套加深。 */
   const aiRoutes: Record<string, typeof settings> = {
     '/standalone-ai/settings': settings,
+    '/standalone-ai/prefs': prefs,
     '/standalone-ai/test': tester,
     '/standalone-ai/models': models,
     '/standalone-ai/balance': balance,
@@ -98,6 +106,7 @@ export function startRouter(
       const assets: Record<string, readonly [string, string]> = {
         '/standalone-ai/settings.js': [settingsScript, 'text/javascript'],
         '/standalone-ai/settings.css': [settingsStyle, 'text/css'],
+        '/standalone-ai/scheme.js': [schemeScript, 'text/javascript'],
       };
       if (url.pathname === '/standalone-ai/') {
         if (method !== 'GET' && method !== 'HEAD') {
@@ -105,7 +114,8 @@ export function startRouter(
           return;
         }
         const appearance = deps.appearance?.() ?? currentAppearance();
-        sendText(res, 200, 'text/html', settingsPageWithAppearance(appearance));
+        const scheme = deps.scheme?.() ?? currentScheme();
+        sendText(res, 200, 'text/html', settingsPageWithAppearance(appearance, scheme));
         return;
       }
       if (url.pathname === '/standalone-ai/icon.png') {

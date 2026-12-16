@@ -75,6 +75,9 @@ test('展开飞书：四个密钥框（都带眼睛）+ 发送者/会话白名�
   assert.match(text, /自定义机器人 webhook/);
   assert.match(text, /Encrypt Key（可选）/);
   assert.match(text, /机器人签名密钥（可选）/);
+  assert.match(text, /App ID（可选，收图片用）/);
+  assert.match(text, /App Secret（可选，收图片用）/);
+  assert.match(text, /两项要一起填/);
   assert.match(text, /允许的发送者/);
   assert.match(text, /已保存（留空保持）/, '已存过的密钥给「留空保持」');
   // 密钥框是密码类型且带眼睛（keyField 里多一个按钮）
@@ -82,6 +85,13 @@ test('展开飞书：四个密钥框（都带眼睛）+ 发送者/会话白名�
   const keyWrap = passwordField.children[1] as FakeNode;
   assert.equal(keyWrap.className, 'keyField');
   assert.equal((keyWrap.children[0] as FakeNode).attributes.type, 'password');
+  // App ID 是普通文本框；App Secret 是带眼睛的密码框
+  const appIdField = main.children.find((node) => node.textContent?.includes('App ID（可选')) as FakeNode;
+  assert.equal((appIdField.children[1] as FakeNode).attributes.type, 'text');
+  const appSecretField = main.children.find((node) => node.textContent?.includes('App Secret（可选')) as FakeNode;
+  const appSecretWrap = appSecretField.children[1] as FakeNode;
+  assert.equal(appSecretWrap.className, 'keyField');
+  assert.equal((appSecretWrap.children[0] as FakeNode).attributes.type, 'password');
 });
 
 test('被环境变量覆盖的字段只读，并写明是哪个变量', () => {

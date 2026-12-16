@@ -57,6 +57,20 @@ test('appearanceCard：四颗 chip、当前项高亮、点一下即时预览 + �
     ['false', 'false', 'true', 'false'],
   );
   assert.equal(chips[2]?.textContent, '液态玻璃');
+  // 配色模式：三颗 chip，默认浅色；点「深色」即时预览 + 置脏
+  const schemeChips = (((card.children[1] as FakeNode).children[1] as FakeNode).children[1] as FakeNode)
+    .children as FakeNode[];
+  assert.deepEqual(
+    schemeChips.map((chip) => chip.textContent),
+    ['浅色', '深色', '跟随系统'],
+  );
+  assert.deepEqual(
+    schemeChips.map((chip) => chip.attributes['aria-pressed']),
+    ['true', 'false', 'false'],
+  );
+  schemeChips[1]?.fire('click');
+  assert.equal(core.state.globals?.scheme, 'dark');
+  assert.equal(dom.root.attributes['data-scheme'], 'dark');
 
   // 点「iOS 列表」
   chips[3]?.fire('click');
@@ -107,7 +121,8 @@ test('motionCard：三项权重之和不超过 100，随机动作自动补足', 
   const card = globals.motionCard() as unknown as FakeNode;
   const grid = (card.children[1] as FakeNode).children[0] as FakeNode;
   assert.equal(grid.children.length, 4);
-  const idleInput = (grid.children[0] as FakeNode).children[1] as FakeNode;
+  const idleStepper = (grid.children[0] as FakeNode).children[1] as FakeNode;
+  const idleInput = idleStepper.children[1] as FakeNode;
   idleInput.value = '90';
   idleInput.fire('input');
   const weights = core.state.globals!.animationWeights;
@@ -187,4 +202,42 @@ test('environmentCard：检测会带上 fresh=1&ip=1 并把城市填回输入框
   assert.equal(calls[0]?.method, 'POST');
   assert.equal(core.state.globals?.environmentCity, '扬州');
   assert.equal((row.children[0] as FakeNode).value, '扬州');
+});
+
+test('导入设置：合法 JSON 应用到草稿 + 预览外观配色 + 置脏；非法文件报错不改草稿', () => {
+  seed();
+  const status = new FakeNode('p');
+  dom.byId.set('settings-status', status);
+  const payload = JSON.stringify({
+    format: 'pet-xiaobai-settings',
+    version: 1,
+    settings: {
+      appearance: 'ios',
+      scheme: 'dark',
+      chatMemoryRounds: 5,
+      physics: { gravity: 0.5 },
+    },
+  });
+  assert.equal(globals.importSettingsFromText(payload), true);
+  assert.equal(core.state.globals?.appearance, 'ios');
+  assert.equal(core.state.globals?.scheme, 'dark');
+  assert.equal(core.state.globals?.chatMemoryRounds, 5);
+  assert.equal(dom.root.attributes['data-appearance'], 'ios');
+  assert.equal(dom.root.attributes['data-scheme'], 'dark');
+  assert.match(status.textContent, /已导入界面设置/);
+
+  const before = JSON.stringify(core.state.globals);
+  assert.equal(globals.importSettingsFromText('{broken'), false);
+  assert.equal(JSON.stringify(core.state.globals), before, '失败不改草稿');
+  assert.equal(status.dataset.error, 'true');
+});
+
+test('高级卡：有导出设置 / 导入设置入口', () => {
+  seed();
+  const card = globals.advancedCard() as unknown as FakeNode;
+  const body = card.children[1] as FakeNode;
+  const transfer = body.children[2] as FakeNode;
+  const labels = transfer.children.map((node) => node.textContent);
+  assert.ok(labels.includes('导出设置'), labels.join(' / '));
+  assert.ok(labels.includes('导入设置'), labels.join(' / '));
 });
