@@ -4,7 +4,7 @@
 
 Windows 10/11 优先，Linux / macOS 可构建（尚未进验收门禁）。
 
-> 本仓库是 [PC2005-cloud/pet-xiaobai](https://github.com/PC2005-cloud/pet-xiaobai) 的独立化分支，基线为上游 `0.4.13`（提交 `7446334`）。
+> 本仓库是 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet) 的独立化分支，基线为上游 `0.4.13`（提交 `7446334`）。
 
 ## 它是什么
 
