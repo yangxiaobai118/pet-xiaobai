@@ -26,6 +26,20 @@ export interface McpDraft {
   allowedRunners: string[] | null;
 }
 
+/** 公开网页宠物网关草稿（`main.web`；字段与 host/config/web.ts 的 WebConfig 对齐）。 */
+export interface WebDraft {
+  enabled: boolean;
+  port: number;
+  allowedOrigins: string[];
+  petId: string;
+  sessionTtlMin: number;
+  historyRounds: number;
+  maxInputChars: number;
+  requestsPerMinute: number;
+  messagesPerDay: number;
+  trustProxy: boolean;
+}
+
 /** 动作频率权重：三项各自独立回落。 */
 export interface WeightsDraft {
   idle: number;
@@ -54,6 +68,7 @@ export interface GlobalsDraft {
   balanceProvider: string;
   memory: MemoryDraft;
   mcp: McpDraft;
+  web: WebDraft;
   environmentCity: string;
   voiceVolume: number;
   voiceWhisperEnabled: boolean;

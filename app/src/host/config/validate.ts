@@ -10,6 +10,7 @@ import { isScheme } from '../../shared/scheme.ts';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN } from '../../shared/fonts.ts';
 import { VOICE_ID_PATTERN } from '../voice/types.ts';
 import { FONT_FAMILY_SET } from './constants.ts';
+import { webValid } from './web.ts';
 
 /** 内置玩法动画的槽位数：`animations.baifan` 必须恰好这么多个（顺序是玩法契约，见 shared/types 的 Animations）。 */
 const ACTIVITY_SLOTS = 5;
@@ -335,6 +336,9 @@ export function topFieldValid(key: string, value: unknown): boolean {
     case 'mcp':
       // MCP 段（权限覆盖 / 免审白名单 / runner 白名单）：整段校验，坏一处整段回默认
       return mcpValid(value);
+    case 'web':
+      // 网页嵌入 / 公开宠物网关：只校验形状，不在这里启动或读取服务
+      return webValid(value);
     case 'environmentCity':
       // 天气城市覆盖：空串合法（= 跟随 IP 自动定位），所以不判非空；
       // 只限长度——再长不可能是个地名，而地名能不能查到是上游的事，不该在这里预判

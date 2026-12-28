@@ -8,9 +8,11 @@
  * @module pet-xiaobai/src/standalone/cli
  */
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { flattenPetList, readAllConfig } from '../host/config.ts';
+import { readWebConfig } from '../host/config/web.ts';
+import type { ChatGenerateInput } from '../host/chat.ts';
 import { localDataDir, petDataDir } from '../host/dsh-home.ts';
 import { dshHomeDir, packageRoot } from '../host/helper-process.ts';
 import {
@@ -30,11 +32,13 @@ import { createStandaloneContext, type RegisteredRoute, type StandaloneLogger } 
 import { createStandaloneLogger } from './logger.ts';
 import { configPathsFor, describePets, isDesktopVisible, parseArgs, USAGE } from './options.ts';
 import { listenStandaloneServer } from './server.ts';
+import { createWebChat } from './web/chat.ts';
+import { listenWebGateway, type WebGatewayServer } from './web/server.ts';
 import { serviceLabel } from './services.ts';
 import { ROUTE_SEGMENT } from '../shared/constants.ts';
 
 /** 启动独立模式：先起服务拿到端口，再 apply。 */
-async function run(logger: StandaloneLogger, options: { port: number }, dataRoot: string): Promise<void> {
+async function run(logger: StandaloneLogger, options: { port: number; web: boolean }, dataRoot: string): Promise<void> {
   const home = dshHomeDir();
   const paths = configPathsFor(packageRoot, home, dataRoot);
 
@@ -98,12 +102,14 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
   }
 
   let shuttingDown = false;
+  let webServer: WebGatewayServer | undefined;
   const shutdown = async (reason: string): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info(`收尾（${reason}）…`);
-    // 先释放插件注册的 effect（停 Helper、清周期定时器），再关服务。
+    // 先关公开网关，避免主服务收尾期间又进来新的公开请求；再释放插件 effect、关主服务。
     try {
+      await webServer?.close();
       await context.dispose();
     } finally {
       await server.close();
@@ -139,6 +145,33 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
       `读配置失败（服务照常运行，相关端点会显式报错）：${error instanceof Error ? error.message : String(error)}`,
     );
   }
+
+  // 公开网页宠物网关：第二条监听只提供 /web/*，与主服务（设置页 / 本机 API）完全隔离。
+  // 默认关闭；--web 可本次强制打开（仍需在 main.web.allowedOrigins 里填要嵌入的站点来源）。
+  const webConfig = readWebConfig(merged.main?.web);
+  if (options.web || webConfig.enabled) {
+    const webChat = createWebChat({
+      // 独立模式的伪 ctx 在运行时具备 agentDefaultModel 与 llm；类型上收窄成 generateChat 需要的那一面。
+      ctx: context.ctx as unknown as ChatGenerateInput['ctx'],
+      readConfig: () => readAllConfig(paths),
+    });
+    try {
+      webServer = await listenWebGateway({
+        readConfig: () => readAllConfig(paths),
+        chat: webChat,
+        logger,
+        configPaths: paths,
+        assetsDir: dirname(paths.defaultFile),
+        isModelReady: () => ai.isReady(),
+      });
+    } catch (error) {
+      logger.error(`公开网关启动失败（主服务继续运行）：${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (webServer !== undefined && webConfig.allowedOrigins.length === 0) {
+      logger.warn('公开网关没有配置 allowedOrigins：只有同源页面可以调用 /web/*');
+    }
+  }
+
   /** 余额那一行：显式指定的服务商优先，否则说明跟随谁。 */
   const describeBalance = (configured: string, chat: string): string => {
     if (configured) return `使用指定的服务商 ${serviceLabel(configured)}，设置页点「查询余额」取数`;
@@ -156,6 +189,9 @@ async function run(logger: StandaloneLogger, options: { port: number }, dataRoot
     `  路由        http://127.0.0.1:${server.port}${ROUTE_SEGMENT}/`,
     // 直接给带令牌的设置页地址：令牌每次启动都会换，不打印出来就只能让用户去翻 runtime.json
     `  设置页      ${security.authenticatedUrl(`http://127.0.0.1:${server.port}`)}`,
+    webServer === undefined
+      ? '  公开网关    未启用（main.web.enabled=false；--web 可本次强制开启）'
+      : `  公开网关    http://127.0.0.1:${webServer.port}/web/pet-widget.js（只提供公开宠物接口）`,
     `  数据目录    ${dataRoot}${dataRoot === localDataDir(packageRoot) ? '（程序目录）' : '（产品数据目录）'}`,
     `  配置        ${configSource}`,
     `  宠物        ${describePets(pets)}`,

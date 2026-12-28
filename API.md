@@ -252,6 +252,14 @@ curl -s "$BASE/assistant/outbox?after=1"
 `POST /whisper`、`POST /chat` 回 `reason: 'provider-missing'`；`POST /balance` 按配置
 `main.balanceProvider` 查（空则跟随对话服务商），不可用时说明原因。
 
+### 公开网页宠物网关（`/web/*`，默认关闭）
+
+独立模式还可以启动一个**只提供 `/web/*`** 的第二监听器（`main.web` 配置 / `--web`），供公开网站嵌入
+`pet-widget.js`；它不转发 `/pet-xiaobai` 或 `/standalone-ai` 的任何路由：
+`GET /web/config`、`GET /web/avatar`、`GET /web/idle`、`GET /web/pet-widget.js`、`GET /web/pet-widget.css`，
+`POST /web/session`、`GET|DELETE /web/history`、`POST /web/chat`、`POST /web/chat/stream`（SSE）。
+完整部署、嵌入片段与安全边界见 [`docs/audit/WEB-EMBED.md`](docs/audit/WEB-EMBED.md)。
+
 ### 模型失败的分类码
 
 模型调用失败时，失败实体除了 `reason`（粗分类：`provider-missing` / `generate-error`）还会带一个

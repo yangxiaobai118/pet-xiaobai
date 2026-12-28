@@ -135,6 +135,9 @@ export function saveUserConfig(
   // MCP 段（权限覆盖 / 免审白名单 / runner 白名单）：与 memory 同口径——传了必须整段合法，没传则透传保留。
   const mcpBlock = o.mcp;
   if (mcpBlock !== undefined && !topFieldValid('mcp', mcpBlock)) return null;
+  // 网页嵌入（main.web）：与 mcp 同口径——传了就必须整形合法，没传则透传保留。
+  const webBlock = o.web;
+  if (webBlock !== undefined && !topFieldValid('web', webBlock)) return null;
   // 天气城市覆盖（全局，只读 main）：空串是有效值（= 跟随 IP 自动定位），
   // 因此这里与其它可选字段不同——判的是 undefined 而不是真值，清空输入框必须能写回空串。
   const ec = o.environmentCity;
@@ -265,6 +268,7 @@ export function saveUserConfig(
   if (bp !== undefined) outConfig.balanceProvider = bp;
   if (mem !== undefined) outConfig.memory = cleanMemory(mem as Record<string, unknown>);
   if (mcpBlock !== undefined) outConfig.mcp = cleanMcp(mcpBlock as Record<string, unknown>);
+  if (webBlock !== undefined) outConfig.web = webBlock;
   if (ec !== undefined) outConfig.environmentCity = String(ec).trim();
   if (te !== undefined) outConfig.trayEnabled = te;
   if (ap !== undefined) outConfig.appearance = ap;
@@ -303,6 +307,7 @@ export function saveUserConfig(
   if (bp !== undefined) bodyOwned.add('balanceProvider');
   if (mem !== undefined) bodyOwned.add('memory');
   if (mcpBlock !== undefined) bodyOwned.add('mcp');
+  if (webBlock !== undefined) bodyOwned.add('web');
   if (ec !== undefined) bodyOwned.add('environmentCity');
   if (te !== undefined) bodyOwned.add('trayEnabled');
   if (ap !== undefined) bodyOwned.add('appearance');

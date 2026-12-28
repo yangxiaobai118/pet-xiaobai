@@ -357,3 +357,61 @@ test('renderPetSection：通过注册表取实例卡与卡片，并给宠物包�
   assert.equal(host2.children[0]?.className, 'tabs');
   assert.equal(host2.children[1]?.className, 'instance-card');
 });
+
+test('pickWeb / petsBody：main.web 整段回传，缺省关闭且带默认限额', () => {
+  const parsed = pets.pickWeb({
+    enabled: true,
+    port: 7444,
+    allowedOrigins: ['https://www.soulcold.com', ''],
+    trustProxy: true,
+    sessionTtlMin: 60,
+    historyRounds: 3,
+    maxInputChars: 500,
+    requestsPerMinute: 5,
+    messagesPerDay: 50,
+  });
+  assert.deepEqual(parsed, {
+    enabled: true,
+    port: 7444,
+    allowedOrigins: ['https://www.soulcold.com'],
+    petId: '',
+    sessionTtlMin: 60,
+    historyRounds: 3,
+    maxInputChars: 500,
+    requestsPerMinute: 5,
+    messagesPerDay: 50,
+    trustProxy: true,
+  });
+  assert.deepEqual(pets.pickWeb({ enabled: 'yes', port: 0 }), {
+    enabled: false,
+    port: 7341,
+    allowedOrigins: [],
+    petId: '',
+    sessionTtlMin: 1440,
+    historyRounds: 10,
+    maxInputChars: 2000,
+    requestsPerMinute: 20,
+    messagesPerDay: 200,
+    trustProxy: false,
+  });
+
+  pets.initDrafts({
+    main: {
+      pets: [{ id: 'main' }],
+      web: { allowedOrigins: ['https://www.soulcold.com'], enabled: true, port: 7444 },
+    },
+  } as unknown as Parameters<typeof pets.initDrafts>[0]);
+  const body = pets.petsBody();
+  assert.deepEqual(body.web, {
+    enabled: true,
+    port: 7444,
+    allowedOrigins: ['https://www.soulcold.com'],
+    petId: '',
+    sessionTtlMin: 1440,
+    historyRounds: 10,
+    maxInputChars: 2000,
+    requestsPerMinute: 20,
+    messagesPerDay: 200,
+    trustProxy: false,
+  });
+});

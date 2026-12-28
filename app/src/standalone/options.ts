@@ -17,6 +17,8 @@ export interface CliOptions {
   port: number;
   check: boolean;
   help: boolean;
+  /** 本次启动强制打开公开网页宠物网关（等价于 main.web.enabled=true）。 */
+  web: boolean;
   /** 数据位置：`local` 用程序根下的 data/，`dsh` 用默认目录；省略时沿用托盘上的开关。 */
   dataLocation?: 'local' | 'dsh';
 }
@@ -28,6 +30,8 @@ export const USAGE = `pet-xiaobai 独立模式（不需要 DSH）
 
 选项：
   --port <端口>   监听端口（默认 ${DEFAULT_STANDALONE_PORT}；被占用时自动向后顺延）
+  --web           本次启动强制打开公开网页宠物网关（/web/*，只绑回环；
+                  等价于 main.web.enabled=true，仍需在配置里填 allowedOrigins）
   --check         只体检：打印配置来源、宠物清单与 Electron 状态，不启动窗口
   --local         配置改存程序根下的 data/（等同托盘里勾上，下次启动生效）
   --dsh           配置改回默认的 DSH 目录（等同托盘里取消勾选）
@@ -45,11 +49,13 @@ export const USAGE = `pet-xiaobai 独立模式（不需要 DSH）
  * @returns 选项，或带 error 的失败结果，由调用方打印用法并以 2 退出。
  */
 export function parseArgs(argv: string[]): { options: CliOptions } | { error: string } {
-  const options: CliOptions = { port: DEFAULT_STANDALONE_PORT, check: false, help: false };
+  const options: CliOptions = { port: DEFAULT_STANDALONE_PORT, check: false, help: false, web: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index] ?? '';
     if (arg === '--check') {
       options.check = true;
+    } else if (arg === '--web') {
+      options.web = true;
     } else if (arg === '--local') {
       options.dataLocation = 'local';
     } else if (arg === '--dsh') {

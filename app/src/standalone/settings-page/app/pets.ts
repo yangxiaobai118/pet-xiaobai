@@ -10,7 +10,7 @@
  */
 
 import { applyAppearance, applyScheme, byId, callApi, markDirty, setStatus, state, syncSaveBar } from './core.ts';
-import type { ConfigMap, GlobalsDraft, McpDraft, MemoryDraft, PetDraft, WeightsDraft } from './drafts.ts';
+import type { ConfigMap, GlobalsDraft, McpDraft, MemoryDraft, PetDraft, WebDraft, WeightsDraft } from './drafts.ts';
 import { FALLBACK_FONT, FALLBACK_PHYSICS, FALLBACK_WEIGHTS, DEFAULT_VOICE_ID } from './core.ts';
 import { confirmDialog } from './overlay.ts';
 import { panels } from './registry.ts';
@@ -84,6 +84,30 @@ export function pickMcp(raw: unknown): McpDraft {
   };
 }
 
+/** 读 `main.web`：缺省关闭、来源空；只认形状合法的那部分，保存时由宿主再校验一次。 */
+export function pickWeb(raw: unknown): WebDraft {
+  const block = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const intOf = (value: unknown, min: number, max: number, fallback: number): number => {
+    const n = Number(value);
+    return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
+  };
+  const origins = Array.isArray(block.allowedOrigins)
+    ? block.allowedOrigins.filter((one): one is string => typeof one === 'string' && one.trim() !== '')
+    : [];
+  return {
+    enabled: block.enabled === true,
+    port: intOf(block.port, 1, 65535, 7341),
+    allowedOrigins: origins,
+    petId: typeof block.petId === 'string' ? block.petId : '',
+    sessionTtlMin: intOf(block.sessionTtlMin, 5, 10080, 1440),
+    historyRounds: intOf(block.historyRounds, 0, 50, 10),
+    maxInputChars: intOf(block.maxInputChars, 1, 8000, 2000),
+    requestsPerMinute: intOf(block.requestsPerMinute, 1, 600, 20),
+    messagesPerDay: intOf(block.messagesPerDay, 1, 10000, 200),
+    trustProxy: block.trustProxy === true,
+  };
+}
+
 /** 从 `main` 读出全局字段草稿。 */
 export function pickGlobals(main: unknown): GlobalsDraft {
   const source = (main ?? {}) as Record<string, unknown>;
@@ -118,6 +142,7 @@ export function pickGlobals(main: unknown): GlobalsDraft {
     balanceProvider: typeof source.balanceProvider === 'string' ? source.balanceProvider : '',
     memory: pickMemory(source.memory),
     mcp: pickMcp(source.mcp),
+    web: pickWeb(source.web),
     // 天气城市覆盖：空串是有效值（= 跟随 IP 自动定位），与 speechProvider 的空值语义不同，照常提交
     environmentCity: typeof source.environmentCity === 'string' ? source.environmentCity : '',
     voiceVolume: typeof source.voiceVolume === 'number' ? source.voiceVolume : 1,
@@ -336,6 +361,8 @@ export function petsBody(): Record<string, unknown> {
         }),
     // 记忆段整段提交；provider 或地址为空 = 还没读到成品值，不提交
     ...(globals.memory.provider && globals.memory.powercontext.endpoint ? { memory: globals.memory } : {}),
+    // 公开网页网关段：整段提交以保留所有限额；开关 / 端口要重启独立模式才生效
+    ...(globals.web ? { web: globals.web } : {}),
     // 城市覆盖与上面不同：空串是有效值（= 恢复自动定位），必须照常提交
     environmentCity: globals.environmentCity || '',
     physics: physicsBody(),

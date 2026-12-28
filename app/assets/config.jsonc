@@ -78,6 +78,26 @@
     "approvalTimeoutSec": 30,
     "allowedRunners": ["node", "npx", "python", "py", "uvx", "dotnet", "java"]
   },
+  // ===================== 网页嵌入（公开宠物网关） =====================
+  // 独立模式的第二个 HTTP 监听器，只提供 /web/*（宠物配置、匿名访客会话、聊天流、头像）；
+  // 主服务的其它路由一律不暴露。默认关闭；打开前必须把要嵌入的站点来源放进 allowedOrigins
+  // （例如 ["https://www.soulcold.com", "https://soulcold.com"]）。同源页面不用填。
+  // 只会监听 127.0.0.1，外面用 Caddy / nginx / Cloudflare Tunnel 反代到 pet.soulcold.com。
+  // sessionTtlMin / historyRounds 是每位访客的会话；requestsPerMinute 按来源 IP 限流；
+  // messagesPerDay 是每个访客会话每天的模型调用上限；trustProxy 只有在可信反代后面才打开。
+  // MCP 工具与写操作**不进入公开网关**（后台仍可在设置页配置，供桌面 / 助手使用）。
+  "web": {
+    "enabled": false,
+    "port": 7341,
+    "allowedOrigins": [],
+    "petId": "",
+    "sessionTtlMin": 1440,
+    "historyRounds": 10,
+    "maxInputChars": 2000,
+    "requestsPerMinute": 20,
+    "messagesPerDay": 200,
+    "trustProxy": false
+  },
   // ===================== 碎碎念模型（全局默认：用户层写了对所有宠物生效；种类文件 pet/<名>-config.json 顶层可覆盖） =====================
   // 碎碎念用哪个服务商 + 模型生成。provider 与 model **都留空 = 跟随当前对话的模型**（默认，与旧行为一致）；
   // 想给后台自动跑的碎碎念单独用便宜/快的模型就填上（设置页有下拉框，选项与 DSH 的模型选择器同源）。

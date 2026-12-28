@@ -36,10 +36,10 @@ function respond(calls: { url: string; method: string }[], body: unknown, status
 
 const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
 
-test('四组卡片：数量与顺序（宠物 2 / 设置 6 / 模型 2 / 记忆 1）', () => {
+test('四组卡片：数量与顺序（宠物 2 / 设置 7 / 模型 2 / 记忆 1）', () => {
   seed();
   assert.equal(globals.petAreaCards().length, 2);
-  assert.equal(globals.settingsAreaCards().length, 6);
+  assert.equal(globals.settingsAreaCards().length, 7);
   assert.equal(globals.modelAreaCards().length, 2);
   assert.equal(globals.memoryAreaCards().length, 1);
 });

@@ -137,4 +137,17 @@ export default defineConfig([
     // 与 client 同理：设置页刷新会重跑脚本，包一层 IIFE 免得顶层声明重复触发 SyntaxError。
     outputOptions: { banner: ';(()=>{', footer: '})();' },
   },
+  {
+    ...shared,
+    // 公开网页宠物 widget（lib/pet-widget.js）：经典脚本，单文件、无外部 import；
+    // 与 chat-panel 一样把 DOM 代码按浏览器口径打包，顶层声明包一层 IIFE 防重复执行报错。
+    platform: 'browser',
+    target: 'es2020',
+    entry: {
+      'pet-widget': 'src/web/widget.ts',
+    },
+    noExternal: [],
+    external: [/^node:/],
+    outputOptions: { banner: ';(()=>{', footer: '})();' },
+  },
 ]);

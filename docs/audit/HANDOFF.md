@@ -2002,3 +2002,28 @@ Telegram 按钮 / 只读免审 / 动态超时 / 图片与相册 / webhook 图片
 
 **仍待做**：设置 i18n、真实 DSH 宿主回归、Telegram / 飞书图片 / 导入导出原生对话框 / 暗色右键菜单的人工点验、
 无障碍细节、独立模式 Anthropic 原生 tools。
+
+## 10.34 公开网页宠物：widget + 独立 `/web/*` 网关（2026-12-28）
+
+用户要把桌宠挂到自己的公开网站（`www.soulcold.com`），每个子页都显示、可点击聊天，后台继续用
+现有设置页配置模型 / MCP。落地方案是独立模式新增**第二个只提供 `/web/*` 的回环监听器**（默认关闭），
+给站点提供一个自包含的 `pet-widget.js`；**不把主服务的设置页 / 路由 / MCP 暴露出去**。
+
+- 新代码：`app/src/host/config/web.ts`（`main.web` 默认值 / 校验 / 来源匹配）、
+  `app/src/standalone/web/{pet,chat,sessions,server}.ts`（公开配置、无工具对话、匿名会话与限流、HTTP 网关）、
+  `app/src/standalone/web/widget-css.ts`、`app/src/web/widget.ts`（Shadow DOM 前端）、
+  `app/src/standalone/pet-widget-asset.ts`、`tsdown` 新增 `pet-widget` 入口。
+- 入口：`--web`（本次强制开启）或 `main.web.enabled`；`allowedOrigins` 精确白名单；`trustProxy` 仅可信反代。
+  配置默认在 `assets/config.jsonc`；设置页「设置 → 公开网页宠物」可改并保存（开关 / 端口重启后生效）。
+- 公开 API：`GET /web/config|avatar|idle|pet-widget.js|pet-widget.css`，`POST /web/session`，
+  `GET|DELETE /web/history`，`POST /web/chat`、`/web/chat/stream`（SSE）。没有 `/standalone-ai/`、
+  `/pet-xiaobai/`、`/agent/`、`/shutdown` 路由。
+- 安全 / 隐私：访客匿名 cookie（HttpOnly、SameSite=Lax）；会话与历史只在内存，不进 `memory.json`；
+  不支持 MCP / 工具 / 图片 / 语音；公开输入强制 `channel` 不可信来源，不接受网页端自报 origin；
+  按来源 IP 限流 + 每会话每日消息上限；错误文案不回服务商细节。
+- 验证：定向 53 项全过；完整 `pnpm test` 4277 条（4274 通过 / 0 失败 / 3 skip）；Playwright 真 `lib/pet-widget.js`
+  冒烟通过（挂载一次、点击开面板、SSE 流、SPA 内容区替换不丢、整页刷新后 cookie 恢复历史，无 console 错误）；
+  独立模式 CLI（临时 APPDATA / DSH_HOME）`--web` 冒烟通过：公开端口只有 `/web/*`，`/standalone-ai/`、
+  `/health` 在公开端口均 404；`bash docs/audit/gate.sh` full 全 PASS。
+- 完整部署 / 嵌入 / API / 边界见 **`docs/audit/WEB-EMBED.md`**。本轮未改用户实机配置、未往公网发请求；
+  已随 `v0.4.18` 提交，发布包由 GitHub Actions 的 `release-app` workflow 手动 dispatch 构建（本机不等待构建）。

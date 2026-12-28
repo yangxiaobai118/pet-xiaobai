@@ -67,9 +67,9 @@ export function petAreaCards(): HTMLElement[] {
   return [motionCard(), physicsCard()];
 }
 
-/** 设置分区：外观、全局开关、语音、字体、环境、高级。 */
+/** 设置分区：外观、全局开关、公开网页、语音、字体、环境、高级。 */
 export function settingsAreaCards(): HTMLElement[] {
-  return [appearanceCard(), globalFlagsCard(), voiceCard(), fontCard(), environmentCard(), advancedCard()];
+  return [appearanceCard(), globalFlagsCard(), webCard(), voiceCard(), fontCard(), environmentCard(), advancedCard()];
 }
 
 /** 模型分区：对话上下文与余额。 */
@@ -763,6 +763,118 @@ export function advancedCard(): HTMLElement {
     '手改配置文件时可以从这里找到位置；「同步」会用内置默认覆盖用户配置；导入导出只含界面偏好。',
     [box, action, transfer],
   );
+}
+
+/**
+ * 公开网页宠物：独立 `/web/*` 网关的开关、来源白名单与限额。
+ *
+ * 只写配置草稿；保存走统一的「保存设置」，开关 / 端口在独立模式重启后生效。
+ * 这里不提供 MCP 或写接口的开关注——公开网关根本没有这些路由。
+ */
+export function webCard(): HTMLElement {
+  const w = globals().web;
+  const splitOrigins = (value: string): string[] =>
+    value
+      .split(/[\s,]+/)
+      .map((one) => one.trim())
+      .filter((one) => one !== '')
+      .map((one) => {
+        try {
+          return new URL(one).origin;
+        } catch {
+          return one;
+        }
+      });
+  return foldCard('公开网页宠物', '把桌宠挂到自己的网站上（独立 /web/* 网关；不暴露设置页与 MCP）。', [
+    toggleRow(
+      'g-web-enabled',
+      '开启公开网页宠物网关',
+      '只监听 127.0.0.1；通过反向代理暴露到 pet.你的域名。保存后重启独立模式生效。',
+      w.enabled,
+      (value) => {
+        w.enabled = value;
+      },
+    ),
+    numberField(
+      'g-web-port',
+      '公开网关端口',
+      w.port,
+      (value) => {
+        w.port = clampNumber(value, 1, 65535, 7341);
+      },
+      { min: 1, max: 65535, step: 1, hint: '默认 7341；只绑回环，外面用 Caddy / nginx 反代。' },
+    ),
+    textField(
+      'g-web-origins',
+      '允许嵌入的网站来源',
+      w.allowedOrigins.join(', '),
+      (value) => {
+        w.allowedOrigins = splitOrigins(value);
+      },
+      {
+        maxLength: 2000,
+        placeholder: 'https://www.soulcold.com, https://soulcold.com',
+        hint: '逗号或换行分隔；同源页面不用填。只认 scheme + host，不带路径或通配符。',
+      },
+    ),
+    numberField(
+      'g-web-ttl',
+      '访客会话有效期（分钟）',
+      w.sessionTtlMin,
+      (value) => {
+        w.sessionTtlMin = clampNumber(value, 5, 10080, 1440);
+      },
+      { min: 5, max: 10080, step: 60 },
+    ),
+    numberField(
+      'g-web-rounds',
+      '每位访客保留对话轮数',
+      w.historyRounds,
+      (value) => {
+        w.historyRounds = clampNumber(value, 0, 50, 10);
+      },
+      { min: 0, max: 50, step: 1 },
+    ),
+    numberField(
+      'g-web-input',
+      '单条消息字数上限',
+      w.maxInputChars,
+      (value) => {
+        w.maxInputChars = clampNumber(value, 1, 8000, 2000);
+      },
+      { min: 1, max: 8000, step: 100 },
+    ),
+    numberField(
+      'g-web-rate',
+      '每个来源每分钟聊天上限',
+      w.requestsPerMinute,
+      (value) => {
+        w.requestsPerMinute = clampNumber(value, 1, 600, 20);
+      },
+      { min: 1, max: 600, step: 5 },
+    ),
+    numberField(
+      'g-web-day',
+      '每位访客每天消息上限',
+      w.messagesPerDay,
+      (value) => {
+        w.messagesPerDay = clampNumber(value, 1, 10000, 200);
+      },
+      { min: 1, max: 10000, step: 10 },
+    ),
+    toggleRow(
+      'g-web-proxy',
+      '信任反向代理头',
+      '仅当网关只被 Caddy / nginx / Cloudflare Tunnel 访问时打开；用于 X-Forwarded-For 限流与 Secure cookie。',
+      w.trustProxy,
+      (value) => {
+        w.trustProxy = value;
+      },
+    ),
+    makeHint(
+      '嵌入示例：script src="https://pet.你的域名/web/pet-widget.js" data-api="https://pet.你的域名" defer；设置保存后需重启独立模式才生效。',
+    ),
+  ]);
 }
 
 /** 用内置默认覆盖用户配置（先确认，再 POST /config，成功后重建草稿）。 */

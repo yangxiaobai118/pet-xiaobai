@@ -82,3 +82,12 @@ describe('topFieldValid —— scheme', () => {
     assert.equal(topFieldValid('scheme', null), false);
   });
 });
+
+describe('topFieldValid —— web', () => {
+  test('web 段走 webValid：来源白名单与端口形状都要合法', () => {
+    assert.equal(topFieldValid('web', { enabled: true, allowedOrigins: ['https://www.soulcold.com'] }), true);
+    assert.equal(topFieldValid('web', { allowedOrigins: ['*'] }), false);
+    assert.equal(topFieldValid('web', { port: 0 }), false);
+    assert.equal(topFieldValid('web', []), false);
+  });
+});
