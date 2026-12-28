@@ -2027,3 +2027,11 @@ Telegram 按钮 / 只读免审 / 动态超时 / 图片与相册 / webhook 图片
   `/health` 在公开端口均 404；`bash docs/audit/gate.sh` full 全 PASS。
 - 完整部署 / 嵌入 / API / 边界见 **`docs/audit/WEB-EMBED.md`**。本轮未改用户实机配置、未往公网发请求；
   已随 `v0.4.18` 提交，发布包由 GitHub Actions 的 `release-app` workflow 手动 dispatch 构建（本机不等待构建）。
+
+## 10.35 release-app：禁用 macOS job（2026-12-28）
+
+`v0.4.18` 的 release run `52326354568` 第二次尝试成功，Windows / Linux / macOS 三份资产都已上传。
+随后按用户要求把 `.github/workflows/release-app.yml` 的 `build-macos` 加回 `if: false`，保留 job 定义便于
+以后恢复；Windows / Linux 两个 job 不受影响。发布流程只构建 Windows 与 Linux，已产出的
+`pet-xiaobai-mac-arm64.zip` 暂保留在 Release。恢复时删除 `build-macos` 的 `if: false` 并确认
+GitHub 托管 macOS arm64 runner 可用。

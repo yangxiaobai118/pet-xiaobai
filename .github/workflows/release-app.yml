@@ -1,5 +1,5 @@
 # ============================================================================
-# 桌宠应用发版流水线（Windows x64 / Linux x64 / macOS arm64）
+# 桌宠应用发版流水线（Windows x64 / Linux x64；macOS 暂时禁用）
 #
 # 职责只有一件事：**构建，并把压缩包挂到「该 tag 已经存在的 Release」上**。
 # 更新日志由人写（在 GitHub 网页上发布 Release 时填），本流水线不创建 Release、
@@ -9,10 +9,10 @@
 # 触发：workflow_dispatch（手动输入 tag，构建并挂资产，检出该 tag 的代码）。
 #   原来的 `push tag v*` 自动触发已移除，理由见下方 `on:` 上面的注释。
 #
-# 产物（三个 job 各出一份，固定名）：
+# 产物（当前构建 Windows / Linux 两个 job；macOS job 保留但禁用）：
 #   pet-xiaobai-win-x64.zip         内含 pet-xiaobai-<版本>-win-x64/ 目录，解压后双击 pet-xiaobai.exe
 #   pet-xiaobai-linux-x64.tar.gz    内含 pet-xiaobai-<版本>-linux-x64/ 目录，解压后跑 ./pet-xiaobai.sh
-#   pet-xiaobai-mac-arm64.zip       内含 pet-xiaobai-<版本>-mac-arm64/pet-xiaobai.app，解压后双击打开
+#   pet-xiaobai-mac-arm64.zip       内含 pet-xiaobai-<版本>-mac-arm64/pet-xiaobai.app，解压后双击打开（当前禁用）
 #   固定名是为了让 releases/latest/download/<资产名> 这条永久链接成立。
 #   Linux 必须用 tar.gz 而不是 zip：zip 不保留 Unix 权限位，解压后可执行文件丢掉 +x。
 #   macOS 必须用 ditto 压 zip：普通 zip 会拆坏 .app 的签名和资源叉。
@@ -294,9 +294,12 @@ jobs:
           echo "上传 $out → release $TAG"
           gh release upload "$TAG" "$out" --clobber
 
-  # macOS 与另外两端同构。runner 是 Apple Silicon，只出 arm64。
+  # macOS 与另外两端同构，runner 是 Apple Silicon，只出 arm64。
   # 压缩必须用 ditto：普通 zip 会拆坏 .app 的临时签名和资源叉，解压后系统拒绝打开。
+  # 2026-12-28：托管 macOS arm64 runner 连续容量不足/无法分配，先禁用，避免阻塞发版。
+  # 恢复时删除 job 级 `if: false`，并确认 GitHub 托管 runner 可用。
   build-macos:
+    if: false
     # macOS 使用 Apple Silicon runner；只出 arm64 的临时签名 .app（不公证）。
     runs-on: macos-latest
     timeout-minutes: 30
